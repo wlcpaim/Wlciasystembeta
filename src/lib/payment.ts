@@ -1,0 +1,360 @@
+/**
+ * Motor de planos inteligentes + criação de PIX + timeout
+ */
+
+import { prisma } from "./db";
+import { createPixCharge } from "./syncpay";
+
+export type PlanType = "base" | "downsell" | "upsell" | "custom";
+
+export interface PlanConfigData {
+  minPrice: number;
+  maxPrice: number;
+  basePrice: number;
+  maxDiscountPct: number;
+  downsellPrice: number;
+  upsellPrice: number;
+  timeoutMinutes: number;
+  deliveryText: string;
+  deliveryLink?: string | null;
+}
+
+const DEFAULT_PLAN: PlanConfigData = {
+  minPrice: 9.9,
+  maxPrice: 97,
+  basePrice: 29.9,
+  maxDiscountPct: 35,
+  downsellPrice: 14.9,
+  upsellPrice: 49.9,
+  timeoutMinutes: 20,
+  deliveryText: "Pagamento confirmado! Aqui está o seu acesso:",
+  deliveryLink: null,
+};
+
+export async function getPlanConfig(specialistKey: string): Promise<PlanConfigData> {
+  const row = await prisma.planConfig.findUnique({ where: { specialistKey } });
+  if (!row) return { ...DEFAULT_PLAN };
+
+  return {
+    minPrice: row.minPrice,
+    maxPrice: row.maxPrice,
+    basePrice: row.basePrice,
+    maxDiscountPct: row.maxDiscountPct,
+    downsellPrice: row.downsellPrice,
+    upsellPrice: row.upsellPrice,
+    timeoutMinutes: row.timeoutMinutes,
+    deliveryText: row.deliveryText,
+    deliveryLink: row.deliveryLink,
+  };
+}
+
+export async function upsertPlanConfig(
+  specialistKey: string,
+  data: Partial<PlanConfigData>
+) {
+  const current = await getPlanConfig(specialistKey);
+  const merged = { ...current, ...data };
+
+  return prisma.planConfig.upsert({
+    where: { specialistKey },
+    update: {
+      minPrice: merged.minPrice,
+      maxPrice: merged.maxPrice,
+      basePrice: merged.basePrice,
+      maxDiscountPct: merged.maxDiscountPct,
+      downsellPrice: merged.downsellPrice,
+      upsellPrice: merged.upsellPrice,
+      timeoutMinutes: merged.timeoutMinutes,
+      deliveryText: merged.deliveryText,
+      deliveryLink: merged.deliveryLink || null,
+    },
+    create: {
+      specialistKey,
+      ...merged,
+      deliveryLink: merged.deliveryLink || null,
+    },
+  });
+}
+
+/**
+ * Escolhe plano com inteligência de conversa
+ * - heat alto / purchaseIntent alto → pode upsell
+ * - objeção de dinheiro → downsell
+ * - default → base (com leve variação)
+ */
+export function pickIntelligentPlan(
+  cfg: PlanConfigData,
+  opts: {
+    heatLevel: number;
+    purchaseIntent: number;
+    stage: string;
+    isObjectionMoney?: boolean;
+    forceType?: PlanType;
+  }
+): { amount: number; planType: PlanType; label: string } {
+  if (opts.forceType === "downsell") {
+    return {
+      amount: clamp(cfg.downsellPrice, cfg.minPrice, cfg.maxPrice),
+      planType: "downsell",
+      label: "Oferta especial",
+    };
+  }
+  if (opts.forceType === "upsell") {
+    return {
+      amount: clamp(cfg.upsellPrice, cfg.minPrice, cfg.maxPrice),
+      planType: "upsell",
+      label: "Acesso completo",
+    };
+  }
+
+  if (opts.isObjectionMoney || opts.stage === "objection") {
+    // downsell inteligente com desconto
+    const discount = Math.min(cfg.maxDiscountPct, 15 + Math.random() * 20);
+    const raw = cfg.basePrice * (1 - discount / 100);
+    const amount = clamp(Math.round(raw * 100) / 100, cfg.minPrice, cfg.downsellPrice);
+    return {
+      amount,
+      planType: "downsell",
+      label: `Oferta especial (-${Math.round(discount)}%)`,
+    };
+  }
+
+  if (opts.purchaseIntent >= 8 || opts.heatLevel >= 8) {
+    // chance de upsell
+    if (Math.random() < 0.45) {
+      return {
+        amount: clamp(cfg.upsellPrice, cfg.minPrice, cfg.maxPrice),
+        planType: "upsell",
+        label: "Acesso premium",
+      };
+    }
+  }
+
+  // base com micro-variação
+  const jitter = 1 + (Math.random() * 0.06 - 0.03);
+  const amount = clamp(
+    Math.round(cfg.basePrice * jitter * 100) / 100,
+    cfg.minPrice,
+    cfg.maxPrice
+  );
+
+  return {
+    amount,
+    planType: "base",
+    label: "Acesso VIP",
+  };
+}
+
+function clamp(n: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, n));
+}
+
+export async function createPaymentForLead(params: {
+  conversationId: string;
+  telegramUserId: string;
+  chatId: string;
+  specialistKey: string;
+  displayName?: string | null;
+  heatLevel: number;
+  purchaseIntent: number;
+  stage: string;
+  isObjectionMoney?: boolean;
+  forceType?: PlanType;
+  webhookBaseUrl?: string;
+}) {
+  const cfg = await getPlanConfig(params.specialistKey);
+  const plan = pickIntelligentPlan(cfg, {
+    heatLevel: params.heatLevel,
+    purchaseIntent: params.purchaseIntent,
+    stage: params.stage,
+    isObjectionMoney: params.isObjectionMoney,
+    forceType: params.forceType,
+  });
+
+  const webhookUrl = params.webhookBaseUrl
+    ? `${params.webhookBaseUrl.replace(/\/$/, "")}/api/webhook/syncpay`
+    : undefined;
+
+  const charge = await createPixCharge({
+    amount: plan.amount,
+    description: `${plan.label} — ${params.specialistKey.toUpperCase()}`,
+    webhookUrl,
+    client: {
+      name: params.displayName || "Cliente Telegram",
+      email: `tg${params.telegramUserId}@telegram.local`,
+      phone: "11999999999",
+    },
+  });
+
+  if (!charge.ok || !charge.pixCode) {
+    return {
+      ok: false as const,
+      error: charge.error || "Falha ao gerar PIX",
+    };
+  }
+
+  const expiresAt = new Date(Date.now() + cfg.timeoutMinutes * 60 * 1000);
+
+  const payment = await prisma.payment.create({
+    data: {
+      conversationId: params.conversationId,
+      telegramUserId: params.telegramUserId,
+      chatId: params.chatId,
+      specialistKey: params.specialistKey,
+      amount: plan.amount,
+      planType: plan.planType,
+      planLabel: plan.label,
+      status: "pending",
+      syncIdentifier: charge.identifier || null,
+      pixCode: charge.pixCode,
+      description: plan.label,
+      expiresAt,
+    },
+  });
+
+  return {
+    ok: true as const,
+    payment,
+    pixCode: charge.pixCode,
+    amount: plan.amount,
+    planLabel: plan.label,
+    timeoutMinutes: cfg.timeoutMinutes,
+  };
+}
+
+/** Mensagem natural com o PIX (não robótica) */
+export function buildPixMessage(opts: {
+  displayName?: string | null;
+  amount: number;
+  planLabel: string;
+  pixCode: string;
+  timeoutMinutes: number;
+  specialistKey: string;
+}): string {
+  const name = opts.displayName ? ` ${opts.displayName}` : "";
+  const value = opts.amount.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  });
+
+  if (opts.specialistKey === "hot" || opts.specialistKey === "linkhot") {
+    const intros = [
+      `Pronto${name}... preparei algo especial pra você 🔥`,
+      `Olha só${name}... consegui liberar isso pra você 😈`,
+      `Fecha comigo${name}... tá no valor certo 💦`,
+    ];
+    const intro = intros[Math.floor(Math.random() * intros.length)];
+    return `${intro}
+
+${opts.planLabel} — ${value}
+
+Copia o Pix e cola no app do banco:
+
+\`${opts.pixCode}\`
+
+Assim que cair eu libero na hora. Tem ${opts.timeoutMinutes} min pra pagar, ok?`;
+  }
+
+  if (opts.specialistKey === "freefire") {
+    const intros = [
+      `Fechou${name}! Gift liberado pra você 🔥`,
+      `Bora${name}... gift card te esperando:`,
+      `Pronto${name}. Valor do gift:`,
+    ];
+    const intro = intros[Math.floor(Math.random() * intros.length)];
+    return `${intro}
+
+${opts.planLabel} — ${value}
+
+Pix Copia e Cola:
+
+\`${opts.pixCode}\`
+
+Assim que cair eu confirmo e te passo o gift. Tem ${opts.timeoutMinutes} min, ok?`;
+  }
+
+  // MKT e demais
+  const intros = [
+    `Perfeito${name}. Segue o pagamento:`,
+    `Fechado${name}. Aqui está o Pix:`,
+    `Ótimo${name}. Valor combinado:`,
+  ];
+  const intro = intros[Math.floor(Math.random() * intros.length)];
+  return `${intro}
+
+${opts.planLabel} — ${value}
+
+Pix Copia e Cola:
+
+\`${opts.pixCode}\`
+
+Assim que o pagamento for confirmado, eu libero o acesso. Válido por ${opts.timeoutMinutes} minutos.`;
+}
+
+export async function markPaymentPaid(identifier: string) {
+  const payment = await prisma.payment.findFirst({
+    where: { syncIdentifier: identifier },
+  });
+  if (!payment) return null;
+  if (payment.status === "paid") return payment;
+
+  return prisma.payment.update({
+    where: { id: payment.id },
+    data: {
+      status: "paid",
+      paidAt: new Date(),
+    },
+  });
+}
+
+export async function markPaymentDelivered(paymentId: string) {
+  return prisma.payment.update({
+    where: { id: paymentId },
+    data: { deliveredAt: new Date() },
+  });
+}
+
+export async function expireOldPayments() {
+  const now = new Date();
+  const expired = await prisma.payment.findMany({
+    where: {
+      status: "pending",
+      expiresAt: { lt: now },
+    },
+    select: { id: true, conversationId: true },
+  });
+
+  if (expired.length === 0) return 0;
+
+  await prisma.payment.updateMany({
+    where: { id: { in: expired.map((e) => e.id) } },
+    data: { status: "expired" },
+  });
+
+  // Recovery: marca conversa para downsell na próxima interação
+  const convIds = [...new Set(expired.map((e) => e.conversationId))];
+  for (const conversationId of convIds) {
+    try {
+      await prisma.conversation.update({
+        where: { id: conversationId },
+        data: {
+          pixExpireCount: { increment: 1 },
+          stage: "objection",
+        },
+      });
+    } catch {}
+  }
+
+  return expired.length;
+}
+
+export async function getPendingPayment(conversationId: string) {
+  return prisma.payment.findFirst({
+    where: {
+      conversationId,
+      status: "pending",
+      expiresAt: { gt: new Date() },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+}

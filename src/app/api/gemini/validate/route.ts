@@ -1,0 +1,76 @@
+import { NextRequest, NextResponse } from "next/server";
+import {
+  validateAndFilterKeys,
+  setGeminiKeys,
+  getGeminiKeys,
+  getGeminiHealthStatus,
+} from "@/lib/gemini";
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+
+    let keys: string[] = [];
+    if (typeof body.apiKey === "string") {
+      keys = body.apiKey
+        .split(/[\n,;]+/)
+        .map((k: string) => k.trim())
+        .filter(Boolean);
+    } else if (Array.isArray(body.apiKeys)) {
+      keys = body.apiKeys.map((k: string) => String(k).trim()).filter(Boolean);
+    }
+
+    if (keys.length === 0) {
+      return NextResponse.json({ ok: false, error: "Nenhuma key fornecida" }, { status: 400 });
+    }
+
+    // Substitui o pool pelas keys enviadas que forem válidas
+    // (se body.replace === true) ou faz merge (default)
+    const { valid, invalid } = await validateAndFilterKeys(keys);
+
+    if (valid.length === 0) {
+      return NextResponse.json({
+        ok: false,
+        error: "Nenhuma key válida",
+        invalid,
+      });
+    }
+
+    let finalKeys: string[];
+    if (body.replace === true) {
+      finalKeys = valid;
+    } else {
+      const existing = await getGeminiKeys();
+      finalKeys = [...new Set([...existing, ...valid])];
+    }
+
+    await setGeminiKeys(finalKeys);
+
+    return NextResponse.json({
+      ok: true,
+      message: `${valid.length} key(s) válida(s). Total no pool: ${finalKeys.length}`,
+      validCount: valid.length,
+      totalKeys: finalKeys.length,
+      invalid,
+      health: getGeminiHealthStatus(),
+    });
+  } catch (err) {
+    console.error(err);
+    return NextResponse.json({ ok: false, error: "Erro ao validar keys" }, { status: 500 });
+  }
+}
+
+export async function GET() {
+  try {
+    const keys = await getGeminiKeys();
+    const health = getGeminiHealthStatus();
+    return NextResponse.json({
+      count: keys.length,
+      keys: keys.map((k) => k.slice(0, 8) + "…" + k.slice(-4)),
+      health,
+      strategy: "least-used + failover",
+    });
+  } catch {
+    return NextResponse.json({ count: 0, keys: [], health: [] });
+  }
+}
