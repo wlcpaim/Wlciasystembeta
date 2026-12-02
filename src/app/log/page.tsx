@@ -36,7 +36,7 @@ function toMarkdown(conv: Conversation): string {
     `- **Lead ID (Telegram):** \`${conv.telegramUserId}\``,
     `- **Chat ID:** \`${conv.chatId}\``,
     `- **Username:** ${conv.username ? `@${conv.username}` : "—"}`,
-    `- **Gênero:** ${conv.gender || "—"}`,`
+    `- **Gênero:** ${conv.gender || "—"}`,
     `- **Heat:** ${conv.heatLevel}/10`,
     `- **Stage:** ${conv.stage}`,
     `- **Início:** ${new Date(conv.createdAt).toLocaleString("pt-BR")}`,
