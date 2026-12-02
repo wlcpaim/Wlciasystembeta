@@ -1,4 +1,3 @@
-import { Telegraf } from "telegraf";
 import { getSetting } from "./db";
 
 export async function getBotToken(): Promise<string | null> {
@@ -34,8 +33,3 @@ export async function validateTelegramToken(token: string): Promise<{
   }
 }
 
-export async function createBotInstance(): Promise<Telegraf | null> {
-  const token = await getBotToken();
-  if (!token) return null;
-  return new Telegraf(token);
-}

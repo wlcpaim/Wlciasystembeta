@@ -14,8 +14,6 @@
     "enabled": true
   },
   "vars": {
-    "DATABASE_URL": "postgresql://postgres.bnjvahstqxvsixagovyd:SENHA_NO_CLOUDFLARE@aws-1-us-east-1.pooler.supabase.com:5432/postgres",
-    "DIRECT_URL": "postgresql://postgres.bnjvahstqxvsixagovyd:SENHA_NO_CLOUDFLARE@aws-1-us-east-1.pooler.supabase.com:5432/postgres",
     "NEXT_PUBLIC_SUPABASE_URL": "https://bnjvahstqxvsixagovyd.supabase.co",
     "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_fV-uq9YnEB7GO6usu9rBFg_3RiWIx46",
     "SUPABASE_STORAGE_BUCKET": "wlc-media"

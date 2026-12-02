@@ -16,7 +16,9 @@ export const dynamic = "force-dynamic";
 type Check = { ok: boolean; detail: string };
 
 async function checkEnv(): Promise<Check> {
-  const names = ["DATABASE_URL", "DIRECT_URL", "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"];
+  const names = hasHyperdrive()
+    ? ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"]
+    : ["DATABASE_URL", "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"];
   const missing = names.filter((n) => !process.env[n]);
   return missing.length === 0
     ? { ok: true, detail: "Todas as variáveis estão preenchidas" }

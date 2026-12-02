@@ -41,7 +41,7 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
-    "@opennextjs/cloudflare": "latest",
+    "@opennextjs/cloudflare": "1.20.19",
     "@types/node": "^22.13.10",
     "@types/pg": "^8.15.6",
     "@types/react": "^19.0.10",
@@ -56,6 +56,6 @@
     "tailwindcss": "^3.4.17",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2",
-    "wrangler": "latest"
+    "wrangler": "4.170.0"
   }
 }

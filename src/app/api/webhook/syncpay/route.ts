@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { markPaymentPaid, markPaymentDelivered, getPlanConfig } from "@/lib/payment";
 import { prisma } from "@/lib/db";
 import { getBotToken } from "@/lib/telegram";
-import { Telegraf } from "telegraf";
 
 export const dynamic = "force-dynamic";
 
@@ -78,8 +77,14 @@ export async function POST(req: NextRequest) {
     try {
       const token = await getBotToken();
       if (token) {
-        const bot = new Telegraf(token);
-        await bot.telegram.sendMessage(payment.chatId, deliveryText);
+        const tgRes = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: payment.chatId, text: deliveryText }),
+        });
+        if (!tgRes.ok) {
+          console.error("Telegram sendMessage falhou:", tgRes.status, await tgRes.text());
+        }
       }
     } catch (err) {
       console.error("Erro ao enviar entrega no Telegram:", err);
