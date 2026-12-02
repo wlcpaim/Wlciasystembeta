@@ -12,7 +12,6 @@ import {
 import { getPersona, getActiveSpecialistKey } from "../lib/agents";
 import { generateWithPersona } from "../lib/gemini";
 import { prisma } from "../lib/db";
-import { getBotById } from "../lib/bots";
 import type { SpecialistKey } from "../lib/agents";
 import { expireOldPayments } from "../lib/payment";
 import {
@@ -73,7 +72,7 @@ async function getTelegramForConversation(conv: any, primaryToken: string): Prom
   if (!conv.botId) {
     token = primaryToken;
   } else {
-    const owner = await getBotById(conv.botId);
+    const owner = await prisma.bot.findUnique({ where: { id: conv.botId } });
     token = owner?.isActive ? owner.token : null;
   }
   if (!token) return null;

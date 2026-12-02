@@ -8,8 +8,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { getBotToken } from "@/lib/telegram";
-import { getSetting, setSetting } from "@/lib/db";
-import { listBots } from "@/lib/bots";
+import { getSetting, setSetting, prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -85,9 +84,9 @@ async function ensureOne(t: Target) {
 async function ensureWebhook(req: NextRequest) {
   const primaryToken = await getBotToken();
 
-  let bots: Awaited<ReturnType<typeof listBots>> = [];
+  let bots: Awaited<ReturnType<typeof prisma.bot.findMany>> = [];
   try {
-    bots = (await listBots()).filter((b) => b.isActive);
+    bots = await prisma.bot.findMany({ where: { isActive: true }, orderBy: { createdAt: "asc" } });
   } catch {
     bots = [];
   }
@@ -128,7 +127,7 @@ async function ensureWebhook(req: NextRequest) {
 
   if (stored !== base) await setSetting("app_public_url", base);
 
-  const results = [];
+  const results: Array<{ ok: boolean; bot: string; status: string; message: string } & Record<string, unknown>> = [];
   for (const t of targets) {
     try {
       results.push(await ensureOne(t));
