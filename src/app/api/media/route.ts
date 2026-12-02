@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (!["hot", "mkt"].includes(specialistKey)) {
+      if (!["hot", "mkt", "linkhot", "freefire"].includes(specialistKey)) {
         return NextResponse.json({ ok: false, error: "specialistKey inválido" }, { status: 400 });
       }
 
@@ -91,7 +91,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, media: item });
   } catch (err) {
     console.error(err);
-    return NextResponse.json({ ok: false, error: "Erro ao adicionar mídia" }, { status: 500 });
+    const detail = (err as { message?: string })?.message || "erro desconhecido";
+    return NextResponse.json(
+      { ok: false, error: "Erro ao adicionar mídia: " + String(detail).slice(0, 200) },
+      { status: 500 }
+    );
   }
 }
 

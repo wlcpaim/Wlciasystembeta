@@ -91,6 +91,7 @@ export default function ConfigurarPage() {
     label: "",
   });
   const [mediaStatus, setMediaStatus] = useState<Status>("idle");
+  const [mediaError, setMediaError] = useState("");
   const [mediaFile, setMediaFile] = useState<File | null>(null);
 
   const [offers, setOffers] = useState<Record<SpecialistKey, OfferForm>>({
@@ -328,6 +329,7 @@ export default function ConfigurarPage() {
       fd.append("priority", String(mediaForm.priority));
       if (mediaForm.caption) fd.append("caption", mediaForm.caption);
       if (mediaForm.label) fd.append("label", mediaForm.label);
+      setMediaError("");
       const res = await fetch("/api/media", { method: "POST", body: fd });
       if (res.ok) {
         setMediaStatus("success");
@@ -335,8 +337,13 @@ export default function ConfigurarPage() {
         setMediaForm({ type: "photo", fileId: "", priority: 5, caption: "", label: "" });
         await loadMedia(selectedTab);
         setTimeout(() => setMediaStatus("idle"), 2000);
-      } else setMediaStatus("error");
-    } catch {
+      } else {
+        const data = await res.json().catch(() => null);
+        setMediaError(data?.error || `Falha no upload (HTTP ${res.status})`);
+        setMediaStatus("error");
+      }
+    } catch (e) {
+      setMediaError(e instanceof Error ? e.message : "Falha de rede no upload");
       setMediaStatus("error");
     }
   }
@@ -883,6 +890,9 @@ export default function ConfigurarPage() {
                 >
                   {mediaStatus === "loading" ? "Enviando..." : mediaStatus === "success" ? "Enviado ✓" : "Upload"}
                 </button>
+                {mediaStatus === "error" && mediaError && (
+                  <p className="text-xs text-red-400">{mediaError}</p>
+                )}
               </div>
 
               <div className="mt-4 space-y-2">
