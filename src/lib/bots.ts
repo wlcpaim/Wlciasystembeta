@@ -59,15 +59,18 @@ export async function upsertBot(data: {
   username?: string;
   defaultSpecialist?: string;
 }) {
-  return prisma.bot.upsert({
-    where: { token: data.token },
-    update: {
+  const existing = await prisma.bot.findUnique({ where: { token: data.token } });
+  if (existing) return prisma.bot.update({
+    where: { id: existing.id },
+    data: {
       name: data.name,
       username: data.username,
       defaultSpecialist: data.defaultSpecialist || "hot",
       isActive: true,
     },
-    create: {
+  });
+  return prisma.bot.create({
+    data: {
       name: data.name,
       token: data.token,
       username: data.username,
@@ -79,15 +82,25 @@ export async function upsertBot(data: {
 
 /** Ao validar token no painel, também registra no pool multi-bot */
 export async function registerPrimaryToken(token: string, username?: string) {
+  const bot = await upsertBot({
+    name: username ? `@${username}` : "Principal",
+    token,
+    username,
+    defaultSpecialist: "hot",
+  });
+  // Mantém compatibilidade com as rotas antigas sem tornar a gravação silenciosa.
   await setSetting("telegram_bot_token", token);
-  try {
-    await upsertBot({
-      name: username ? `@${username}` : "Principal",
-      token,
-      username,
-      defaultSpecialist: "hot",
-    });
-  } catch {
-    // schema Bot pode ainda não estar migrado
-  }
+  return bot;
+}
+
+export async function getBotById(id: string) {
+  return prisma.bot.findUnique({ where: { id } });
+}
+
+export async function listBots() {
+  return prisma.bot.findMany({ orderBy: { createdAt: "asc" } });
+}
+
+export async function removeBot(id: string) {
+  return prisma.bot.delete({ where: { id } });
 }

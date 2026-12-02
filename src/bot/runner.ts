@@ -1,106 +1,29 @@
 /**
  * WlcBot Runner — Humanizado + Identidade + Follow-up
+ * Use este processo em VPS / serviço persistente para polling + follow-ups.
+ * No Cloudflare, use o webhook (/api/telegram/webhook) para mensagens.
  */
-import { Telegraf, Input } from "telegraf";
-import path from "path";
+import { Telegram } from "telegraf";
 import { getBotToken } from "../lib/telegram";
 import {
-  handleIncomingMessage,
   getInactiveConversations,
   markFollowUpSent,
 } from "../lib/conversation";
 import { getPersona, getActiveSpecialistKey } from "../lib/agents";
 import { generateWithPersona } from "../lib/gemini";
 import { prisma } from "../lib/db";
+import type { SpecialistKey } from "../lib/agents";
 import { expireOldPayments } from "../lib/payment";
-import { withLeadLock } from "../lib/lead-lock";
-
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function typingDelay(text: string, isFirst = false): number {
-  const chars = text.length;
-  const base = isFirst ? 1400 : 750;
-  const perChar = 28 + Math.random() * 32;
-  const thinking = 700 + Math.random() * 1300;
-  return Math.min(7000, base + chars * perChar + thinking);
-}
-
-function splitMessage(text: string): string[] {
-  const cleaned = text.trim();
-  if (cleaned.length <= 140) return [cleaned];
-
-  const sentences = cleaned.split(/(?<=[.!?…])\s+/);
-  const chunks: string[] = [];
-  let current = "";
-
-  for (const s of sentences) {
-    if ((current + " " + s).trim().length > 155) {
-      if (current) chunks.push(current.trim());
-      current = s;
-    } else {
-      current = current ? current + " " + s : s;
-    }
-  }
-  if (current.trim()) chunks.push(current.trim());
-  return chunks.length > 0 ? chunks : [cleaned];
-}
-
-async function sendHumanized(
-  ctx: any,
-  text: string,
-  media?: {
-    type: string;
-    fileId?: string | null;
-    localPath?: string | null;
-    caption?: string | null;
-  } | null
-) {
-  const parts = splitMessage(text);
-
-  for (let i = 0; i < parts.length; i++) {
-    const part = parts[i];
-    await ctx.sendChatAction("typing");
-    await sleep(typingDelay(part, i === 0));
-    await ctx.reply(part, { parse_mode: undefined });
-
-    if (i < parts.length - 1) {
-      await sleep(450 + Math.random() * 750);
-    }
-  }
-
-  if (media && (media.fileId || media.localPath)) {
-    await sleep(800 + Math.random() * 1000);
-    await ctx.sendChatAction(media.type === "video" ? "upload_video" : "upload_photo");
-    await sleep(900 + Math.random() * 900);
-
-    try {
-      if (media.localPath) {
-        const input = media.localPath.startsWith("http")
-          ? media.localPath
-          : Input.fromLocalFile(path.join(process.cwd(), "public", media.localPath.replace(/^\//, "")));
-        if (media.type === "video") {
-          await ctx.replyWithVideo(input, { caption: media.caption || undefined });
-        } else {
-          await ctx.replyWithPhoto(input, { caption: media.caption || undefined });
-        }
-      } else if (media.fileId) {
-        if (media.type === "video") {
-          await ctx.replyWithVideo(media.fileId, { caption: media.caption || undefined });
-        } else {
-          await ctx.replyWithPhoto(media.fileId, { caption: media.caption || undefined });
-        }
-      }
-    } catch (err) {
-      console.error("Erro mídia:", err);
-    }
-  }
-}
+import {
+  createBot,
+  sleep,
+  typingDelay,
+} from "../lib/bot-handler";
 
 async function generateFollowUp(conversation: any): Promise<string> {
-  const persona = await getPersona();
-  const specialistKey = await getActiveSpecialistKey();
+  // Especialista fixo por lead (não o global do painel)
+  const specialistKey = (conversation.specialistKey || (await getActiveSpecialistKey())) as SpecialistKey;
+  const persona = await getPersona(specialistKey);
   const name = conversation.displayName || conversation.firstName || "";
 
   const history = (conversation.messages || [])
@@ -142,7 +65,26 @@ Tom: ${specialistKey === "hot" ? "provocativo e leve" : "humano e profissional"}
   }
 }
 
-async function runFollowUpLoop(bot: Telegraf) {
+/** Resolve o Telegram client do bot DONO da conversa (cada lead pertence a um bot). */
+const telegramByToken = new Map<string, Telegram>();
+async function getTelegramForConversation(conv: any, primaryToken: string): Promise<Telegram | null> {
+  let token: string | null = null;
+  if (!conv.botId) {
+    token = primaryToken;
+  } else {
+    const owner = await prisma.bot.findUnique({ where: { id: conv.botId } });
+    token = owner?.isActive ? owner.token : null;
+  }
+  if (!token) return null;
+  let tg = telegramByToken.get(token);
+  if (!tg) {
+    tg = new Telegram(token);
+    telegramByToken.set(token, tg);
+  }
+  return tg;
+}
+
+async function runFollowUpLoop(primaryToken: string) {
   console.log("🔄 Follow-up ativo");
 
   setInterval(async () => {
@@ -150,10 +92,22 @@ async function runFollowUpLoop(bot: Telegraf) {
       const inactive = await getInactiveConversations(40, 2);
       for (const conv of inactive) {
         try {
+          const tg = await getTelegramForConversation(conv, primaryToken);
+          if (!tg) {
+            // Bot do lead removido/desativado: conta a tentativa para não travar a fila (take 15)
+            await markFollowUpSent(conv.id);
+            continue;
+          }
           const text = await generateFollowUp(conv);
-          await bot.telegram.sendChatAction(conv.chatId, "typing");
-          await sleep(typingDelay(text, true));
-          await bot.telegram.sendMessage(conv.chatId, text);
+          try {
+            await tg.sendChatAction(conv.chatId, "typing");
+            await sleep(typingDelay(text, true));
+            await tg.sendMessage(conv.chatId, text);
+          } catch (sendErr) {
+            // Lead bloqueou o bot / chat inexistente: conta a tentativa em vez de repetir para sempre
+            await markFollowUpSent(conv.id);
+            throw sendErr;
+          }
           await markFollowUpSent(conv.id);
           await prisma.message.create({
             data: { conversationId: conv.id, role: "assistant", content: text },
@@ -177,95 +131,17 @@ async function main() {
     process.exit(1);
   }
 
-  const bot = new Telegraf(token);
+  // Importante: se existir webhook ativo, o polling não recebe updates.
+  // Removemos o webhook para o runner funcionar em modo polling.
+  try {
+    const del = await fetch(`https://api.telegram.org/bot${token}/deleteWebhook?drop_pending_updates=true`);
+    const delData = await del.json();
+    console.log("Webhook removido para polling:", delData.ok ? "ok" : delData);
+  } catch (e) {
+    console.warn("Não foi possível deletar webhook (pode continuar):", e);
+  }
 
-  bot.start(async (ctx) => {
-    const from = ctx.from;
-    if (!from) return;
-
-    const leadKey = String(from.id);
-
-    try {
-      await withLeadLock(leadKey, async () => {
-        // Remove teclado antigo se existir
-        await ctx.reply("...", { reply_markup: { remove_keyboard: true } }).catch(() => {});
-
-        const result = await handleIncomingMessage({
-          telegramUserId: leadKey,
-          chatId: String(ctx.chat.id),
-          text: "/start",
-          username: from.username,
-          firstName: from.first_name,
-          lastName: from.last_name,
-          isStart: true,
-        });
-
-        await sendHumanized(ctx, result.text, result.media);
-      });
-    } catch (err) {
-      console.error("/start:", err);
-      const name = ctx.from?.first_name;
-      await ctx.reply(name ? `Oi ${name}, tive um probleminha. Me manda de novo?` : "Oi, tive um probleminha. Me manda de novo?");
-    }
-  });
-
-  bot.on("text", async (ctx) => {
-    const from = ctx.from;
-    if (!from || !ctx.message.text) return;
-    if (ctx.message.text.startsWith("/")) return;
-
-    const leadKey = String(from.id);
-
-    try {
-      await withLeadLock(leadKey, async () => {
-        const result = await handleIncomingMessage({
-          telegramUserId: leadKey,
-          chatId: String(ctx.chat.id),
-          text: ctx.message.text,
-          username: from.username,
-          firstName: from.first_name,
-          lastName: from.last_name,
-        });
-        await sendHumanized(ctx, result.text, result.media);
-      });
-    } catch (err) {
-      console.error("msg:", err);
-      const msg = err instanceof Error ? err.message : "";
-      // Resposta de continuidade — nunca deixa o lead no vácuo
-      if (/gemini|api key|quota|429|timeout/i.test(msg)) {
-        await ctx.reply("Tive um probleminha técnico rapidinho... me manda de novo que eu te respondo?");
-      } else {
-        await ctx.reply("Travou aqui. Me manda de novo?");
-      }
-    }
-  });
-
-  // Aceita também quando o lead envia foto/sticker (só registra presença)
-  bot.on(["photo", "sticker", "animation"], async (ctx) => {
-    const from = ctx.from;
-    if (!from) return;
-    try {
-      await ctx.sendChatAction("typing");
-      await sleep(900 + Math.random() * 800);
-      const name = from.first_name || "";
-      const specialistKey = await getActiveSpecialistKey();
-      const reply =
-        specialistKey === "hot"
-          ? name
-            ? `Hmm ${name}... gostei do que vi 😏 Me fala o que você quer.`
-            : "Hmm... gostei do que vi 😏 Me fala o que você quer."
-          : name
-          ? `Recebi, ${name}. Me conta melhor o que você precisa.`
-          : "Recebi. Me conta melhor o que você precisa.";
-      await ctx.reply(reply);
-    } catch (err) {
-      console.error("media in:", err);
-    }
-  });
-
-  bot.catch((err, ctx) => {
-    console.error(`Erro (${ctx.updateType}):`, err);
-  });
+  const bot = createBot(token);
 
   // Restaura contadores de uso das keys (least-used sobrevive a restart)
   try {
@@ -273,11 +149,11 @@ async function main() {
     await loadHealthSnapshot();
   } catch {}
 
-  console.log("🔥 WlcBot Official ready — specialist-per-lead + recovery + least-used");
+  console.log("🔥 WlcBot Official ready — specialist-per-lead + recovery + least-used (polling)");
   await bot.launch();
-  runFollowUpLoop(bot);
+  runFollowUpLoop(token);
 
-  // Expira PIX antigos a cada 90s (timeout de chat/pagamento mais preciso)
+  // Expira PIX antigos a cada 90s
   setInterval(async () => {
     try {
       const n = await expireOldPayments();
@@ -287,7 +163,7 @@ async function main() {
     }
   }, 90 * 1000);
 
-  // Health log a cada 10 min (least-used funnel)
+  // Health log a cada 10 min
   setInterval(async () => {
     try {
       const { getGeminiHealthStatus, getGeminiKeys } = await import("../lib/gemini");

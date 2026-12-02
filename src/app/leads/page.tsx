@@ -169,6 +169,12 @@ export default function LeadsPage() {
             <Link href="/log" className="text-grok-muted hover:text-grok-text transition">
               Logs
             </Link>
+            <Link href="/n8n" className="text-grok-muted hover:text-grok-text transition">
+              n8n
+            </Link>
+            <Link href="/check" className="text-grok-muted hover:text-grok-text transition">
+              Check
+            </Link>
           </div>
         </div>
       </header>

@@ -88,29 +88,45 @@ export interface CashInResult {
   raw?: any;
 }
 
+/** CPFs válidos (dígito verificador ok) usados como fallback fictício */
+const FAKE_CPFS = [
+  "52998224725",
+  "11144477735",
+  "39053344705",
+  "15350946056",
+  "88641577947",
+];
+
+function pickFakeCpf(): string {
+  return FAKE_CPFS[Math.floor(Math.random() * FAKE_CPFS.length)];
+}
+
 export async function createPixCharge(params: CashInParams): Promise<CashInResult> {
   try {
     const token = await getAccessToken();
 
+    // SyncPay exige: name, document, email, phone (todos required + CPF com dígito válido)
+    const name = (params.client.name || "Cliente Telegram").slice(0, 80);
+    const email =
+      params.client.email ||
+      `cliente${Date.now().toString(36)}@telegram.local`;
+    const phone = (params.client.phone || "11999999999").replace(/\D/g, "").slice(-11) || "11999999999";
+    const document = (
+      params.client.document ||
+      params.client.cpf ||
+      pickFakeCpf()
+    ).replace(/\D/g, "");
+
     const body: any = {
       amount: Number(params.amount.toFixed(2)),
-      description: params.description || "Pagamento",
+      description: (params.description || "Pagamento").slice(0, 140),
       client: {
-        name: params.client.name || "Cliente",
-        email: params.client.email || "cliente@telegram.local",
-        phone: params.client.phone || "11999999999",
+        name,
+        document, // obrigatório + validado pela SyncPay
+        email,
+        phone,
       },
     };
-
-    // document / cpf
-    if (params.client.document) {
-      body.client.document = params.client.document.replace(/\D/g, "");
-    } else if (params.client.cpf) {
-      body.client.cpf = params.client.cpf.replace(/\D/g, "");
-    } else {
-      // CPF placeholder válido de teste (alguns gateways exigem)
-      body.client.document = "52998224725";
-    }
 
     if (params.webhookUrl) {
       body.webhook_url = params.webhookUrl;
@@ -131,7 +147,7 @@ export async function createPixCharge(params: CashInParams): Promise<CashInResul
     if (!res.ok) {
       return {
         ok: false,
-        error: data.message || data.error || `HTTP ${res.status}`,
+        error: data.message || data.error || data.errors?.[0] || `HTTP ${res.status}`,
         raw: data,
       };
     }

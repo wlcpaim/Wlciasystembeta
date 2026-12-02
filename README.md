@@ -67,15 +67,56 @@ npx wrangler secret put DATABASE_URL
 npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 ```
 
-## Runner do Telegram
+## Bot do Telegram (duas formas)
 
-`src/bot/runner.ts` executa polling contínuo e tarefas de acompanhamento. Ele não deve ser iniciado dentro de uma requisição do Worker/Pages. Execute-o em uma VPS ou serviço persistente com as mesmas variáveis de ambiente e acesso ao mesmo PostgreSQL:
+### 1. Webhook no Cloudflare (recomendado para deploy)
+
+Após o deploy:
+
+1. Vá em `/configurar` → cole e **Conecte** o token do BotFather.
+2. Clique em **Ativar Webhook**.
+
+Isso registra `https://SEU_DOMINIO/api/telegram/webhook` no Telegram.
+Mensagens (`/start`, texto, mídia) passam a ser processadas pelo Worker.
+
+Endpoint manual:
+```bash
+curl -X POST https://SEU_DOMINIO/api/telegram/set-webhook
+```
+
+#### Keepalive 24h (reconecta sozinho a cada 1 min)
+
+O endpoint `/api/telegram/keepalive` verifica se o webhook está online e reconecta se necessário.
+
+**Opção mais fácil (sem servidor):**  
+Crie um job em [cron-job.org](https://cron-job.org) (grátis) apontando:
+
+- URL: `https://SEU_DOMINIO/api/telegram/keepalive`
+- Intervalo: a cada 1 minuto
+- Método: GET
+
+**Ou script local/VPS:**
+```bash
+* * * * * node /caminho/scripts/keep-bot-alive.mjs https://SEU_DOMINIO
+```
+
+### 2. Runner com polling (VPS / serviço persistente)
+
+Necessário se você quiser **follow-ups automáticos** e expiração periódica de PIX em background.
 
 ```bash
 npm run bot
 ```
 
-A API web e o runner compartilham o banco, mas são processos implantados separadamente.
+O runner remove o webhook automaticamente e usa long-polling.
+A API web e o runner compartilham o mesmo PostgreSQL.
+
+### SyncPay (PIX)
+
+Campos obrigatórios da API (`name`, `document/CPF`, `email`, `phone`) são preenchidos automaticamente com dados fictícios válidos.  
+Não é necessário pedir CPF/e-mail/telefone ao lead. Basta ter `client_id` + `client_secret` salvos no painel.
+
+O webhook de pagamento fica em `/api/webhook/syncpay` e usa a URL pública salva ao ativar o webhook do Telegram.
 
 ## Armazenamento de mídia
 

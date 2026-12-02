@@ -10,7 +10,7 @@ import {
   Technique,
 } from "./cognitive";
 import { postProcessReply } from "./postprocess";
-import { createPaymentForLead, buildPixMessage, getPendingPayment } from "./payment";
+import { createPaymentForLead, buildPixMessage, buildPixParts, getPendingPayment } from "./payment";
 import { inferGender, buildDisplayName, genderLabel } from "./identity";
 
 export type ConversationStage =
@@ -22,17 +22,23 @@ export type ConversationStage =
   | "won"
   | "cold";
 
+// As 50 mensagens MAIS RECENTES (desc + take) devolvidas em ordem cronológica.
+// Antes era "asc + take 50", que congelava o contexto nas 50 primeiras mensagens.
+const recentMessages = { orderBy: { createdAt: "desc" as const }, take: 50 };
+function chronological<T extends { messages: unknown[] }>(conv: T): T {
+  return { ...conv, messages: [...conv.messages].reverse() };
+}
+
 export async function getOrCreateConversation(
   telegramUserId: string,
   chatId: string,
-  meta?: { username?: string; firstName?: string; lastName?: string }
+  meta?: { username?: string; firstName?: string; lastName?: string; botId?: string | null; defaultSpecialist?: string }
 ) {
-  let conv = await prisma.conversation.findUnique({
-    where: {
-      telegramUserId_chatId: { telegramUserId, chatId },
-    },
-    include: { messages: { orderBy: { createdAt: "asc" }, take: 50 } },
+  const found = await prisma.conversation.findFirst({
+    where: { telegramUserId, chatId, botId: meta?.botId ?? null },
+    include: { messages: recentMessages },
   });
+  let conv = found ? chronological(found) : null;
 
   const displayName = buildDisplayName(meta?.firstName, meta?.username);
   const gender = inferGender(meta?.firstName);
@@ -43,12 +49,13 @@ export async function getOrCreateConversation(
       data: {
         telegramUserId,
         chatId,
+        botId: meta?.botId ?? null,
         username: meta?.username,
         firstName: meta?.firstName,
         lastName: meta?.lastName,
         displayName: displayName || null,
         gender,
-        specialistKey: defaultSpecialist,
+        specialistKey: meta?.defaultSpecialist || defaultSpecialist,
         heatLevel: 1,
         stage: "opener",
         techniquesUsed: "[]",
@@ -68,11 +75,13 @@ export async function getOrCreateConversation(
     if (meta?.username && !conv.username) updates.username = meta.username;
 
     if (Object.keys(updates).length > 0) {
-      conv = await prisma.conversation.update({
-        where: { id: conv.id },
-        data: updates,
-        include: { messages: { orderBy: { createdAt: "asc" }, take: 50 } },
-      });
+      conv = chronological(
+        await prisma.conversation.update({
+          where: { id: conv.id },
+          data: updates,
+          include: { messages: recentMessages },
+        })
+      );
     }
   }
 
@@ -87,6 +96,23 @@ export async function appendMessage(
   return prisma.message.create({
     data: { conversationId, role, content },
   });
+}
+
+export async function appendMediaEvent(
+  conversationId: string,
+  direction: "received" | "sent",
+  type: string,
+  details?: { label?: string | null; caption?: string | null; mediaId?: string | null; status?: "sent" | "failed" }
+) {
+  const status = details?.status || "sent";
+  const label = details?.label ? ` · ${details.label}` : "";
+  const caption = details?.caption ? ` · legenda: ${details.caption.slice(0, 180)}` : "";
+  const mediaId = details?.mediaId ? ` · id: ${details.mediaId}` : "";
+  return appendMessage(
+    conversationId,
+    "system",
+    `[MÍDIA ${direction === "sent" ? "ENVIADA" : "RECEBIDA"} · ${type.toUpperCase()} · ${status.toUpperCase()}${mediaId}${label}${caption}]`
+  );
 }
 
 function mapStrategyToStage(strategy: string, current: string): ConversationStage {
@@ -155,6 +181,8 @@ export async function handleIncomingMessage(params: {
   firstName?: string;
   lastName?: string;
   isStart?: boolean;
+  botId?: string | null;
+  defaultSpecialist?: string;
 }): Promise<{
   text: string;
   heatLevel: number;
@@ -165,7 +193,10 @@ export async function handleIncomingMessage(params: {
     fileId?: string | null;
     localPath?: string | null;
     caption?: string | null;
+    mediaId?: string | null;
   } | null;
+  /** Se presente, enviar como 2ª mensagem pura (sem quebra) para copiar o Pix */
+  pixCode?: string | null;
 }> {
   const conv = await getOrCreateConversation(
     params.telegramUserId,
@@ -174,6 +205,8 @@ export async function handleIncomingMessage(params: {
       username: params.username,
       firstName: params.firstName,
       lastName: params.lastName,
+      botId: params.botId,
+      defaultSpecialist: params.defaultSpecialist,
     }
   );
 
@@ -202,6 +235,9 @@ export async function handleIncomingMessage(params: {
       where: { id: conv.id },
       data: {
         stage: "opener",
+        heatLevel: 1,
+        techniquesUsed: "[]",
+        pixExpireCount: 0,
         lastMessageAt: new Date(),
         followUpCount: 0,
         displayName: displayName || conv.displayName,
@@ -215,13 +251,22 @@ export async function handleIncomingMessage(params: {
       stage: "opener",
       purchaseIntent: 1,
       media: null,
+      pixCode: null,
     };
   }
 
   await appendMessage(conv.id, "user", params.text);
 
+  // Cada /start abre uma sessão lógica nova. O histórico anterior permanece
+  // visível no painel, mas não contamina contexto, calor ou técnicas da sessão atual.
+  const lastStartIndex = conv.messages.reduce(
+    (last, message, index) =>
+      message.role === "user" && /^\/start(?:\s|$)/.test(message.content.trim()) ? index : last,
+    -1
+  );
+  const sessionMessages = conv.messages.slice(lastStartIndex + 1);
   const allMessages = [
-    ...conv.messages.map((m) => ({ role: m.role, content: m.content })),
+    ...sessionMessages.map((m) => ({ role: m.role, content: m.content })),
     { role: "user", content: params.text },
   ];
 
@@ -250,12 +295,17 @@ export async function handleIncomingMessage(params: {
     },
   });
 
-  const history = conv.messages
+  const history = sessionMessages
     .filter((m) => m.role === "user" || m.role === "assistant")
     .map((m) => ({
       role: (m.role === "user" ? "user" : "model") as "user" | "model",
       parts: [{ text: m.content }],
     }));
+  // O Gemini rejeita histórico que não começa com "user". Após o /start (que fica
+  // fora da sessão) o primeiro item é a saudação do bot (model) — reinsere o /start.
+  if (history.length > 0 && history[0].role !== "user") {
+    history.unshift({ role: "user", parts: [{ text: "/start" }] });
+  }
 
   const offer = await getOffer(specialistKey);
 
@@ -314,6 +364,7 @@ Não repita estrutura nem frases.
     (cog.strategy === "close" || cog.strategy === "present_offer" || cog.purchaseIntent >= 7);
 
   const lastAssistantMsg = [...conv.messages].reverse().find((m) => m.role === "assistant");
+  let pixOut: string | null = null;
   let finalReply = postProcessReply(
     rawReply,
     cog.recommendedLength,
@@ -326,19 +377,29 @@ Não repita estrutura nem frases.
   // LINK HOT prioriza o link do evento; PIX só se o lead pedir preço/pagamento
   // FREE FIRE / HOT / MKT usam PIX normalmente no fechamento
   const isLinkOnlyMode = specialistKey === "linkhot";
+  // Contagem de mensagens do lead — evita PIX no 2º turn
+  const userMsgCount = (conv.messages || []).filter((m) => m.role === "user").length + 1;
+  const explicitBuy =
+    cog.intent === "ready_to_buy" ||
+    cog.intent === "ask_price" ||
+    /\b(quanto|preço|preco|valor|pix|pagar|comprar|assinar)\b/i.test(params.text);
+  // Só gera PIX se: pediu preço/compra OU (já conversou o bastante + heat alto + mustSell)
   const shouldCreatePix =
     !isLinkOnlyMode &&
-    cog.mustSell &&
-    (cog.strategy === "close" ||
-      cog.strategy === "present_offer" ||
-      cog.purchaseIntent >= 7 ||
-      cog.intent === "ready_to_buy" ||
-      cog.intent === "ask_price");
+    (explicitBuy ||
+      (cog.mustSell &&
+        userMsgCount >= 5 &&
+        newHeat >= 6 &&
+        (cog.strategy === "close" || cog.purchaseIntent >= 8)));
 
   if (shouldCreatePix) {
     const existing = await getPendingPayment(conv.id);
     if (!existing) {
+      // Prioridade: URL salva no painel (set-webhook) > env > localhost
+      const { getSetting } = await import("./db");
+      const storedUrl = await getSetting("app_public_url");
       const webhookBase =
+        storedUrl ||
         process.env.NEXT_PUBLIC_APP_URL ||
         process.env.APP_URL ||
         "http://localhost:3000";
@@ -362,7 +423,7 @@ Não repita estrutura nem frases.
           where: { id: conv.id },
           data: { lastPlanType: pay.planLabel || "base" },
         });
-        finalReply = buildPixMessage({
+        const parts = buildPixParts({
           displayName,
           amount: pay.amount,
           planLabel: pay.planLabel,
@@ -370,12 +431,14 @@ Não repita estrutura nem frases.
           timeoutMinutes: pay.timeoutMinutes,
           specialistKey,
         });
+        finalReply = parts.intro;
+        pixOut = parts.pixCode;
       }
     } else if (existing.pixCode) {
       const remainingMin = existing.expiresAt
         ? Math.max(1, Math.round((existing.expiresAt.getTime() - Date.now()) / 60000))
         : 15;
-      finalReply = buildPixMessage({
+      const parts = buildPixParts({
         displayName,
         amount: existing.amount,
         planLabel: existing.planLabel || "Acesso",
@@ -383,14 +446,21 @@ Não repita estrutura nem frases.
         timeoutMinutes: remainingMin,
         specialistKey,
       });
+      finalReply = parts.intro;
+      pixOut = parts.pixCode;
     }
   }
 
-  await appendMessage(conv.id, "assistant", finalReply);
+  const assistantLog = pixOut ? `${finalReply}\n\n${pixOut}` : finalReply;
+  await appendMessage(conv.id, "assistant", assistantLog);
 
   let media = null;
   if (cog.shouldSendMedia || (newHeat >= 4 && Math.random() < newHeat * 0.07)) {
-    media = await getBestMediaForHeat(specialistKey, newHeat);
+    const alreadySentIds = sessionMessages
+      .filter((message) => message.role === "system" && message.content.includes("[MÍDIA ENVIADA"))
+      .map((message) => message.content.match(/· id: ([^ ·\]]+)/)?.[1])
+      .filter((id): id is string => Boolean(id));
+    media = await getBestMediaForHeat(specialistKey, newHeat, alreadySentIds);
   }
 
   return {
@@ -404,8 +474,10 @@ Não repita estrutura nem frases.
           fileId: media.fileId,
           localPath: media.localPath,
           caption: media.caption,
+          mediaId: media.id,
         }
       : null,
+    pixCode: pixOut,
   };
 }
 

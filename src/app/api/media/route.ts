@@ -3,6 +3,8 @@ import { listMedia, addMedia, deleteMedia, toggleMedia } from "@/lib/media";
 import { randomUUID } from "crypto";
 import { getMediaBucket, getSupabaseAdmin } from "@/lib/supabase/admin";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req: NextRequest) {
   try {
     const specialist = req.nextUrl.searchParams.get("specialist") || undefined;
@@ -34,7 +36,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (!["hot", "mkt"].includes(specialistKey)) {
+      if (!["hot", "mkt", "linkhot", "freefire"].includes(specialistKey)) {
         return NextResponse.json({ ok: false, error: "specialistKey inválido" }, { status: 400 });
       }
 
@@ -65,13 +67,26 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, media: item });
     }
 
-    // Fallback: JSON com fileId (legado)
+    // JSON: fileId Telegram OU URL pública (https) — sem precisar de upload se já tiver link
     const body = await req.json();
     const { specialistKey, type, fileId, priority, caption, label } = body;
+    const localPath = body.localPath || body.url || null;
 
-    if (!specialistKey || !type || (!fileId && !body.localPath) || priority === undefined) {
+    if (!specialistKey || !type || priority === undefined) {
       return NextResponse.json(
-        { ok: false, error: "specialistKey, type, fileId/localPath e priority são obrigatórios" },
+        { ok: false, error: "specialistKey, type e priority são obrigatórios" },
+        { status: 400 }
+      );
+    }
+    if (!fileId && !localPath) {
+      return NextResponse.json(
+        { ok: false, error: "Informe fileId (Telegram) ou localPath/url (https pública)" },
+        { status: 400 }
+      );
+    }
+    if (localPath && typeof localPath === "string" && !localPath.startsWith("http") && !fileId) {
+      return NextResponse.json(
+        { ok: false, error: "URL de mídia precisa começar com https://" },
         { status: 400 }
       );
     }
@@ -80,7 +95,7 @@ export async function POST(req: NextRequest) {
       specialistKey,
       type,
       fileId,
-      localPath: body.localPath,
+      localPath,
       priority: Number(priority),
       caption,
       label,
@@ -89,7 +104,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, media: item });
   } catch (err) {
     console.error(err);
-    return NextResponse.json({ ok: false, error: "Erro ao adicionar mídia" }, { status: 500 });
+    const detail = (err as { message?: string })?.message || "erro desconhecido";
+    return NextResponse.json(
+      { ok: false, error: "Erro ao adicionar mídia: " + String(detail).slice(0, 200) },
+      { status: 500 }
+    );
   }
 }
 

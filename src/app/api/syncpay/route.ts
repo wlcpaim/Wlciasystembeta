@@ -5,6 +5,8 @@ import {
   validateSyncPayCredentials,
 } from "@/lib/syncpay";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     const { clientId, clientSecret } = await getSyncPayCredentials();
@@ -45,6 +47,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, message: "SyncPay conectado" });
   } catch (err) {
     console.error(err);
-    return NextResponse.json({ ok: false, error: "Erro ao salvar" }, { status: 500 });
+    const msg = err instanceof Error ? err.message : String(err);
+    return NextResponse.json({ ok: false, error: "Erro ao salvar: " + msg }, { status: 500 });
   }
 }

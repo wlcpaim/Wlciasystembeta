@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { updatePersona, setActiveSpecialistKey, SpecialistKey } from "@/lib/agents";
 
+export const dynamic = "force-dynamic";
+
 const VALID: SpecialistKey[] = ["hot", "mkt", "linkhot", "freefire"];
 
 export async function POST(req: NextRequest) {

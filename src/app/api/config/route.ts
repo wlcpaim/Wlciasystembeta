@@ -3,6 +3,8 @@ import { getSetting } from "@/lib/db";
 import { getPersona, getActiveSpecialistKey, listSpecialists, SpecialistKey } from "@/lib/agents";
 import { getGeminiKeys } from "@/lib/gemini";
 
+export const dynamic = "force-dynamic";
+
 function personaPayload(p: Awaited<ReturnType<typeof getPersona>>) {
   return {
     name: p.name,
@@ -17,7 +19,6 @@ function personaPayload(p: Awaited<ReturnType<typeof getPersona>>) {
 
 export async function GET() {
   try {
-    const telegramToken = await getSetting("telegram_bot_token");
     const geminiKeys = await getGeminiKeys();
     const activeSpecialist = await getActiveSpecialistKey();
     const specialists = listSpecialists();
@@ -31,7 +32,7 @@ export async function GET() {
     }
 
     return NextResponse.json({
-      telegramToken: telegramToken || "",
+      telegramConfigured: Boolean(await getSetting("telegram_bot_token")),
       // compat + multi
       geminiKey: geminiKeys[0] || "",
       geminiKeys,

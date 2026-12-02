@@ -48,6 +48,17 @@ export async function updatePersona(
   return SPECIALISTS[key].updatePersona(data);
 }
 
+export async function resetPersonas(
+  keys: SpecialistKey[] = ["hot", "mkt", "linkhot", "freefire"]
+): Promise<Record<string, Omit<PersonaConfig, "systemPrompt">>> {
+  const out: Record<string, Omit<PersonaConfig, "systemPrompt">> = {};
+  for (const key of keys) {
+    const { systemPrompt: _sp, ...persona } = await SPECIALISTS[key].resetPersonaToDefault();
+    out[key] = persona;
+  }
+  return out;
+}
+
 export function listSpecialists() {
   return [
     {
