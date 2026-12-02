@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBotById } from "@/lib/bots";
-import { setSetting } from "@/lib/db";
+import { getBotById } from "../../../../../lib/bots";
+import { setSetting } from "../../../../../lib/db";
 
 export const dynamic = "force-dynamic";
 
