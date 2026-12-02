@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { validateTelegramToken } from "@/lib/telegram";
 import { registerPrimaryToken, upsertBot } from "@/lib/bots";
+import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -15,9 +16,11 @@ export async function POST(req: NextRequest) {
 
     try {
       const name = result.bot.username ? `@${result.bot.username}` : result.bot.first_name;
-      const bot = body.multi === true
+      const saved = body.multi === true
         ? await upsertBot({ name: typeof body.name === "string" && body.name.trim() ? body.name.trim() : name, token, username: result.bot.username, defaultSpecialist: "hot" })
         : await registerPrimaryToken(token, result.bot.username);
+      // registerPrimaryToken pode não devolver o bot (versões antigas): busca pelo token.
+      const bot = saved || (await prisma.bot.findUniqueOrThrow({ where: { token } }));
       return NextResponse.json({ ok: true, bot: result.bot, saved: true, botId: bot.id, name: bot.name });
     } catch (saveError) {
       console.error("Telegram token validated but database save failed:", saveError);

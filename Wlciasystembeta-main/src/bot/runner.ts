@@ -3,7 +3,7 @@
  * Use este processo em VPS / serviço persistente para polling + follow-ups.
  * No Cloudflare, use o webhook (/api/telegram/webhook) para mensagens.
  */
-import { Telegraf } from "telegraf";
+import { Telegram } from "telegraf";
 import { getBotToken } from "../lib/telegram";
 import {
   getInactiveConversations,
@@ -12,6 +12,8 @@ import {
 import { getPersona, getActiveSpecialistKey } from "../lib/agents";
 import { generateWithPersona } from "../lib/gemini";
 import { prisma } from "../lib/db";
+import { getBotById } from "../lib/bots";
+import type { SpecialistKey } from "../lib/agents";
 import { expireOldPayments } from "../lib/payment";
 import {
   createBot,
@@ -20,8 +22,9 @@ import {
 } from "../lib/bot-handler";
 
 async function generateFollowUp(conversation: any): Promise<string> {
-  const persona = await getPersona();
-  const specialistKey = await getActiveSpecialistKey();
+  // Especialista fixo por lead (não o global do painel)
+  const specialistKey = (conversation.specialistKey || (await getActiveSpecialistKey())) as SpecialistKey;
+  const persona = await getPersona(specialistKey);
   const name = conversation.displayName || conversation.firstName || "";
 
   const history = (conversation.messages || [])
@@ -63,7 +66,26 @@ Tom: ${specialistKey === "hot" ? "provocativo e leve" : "humano e profissional"}
   }
 }
 
-async function runFollowUpLoop(bot: Telegraf) {
+/** Resolve o Telegram client do bot DONO da conversa (cada lead pertence a um bot). */
+const telegramByToken = new Map<string, Telegram>();
+async function getTelegramForConversation(conv: any, primaryToken: string): Promise<Telegram | null> {
+  let token: string | null = null;
+  if (!conv.botId) {
+    token = primaryToken;
+  } else {
+    const owner = await getBotById(conv.botId);
+    token = owner?.isActive ? owner.token : null;
+  }
+  if (!token) return null;
+  let tg = telegramByToken.get(token);
+  if (!tg) {
+    tg = new Telegram(token);
+    telegramByToken.set(token, tg);
+  }
+  return tg;
+}
+
+async function runFollowUpLoop(primaryToken: string) {
   console.log("🔄 Follow-up ativo");
 
   setInterval(async () => {
@@ -71,10 +93,22 @@ async function runFollowUpLoop(bot: Telegraf) {
       const inactive = await getInactiveConversations(40, 2);
       for (const conv of inactive) {
         try {
+          const tg = await getTelegramForConversation(conv, primaryToken);
+          if (!tg) {
+            // Bot do lead removido/desativado: conta a tentativa para não travar a fila (take 15)
+            await markFollowUpSent(conv.id);
+            continue;
+          }
           const text = await generateFollowUp(conv);
-          await bot.telegram.sendChatAction(conv.chatId, "typing");
-          await sleep(typingDelay(text, true));
-          await bot.telegram.sendMessage(conv.chatId, text);
+          try {
+            await tg.sendChatAction(conv.chatId, "typing");
+            await sleep(typingDelay(text, true));
+            await tg.sendMessage(conv.chatId, text);
+          } catch (sendErr) {
+            // Lead bloqueou o bot / chat inexistente: conta a tentativa em vez de repetir para sempre
+            await markFollowUpSent(conv.id);
+            throw sendErr;
+          }
           await markFollowUpSent(conv.id);
           await prisma.message.create({
             data: { conversationId: conv.id, role: "assistant", content: text },
@@ -118,7 +152,7 @@ async function main() {
 
   console.log("🔥 WlcBot Official ready — specialist-per-lead + recovery + least-used (polling)");
   await bot.launch();
-  runFollowUpLoop(bot);
+  runFollowUpLoop(token);
 
   // Expira PIX antigos a cada 90s
   setInterval(async () => {

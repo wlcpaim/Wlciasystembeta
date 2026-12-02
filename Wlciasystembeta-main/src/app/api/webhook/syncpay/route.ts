@@ -75,21 +75,31 @@ export async function POST(req: NextRequest) {
     const deliveryText = deliveryLines.join("\n\n");
 
     // Envia no Telegram
+    let sent = false;
     try {
       const bot = conv?.botId ? await getBotById(conv.botId) : null;
       const token = bot?.isActive ? bot.token : conv?.botId ? null : await getBotToken();
-      if (token) {
+      if (!token) {
+        console.error("Entrega não enviada: bot da conversa indisponível", payment.id);
+      } else {
         const tgRes = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ chat_id: payment.chatId, text: deliveryText }),
         });
+        sent = tgRes.ok;
         if (!tgRes.ok) {
           console.error("Telegram sendMessage falhou:", tgRes.status, await tgRes.text());
         }
       }
     } catch (err) {
       console.error("Erro ao enviar entrega no Telegram:", err);
+    }
+
+    // Se não chegou ao cliente, NÃO marca como entregue: o pagamento fica "paid" sem
+    // deliveredAt e uma nova chamada do webhook (retry) tenta entregar de novo.
+    if (!sent) {
+      return NextResponse.json({ ok: false, error: "delivery_failed" }, { status: 500 });
     }
 
     // Salva no histórico

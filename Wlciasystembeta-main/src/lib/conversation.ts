@@ -22,15 +22,23 @@ export type ConversationStage =
   | "won"
   | "cold";
 
+// As 50 mensagens MAIS RECENTES (desc + take) devolvidas em ordem cronológica.
+// Antes era "asc + take 50", que congelava o contexto nas 50 primeiras mensagens.
+const recentMessages = { orderBy: { createdAt: "desc" as const }, take: 50 };
+function chronological<T extends { messages: unknown[] }>(conv: T): T {
+  return { ...conv, messages: [...conv.messages].reverse() };
+}
+
 export async function getOrCreateConversation(
   telegramUserId: string,
   chatId: string,
   meta?: { username?: string; firstName?: string; lastName?: string; botId?: string | null; defaultSpecialist?: string }
 ) {
-  let conv = await prisma.conversation.findFirst({
+  const found = await prisma.conversation.findFirst({
     where: { telegramUserId, chatId, botId: meta?.botId ?? null },
-    include: { messages: { orderBy: { createdAt: "asc" }, take: 50 } },
+    include: { messages: recentMessages },
   });
+  let conv = found ? chronological(found) : null;
 
   const displayName = buildDisplayName(meta?.firstName, meta?.username);
   const gender = inferGender(meta?.firstName);
@@ -67,11 +75,13 @@ export async function getOrCreateConversation(
     if (meta?.username && !conv.username) updates.username = meta.username;
 
     if (Object.keys(updates).length > 0) {
-      conv = await prisma.conversation.update({
-        where: { id: conv.id },
-        data: updates,
-        include: { messages: { orderBy: { createdAt: "asc" }, take: 50 } },
-      });
+      conv = chronological(
+        await prisma.conversation.update({
+          where: { id: conv.id },
+          data: updates,
+          include: { messages: recentMessages },
+        })
+      );
     }
   }
 
@@ -291,6 +301,11 @@ export async function handleIncomingMessage(params: {
       role: (m.role === "user" ? "user" : "model") as "user" | "model",
       parts: [{ text: m.content }],
     }));
+  // O Gemini rejeita histórico que não começa com "user". Após o /start (que fica
+  // fora da sessão) o primeiro item é a saudação do bot (model) — reinsere o /start.
+  if (history.length > 0 && history[0].role !== "user") {
+    history.unshift({ role: "user", parts: [{ text: "/start" }] });
+  }
 
   const offer = await getOffer(specialistKey);
 
