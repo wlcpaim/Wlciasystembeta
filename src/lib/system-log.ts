@@ -5,7 +5,7 @@
 import { getSetting, setSetting } from "./db";
 
 const KEY = "system_logs";
-const MAX = 80;
+const MAX = 200;
 
 export type SystemLogEntry = {
   at: string;

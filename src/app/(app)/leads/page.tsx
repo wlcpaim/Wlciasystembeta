@@ -1,366 +1,165 @@
 "use client";
 
-import { Modal } from "@/components/Modal";
+import { useCallback, useEffect, useState } from "react";
+import { ConversationsPanel } from "@/components/ConversationsPanel";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-
-interface Funnel {
-  leads: number;
-  pixGenerated: number;
-  pixPaid: number;
-  totalRevenue: number;
-  conversionToPix: number;
-  conversionToPaid: number;
-  overallConversion: number;
-  avgHeat: number;
-}
-
-interface Lead {
-  id: string;
-  telegramUserId: string;
-  displayName: string;
-  username?: string | null;
-  heatLevel: number;
-  stage: string;
-  gender?: string | null;
-  messagesCount: number;
-  lastMessageAt: string;
-  createdAt: string;
-  hasPaid: boolean;
-  hasPendingPix: boolean;
-  payments: {
-    id: string;
-    amount: number;
-    status: string;
-    planType: string;
-    createdAt: string;
-    paidAt?: string | null;
-  }[];
-}
-
-const STAGE_LABELS: Record<string, string> = {
-  opener: "Abertura",
-  teasing: "Aquecendo",
-  desire: "Desejo",
-  objection: "Objeção",
-  closing: "Fechamento",
-  won: "Convertido",
-  cold: "Frio",
+type Lead = {
+  id: string; telegramUserId: string; displayName: string; username?: string | null;
+  botName: string; revenue: number; status: "novo" | "pendente" | "pago" | "expirado";
+  createdAt: string; lastMessageAt: string; stage: string; messagesCount: number;
+};
+type Data = {
+  leads: Lead[];
+  counts: { total: number; pagos: number; pendentes: number; novos: number };
+  botOptions: { id: string; name: string }[];
 };
 
-const STAGE_COLORS: Record<string, string> = {
-  opener: "bg-slate-500/20 text-slate-300",
-  teasing: "bg-amber-500/20 text-amber-300",
-  desire: "bg-orange-500/20 text-orange-300",
-  objection: "bg-red-500/20 text-red-300",
-  closing: "bg-emerald-500/20 text-emerald-300",
-  won: "bg-green-500/20 text-green-300",
-  cold: "bg-zinc-500/20 text-zinc-400",
+const PERIODS = [["hoje", "Hoje"], ["ontem", "Ontem"], ["semana", "Semana"], ["mes", "Mês"], ["tudo", "Tudo"]] as const;
+const STATUS_STYLE: Record<string, string> = {
+  novo: "bg-emerald-500/15 text-emerald-300",
+  pendente: "bg-amber-500/15 text-amber-300",
+  pago: "bg-violet-500/20 text-violet-300",
+  expirado: "bg-zinc-500/20 text-zinc-400",
 };
-
-function FunnelBar({
-  label,
-  value,
-  max,
-  color,
-  sub,
-}: {
-  label: string;
-  value: number;
-  max: number;
-  color: string;
-  sub?: string;
-}) {
-  const pct = max > 0 ? Math.max(8, (value / max) * 100) : 8;
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-end justify-between text-sm">
-        <span className="text-grok-muted">{label}</span>
-        <div className="text-right">
-          <span className="font-semibold text-grok-text">{value.toLocaleString("pt-BR")}</span>
-          {sub && <span className="ml-2 text-xs text-grok-muted">{sub}</span>}
-        </div>
-      </div>
-      <div className="h-3 overflow-hidden rounded-full bg-ink-700">
-        <div
-          className={`h-full rounded-full transition-all duration-700 ${color}`}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function HeatBadge({ heat }: { heat: number }) {
-  const color =
-    heat <= 3
-      ? "bg-slate-600/40 text-slate-300"
-      : heat <= 6
-      ? "bg-amber-600/40 text-amber-200"
-      : "bg-rose-600/40 text-rose-200";
-  return (
-    <span className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${color}`}>
-      🔥 {heat}
-    </span>
-  );
-}
-
-function LeadsInner() {
-  const [funnel, setFunnel] = useState<Funnel | null>(null);
-  const [leads, setLeads] = useState<Lead[]>([]);
-  const [stages, setStages] = useState<{ stage: string; count: number }[]>([]);
-  const [ranking, setRanking] = useState<{ specialistKey: string; leads: number; paid: number; revenue: number; conversion: number }[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [filterStage, setFilterStage] = useState<string>("");
-
-  useEffect(() => {
-    async function load() {
-      try {
-        const url = filterStage
-          ? `/api/leads?stage=${filterStage}&limit=80`
-          : "/api/leads?limit=80";
-        const res = await fetch(url);
-        if (res.ok) {
-          const data = await res.json();
-          setFunnel(data.funnel);
-          setLeads(data.leads || []);
-          setStages(data.stages || []);
-          setRanking(data.ranking || []);
-        }
-      } catch {
-        // ignore
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-    const interval = setInterval(load, 30000);
-    return () => clearInterval(interval);
-  }, [filterStage]);
-
-  if (loading) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-grok-accent border-t-transparent" />
-      </div>
-    );
-  }
-
-  const maxFunnel = funnel?.leads || 1;
-
-  return (
-    <div className="w-full">
-      <main className="mx-auto max-w-6xl space-y-5 p-4 md:p-8">
-
-        {/* KPI Cards */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-2xl border border-ink-700 bg-ink-900 p-4">
-            <p className="text-xs text-grok-muted">Leads no funil</p>
-            <p className="mt-1 text-2xl font-semibold text-grok-text">
-              {funnel?.leads.toLocaleString("pt-BR") || 0}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-ink-700 bg-ink-900 p-4">
-            <p className="text-xs text-grok-muted">PIX gerados</p>
-            <p className="mt-1 text-2xl font-semibold text-amber-300">
-              {funnel?.pixGenerated.toLocaleString("pt-BR") || 0}
-            </p>
-            <p className="mt-0.5 text-xs text-grok-muted">
-              {funnel?.conversionToPix || 0}% dos leads
-            </p>
-          </div>
-          <div className="rounded-2xl border border-ink-700 bg-ink-900 p-4">
-            <p className="text-xs text-grok-muted">PIX pagos</p>
-            <p className="mt-1 text-2xl font-semibold text-emerald-400">
-              {funnel?.pixPaid.toLocaleString("pt-BR") || 0}
-            </p>
-            <p className="mt-0.5 text-xs text-grok-muted">
-              {funnel?.conversionToPaid || 0}% dos PIX
-            </p>
-          </div>
-          <div className="rounded-2xl border border-ink-700 bg-ink-900 p-4">
-            <p className="text-xs text-grok-muted">Receita</p>
-            <p className="mt-1 text-2xl font-semibold text-grok-accent">
-              R$ {(funnel?.totalRevenue || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-            </p>
-            <p className="mt-0.5 text-xs text-grok-muted">
-              Conv. geral {funnel?.overallConversion || 0}%
-            </p>
-          </div>
-        </div>
-
-        {/* Ranking por agente */}
-        {ranking.length > 0 && (
-          <section className="rounded-2xl border border-ink-700 bg-ink-900 p-4">
-            <h2 className="mb-3 text-sm font-medium text-grok-text">Ranking de conversão por agente</h2>
-            <div className="space-y-2">
-              {ranking.map((r) => (
-                <div key={r.specialistKey} className="flex items-center justify-between text-sm">
-                  <span className="font-medium uppercase text-grok-text">{r.specialistKey}</span>
-                  <span className="text-grok-muted">
-                    {r.leads} leads · {r.paid} pagos · {r.conversion}% · R$ {Number(r.revenue).toFixed(2)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Funil visual */}
-        <section className="rounded-2xl border border-ink-700 bg-ink-900 p-5">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-medium text-grok-text">Funil de Conversão</h2>
-              <p className="text-sm text-grok-muted">
-                Leads → PIX gerado → PIX pago · Heat médio: {funnel?.avgHeat || 0}/10
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <FunnelBar
-              label="1. Leads que entraram no funil"
-              value={funnel?.leads || 0}
-              max={maxFunnel}
-              color="bg-slate-400"
-            />
-            <FunnelBar
-              label="2. PIX gerados"
-              value={funnel?.pixGenerated || 0}
-              max={maxFunnel}
-              color="bg-amber-400"
-              sub={`${funnel?.conversionToPix || 0}%`}
-            />
-            <FunnelBar
-              label="3. PIX pagos (conversão final)"
-              value={funnel?.pixPaid || 0}
-              max={maxFunnel}
-              color="bg-emerald-400"
-              sub={`${funnel?.overallConversion || 0}% do total`}
-            />
-          </div>
-
-          <div className="mt-5 grid grid-cols-3 gap-3 border-t border-ink-700 pt-4 text-center text-sm">
-            <div>
-              <p className="text-xs text-grok-muted">Taxa Lead → PIX</p>
-              <p className="font-semibold text-amber-300">{funnel?.conversionToPix || 0}%</p>
-            </div>
-            <div>
-              <p className="text-xs text-grok-muted">Taxa PIX → Pago</p>
-              <p className="font-semibold text-emerald-300">{funnel?.conversionToPaid || 0}%</p>
-            </div>
-            <div>
-              <p className="text-xs text-grok-muted">Conversão geral</p>
-              <p className="font-semibold text-grok-accent">{funnel?.overallConversion || 0}%</p>
-            </div>
-          </div>
-        </section>
-
-        {/* Filtros de stage */}
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => setFilterStage("")}
-            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-              !filterStage
-                ? "bg-grok-accent text-white"
-                : "bg-ink-900 text-grok-muted hover:text-grok-text"
-            }`}
-          >
-            Todos
-          </button>
-          {stages.map((s) => (
-            <button
-              key={s.stage}
-              onClick={() => setFilterStage(s.stage)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                filterStage === s.stage
-                  ? "bg-grok-accent text-white"
-                  : "bg-ink-900 text-grok-muted hover:text-grok-text"
-              }`}
-            >
-              {STAGE_LABELS[s.stage] || s.stage} ({s.count})
-            </button>
-          ))}
-        </div>
-
-        {/* Lista de leads */}
-        <section className="rounded-2xl border border-ink-700 bg-ink-900 overflow-hidden">
-          <div className="border-b border-ink-700 px-4 py-3">
-            <h2 className="font-medium text-grok-text">Leads recentes</h2>
-            <p className="text-xs text-grok-muted">
-              Atualiza a cada 30s · Clique para ver detalhes no log
-            </p>
-          </div>
-
-          <div className="divide-y divide-ink-700">
-            {leads.length === 0 && (
-              <p className="px-4 py-8 text-center text-sm text-grok-muted">
-                Nenhum lead encontrado ainda.
-              </p>
-            )}
-            {leads.map((lead) => (
-              <Link
-                key={lead.id}
-                href={`/log?id=${lead.id}`}
-                className="flex items-center gap-3 px-4 py-3 transition hover:bg-ink-950/60"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate font-medium text-grok-text">
-                      {lead.displayName}
-                    </span>
-                    {lead.username && (
-                      <span className="truncate text-xs text-grok-muted">
-                        @{lead.username}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                    <HeatBadge heat={lead.heatLevel} />
-                    <span
-                      className={`rounded-md px-1.5 py-0.5 ${
-                        STAGE_COLORS[lead.stage] || "bg-zinc-600/30 text-zinc-300"
-                      }`}
-                    >
-                      {STAGE_LABELS[lead.stage] || lead.stage}
-                    </span>
-                    <span className="text-grok-muted">
-                      {lead.messagesCount} msgs
-                    </span>
-                    {lead.hasPaid && (
-                      <span className="rounded-md bg-emerald-600/30 px-1.5 py-0.5 text-emerald-300">
-                        ✓ Pago
-                      </span>
-                    )}
-                    {lead.hasPendingPix && !lead.hasPaid && (
-                      <span className="rounded-md bg-amber-600/30 px-1.5 py-0.5 text-amber-300">
-                        PIX pendente
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="shrink-0 text-right text-xs text-grok-muted">
-                  {new Date(lead.lastMessageAt).toLocaleString("pt-BR", {
-                    day: "2-digit",
-                    month: "2-digit",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </div>
-              </Link>
-            ))}
-          </div>
-        </section>
-      </main>
-    </div>
-  );
-}
+const brl = (v: number) => (v ? v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "-");
+const fmt = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export default function LeadsPage() {
+  const [tab, setTab] = useState<"leads" | "conversas">("leads");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [period, setPeriod] = useState("tudo");
+  const [bot, setBot] = useState("");
+  const [status, setStatus] = useState("");
+  const [q, setQ] = useState("");
+  const [data, setData] = useState<Data | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const p = new URLSearchParams({ period, limit: "100" });
+      if (bot) p.set("bot", bot);
+      if (status) p.set("status", status);
+      if (q.trim()) p.set("q", q.trim());
+      const r = await fetch(`/api/leads?${p}`, { cache: "no-store" });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      setData(await r.json());
+      setErr("");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [period, bot, status, q]);
+
+  useEffect(() => {
+    const t = setTimeout(load, q ? 350 : 0);
+    return () => clearTimeout(t);
+  }, [load, q]);
+
+  const c = data?.counts;
+  const cards = [
+    { k: "NOVOS", v: c?.novos, cls: "text-emerald-300" },
+    { k: "PENDENTES", v: c?.pendentes, cls: "text-amber-300" },
+    { k: "PAGOS", v: c?.pagos, cls: "text-violet-300" },
+    { k: "TOTAL LEADS", v: c?.total, cls: "text-grok-text" },
+  ];
+  const chip = (on: boolean) => `shrink-0 rounded-lg px-3.5 py-2 text-sm font-medium ${on ? "bg-grok-accent text-white" : "text-grok-muted hover:text-grok-text"}`;
+  const field = "rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-sm text-grok-text";
+
   return (
-    <Modal title="Leads e funil" subtitle="Atualiza a cada 30 segundos" size="xl">
-      <LeadsInner />
-    </Modal>
+    <div className="mx-auto w-full max-w-5xl space-y-4 px-4 pb-10 pt-4 md:px-8">
+      <div>
+        <h1 className="text-xl font-semibold">Base de Leads</h1>
+        <p className="text-sm text-grok-muted">Gerencie seus leads e conversas</p>
+      </div>
+
+      <div className="flex gap-1 overflow-x-auto rounded-xl border border-ink-700 bg-ink-900 p-1">
+        <button className={chip(tab === "leads")} onClick={() => setTab("leads")}>Todos os Leads</button>
+        <button className={chip(tab === "conversas")} onClick={() => { setOpenId(null); setTab("conversas"); }}>Conversas</button>
+      </div>
+
+      {tab === "conversas" ? (
+        <div className="overflow-hidden rounded-xl border border-ink-700 bg-ink-900" style={{ minHeight: "70vh" }}>
+          <ConversationsPanel openId={openId} />
+        </div>
+      ) : (
+        <>
+          <div className="flex gap-1 overflow-x-auto rounded-xl border border-ink-700 bg-ink-900 p-1">
+            {PERIODS.map(([k, l]) => (
+              <button key={k} className={`${chip(period === k)} flex-1`} onClick={() => setPeriod(k)}>{l}</button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {cards.map((x) => (
+              <div key={x.k} className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+                <div className="text-xs font-semibold tracking-widest text-grok-muted">{x.k}</div>
+                <div className={`mt-1 text-2xl font-bold ${x.cls}`}>{x.v ?? "–"}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <select className={field} value={bot} onChange={(e) => setBot(e.target.value)}>
+              <option value="">Todos os Bots</option>
+              {data?.botOptions.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+            <select className={field} value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">Todos os Status</option>
+              <option value="novo">Novo</option>
+              <option value="pendente">Pendente</option>
+              <option value="pago">Pago</option>
+              <option value="expirado">Expirado</option>
+            </select>
+            <input className={`${field} min-w-[160px] flex-1`} placeholder="Buscar nome, @user ou ID" value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+
+          {err && <p className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">Erro ao carregar: {err}</p>}
+
+          <div className="overflow-x-auto rounded-xl border border-ink-700 bg-ink-900">
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead className="text-xs uppercase tracking-wide text-grok-muted">
+                <tr>
+                  {["Cliente", "ID Telegram", "Faturamento", "Bot", "Status", "Data", ""].map((h) => (
+                    <th key={h} className="px-4 py-3 font-semibold">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-700">
+                {loading && !data ? (
+                  <tr><td colSpan={7} className="py-8 text-center text-grok-muted">Carregando…</td></tr>
+                ) : !data?.leads.length ? (
+                  <tr><td colSpan={7} className="py-8 text-center text-grok-muted">Nenhum lead neste filtro.</td></tr>
+                ) : (
+                  data.leads.map((l) => (
+                    <tr key={l.id}>
+                      <td className="px-4 py-3">
+                        <div className="font-medium">{l.displayName}</div>
+                        {l.username && <div className="text-xs text-grok-muted">@{l.username}</div>}
+                      </td>
+                      <td className="px-4 py-3 text-grok-muted">{l.telegramUserId}</td>
+                      <td className="px-4 py-3">{brl(l.revenue)}</td>
+                      <td className="px-4 py-3">{l.botName}</td>
+                      <td className="px-4 py-3">
+                        <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[l.status]}`}>{l.status}</span>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-grok-muted">{fmt(l.createdAt)}</td>
+                      <td className="px-4 py-3">
+                        <button className="whitespace-nowrap rounded-lg border border-ink-700 px-3 py-1.5 text-xs hover:border-grok-accent"
+                          onClick={() => { setOpenId(l.id); setTab("conversas"); }}>
+                          Abrir Chat
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

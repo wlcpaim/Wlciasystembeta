@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ComponentType, ReactNode, SVGProps } from "react";
+import { useEffect, type ComponentType, type ReactNode, type SVGProps } from "react";
 import { Logo } from "@/components/Logo";
 import {
   IconDashboard,
@@ -29,6 +29,23 @@ const MOBILE = NAV.filter((n) => ["/dashboard", "/leads", "/configurar", "/log",
 
 export function AppShell({ children, title }: { children: ReactNode; title?: string }) {
   const path = usePathname();
+  useEffect(() => {
+    let last = "";
+    const send = (message: string, stack?: string) => {
+      if (!message || message === last) return;
+      last = message;
+      fetch("/api/system-log", {
+        method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+        body: JSON.stringify({ message, stack, page: location.pathname }),
+      }).catch(() => {});
+    };
+    const onErr = (e: ErrorEvent) => send(e.message, e.error?.stack);
+    const onRej = (e: PromiseRejectionEvent) => send(`Promise: ${e.reason?.message || String(e.reason)}`, e.reason?.stack);
+    window.addEventListener("error", onErr);
+    window.addEventListener("unhandledrejection", onRej);
+    return () => { window.removeEventListener("error", onErr); window.removeEventListener("unhandledrejection", onRej); };
+  }, []);
+
   const active = (href: string) => path === href || path.startsWith(href + "/");
   const current = NAV.find((n) => active(n.href));
 

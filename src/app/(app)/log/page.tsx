@@ -1,303 +1,148 @@
 "use client";
 
-import { Modal } from "@/components/Modal";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { useEffect, useMemo, useState } from "react";
-import { Logo } from "@/components/Logo";
+type Status = "ok" | "warn" | "error";
+type Check = { area: string; name: string; status: Status; message: string };
+type Entry = { at: string; level: "info" | "warn" | "error"; source: string; message: string; meta?: Record<string, unknown> };
+type Diag = { generatedAt: string; origin: string; overall: Status; checks: Check[]; bots: Record<string, unknown>[]; logs: Entry[] };
 
-interface Message {
-  id: string;
-  role: string;
-  content: string;
-  createdAt: string;
-}
+const ICON: Record<string, string> = { ok: "🟢", warn: "🟡", error: "🔴", info: "🔵" };
+const LABEL: Record<Status, string> = { ok: "Tudo certo", warn: "Atenção", error: "Problemas" };
+const fmt = (iso: string) => new Date(iso).toLocaleString("pt-BR");
 
-interface Conversation {
-  id: string;
-  telegramUserId: string;
-  chatId: string;
-  username?: string | null;
-  firstName?: string | null;
-  lastName?: string | null;
-  displayName?: string | null;
-  gender?: string | null;
-  heatLevel: number;
-  stage: string;
-  lastMessageAt: string;
-  createdAt: string;
-  messages: Message[];
-  _count?: { messages: number };
-}
-
-type Session = {
-  index: number;
-  startedAt: string;
-  messages: Message[];
-};
-
-function splitSessions(messages: Message[]): Session[] {
-  const sorted = [...messages].sort(
-    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-  );
-  const sessions: Session[] = [];
-  let current: Message[] = [];
-  let startedAt = sorted[0]?.createdAt || new Date().toISOString();
-
-  const push = () => {
-    if (current.length === 0) return;
-    sessions.push({
-      index: sessions.length + 1,
-      startedAt,
-      messages: current,
-    });
-    current = [];
-  };
-
-  for (const m of sorted) {
-    const isStart =
-      m.role === "user" &&
-      (m.content.trim() === "/start" || m.content.trim().startsWith("/start "));
-    if (isStart && current.length > 0) {
-      push();
-      startedAt = m.createdAt;
-    }
-    if (current.length === 0) startedAt = m.createdAt;
-    current.push(m);
+function toMarkdown(d: Diag, logs: Entry[]) {
+  const l: string[] = [`# Relatório do sistema`, ``, `- Gerado em: ${fmt(d.generatedAt)}`, `- Origem: ${d.origin}`, `- Situação: ${ICON[d.overall]} ${LABEL[d.overall]}`, ``, `## Verificações`];
+  for (const c of d.checks) l.push(`- ${ICON[c.status]} **${c.area} · ${c.name}**: ${c.message}`);
+  l.push(``, `## Robôs`);
+  for (const b of d.bots) l.push("```json", JSON.stringify(b, null, 2), "```");
+  l.push(``, `## Logs (${logs.length})`);
+  for (const e of logs) {
+    l.push(`- ${ICON[e.level]} \`${fmt(e.at)}\` **${e.source}** — ${e.message}`);
+    if (e.meta) l.push("  ```json", "  " + JSON.stringify(e.meta), "  ```");
   }
-  push();
-  return sessions;
-}
-
-function toMarkdown(conv: Conversation): string {
-  const name =
-    conv.displayName ||
-    [conv.firstName, conv.lastName].filter(Boolean).join(" ") ||
-    conv.username ||
-    "Lead";
-  const sessions = splitSessions(conv.messages || []);
-  const lines: string[] = [
-    `# Conversa — ${name}`,
-    "",
-    `- **Lead ID:** \`${conv.telegramUserId}\``,
-    `- **Heat:** ${conv.heatLevel}/10 · **Stage:** ${conv.stage}`,
-    `- **Sessões (/start):** ${sessions.length}`,
-    "",
-  ];
-
-  for (const s of sessions) {
-    lines.push(`---`);
-    lines.push(`## Sessão ${s.index} · ${new Date(s.startedAt).toLocaleString("pt-BR")}`);
-    lines.push("");
-    for (const m of s.messages) {
-      const who = m.role === "user" ? "**Lead**" : m.role === "system" ? "**Mídia / evento**" : "**Bot**";
-      const time = new Date(m.createdAt).toLocaleTimeString("pt-BR", {
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-      lines.push(`### ${who} · ${time}`);
-      lines.push("");
-      lines.push(m.content);
-      lines.push("");
-    }
-  }
-  return lines.join("\n");
-}
-
-function LogInner() {
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [selected, setSelected] = useState<Conversation | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [showList, setShowList] = useState(true);
-
-  useEffect(() => {
-    async function load() {
-      try {
-        const res = await fetch("/api/log");
-        if (res.ok) {
-          const data = await res.json();
-          setConversations(data.conversations || []);
-        }
-      } catch {
-        // ignore
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, []);
-
-  async function openConversation(id: string) {
-    try {
-      const res = await fetch(`/api/log?id=${id}`);
-      if (res.ok) {
-        const data = await res.json();
-        setSelected(data.conversation);
-        setShowList(false);
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  function downloadMarkdown() {
-    if (!selected) return;
-    const md = toMarkdown(selected);
-    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `conversa-${selected.telegramUserId}-${selected.id.slice(0, 8)}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  const sessions = useMemo(
-    () => (selected ? splitSessions(selected.messages || []) : []),
-    [selected]
-  );
-
-  if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <Logo size={48} animated />
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex h-full flex-col">
-      <div className="flex flex-1 overflow-hidden">
-        {/* Lista — full width no mobile quando showList */}
-        <aside
-          className={`${
-            showList ? "flex" : "hidden"
-          } w-full flex-col overflow-y-auto md:flex md:w-80 md:shrink-0 md:border-r md:border-ink-700`}
-        >
-          {conversations.length === 0 && (
-            <p className="p-4 text-sm text-grok-muted">Nenhuma conversa ainda.</p>
-          )}
-          {conversations.map((c) => {
-            const name =
-              c.displayName ||
-              [c.firstName, c.lastName].filter(Boolean).join(" ") ||
-              c.username ||
-              c.telegramUserId;
-            return (
-              <button
-                key={c.id}
-                onClick={() => openConversation(c.id)}
-                className={`w-full border-b border-ink-700 px-3 py-3 text-left transition active:bg-ink-900 hover:bg-ink-900 ${
-                  selected?.id === c.id ? "bg-ink-900" : ""
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-medium text-grok-text">{name}</span>
-                  <span className="shrink-0 rounded-full bg-grok-accent/15 px-1.5 py-0.5 text-[10px] text-grok-accent">
-                    H{c.heatLevel}
-                  </span>
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-grok-muted">
-                  <span className="truncate">{c.telegramUserId}</span>
-                  <span>{c.stage}</span>
-                  <span>{c._count?.messages || c.messages?.length || 0} msgs</span>
-                  <span>
-                    {new Date(c.lastMessageAt).toLocaleString("pt-BR", {
-                      day: "2-digit",
-                      month: "2-digit",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </aside>
-
-        {/* Detalhe */}
-        <main
-          className={`${
-            showList ? "hidden" : "flex"
-          } min-w-0 flex-1 flex-col overflow-hidden md:flex`}
-        >
-          {!selected ? (
-            <div className="flex flex-1 items-center justify-center p-4 text-sm text-grok-muted">
-              Selecione uma conversa
-            </div>
-          ) : (
-            <>
-              <div className="flex items-start justify-between gap-2 border-b border-ink-700 px-3 py-2">
-                <div className="min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => setShowList(true)}
-                    className="mb-1 text-[11px] text-grok-accent md:hidden"
-                  >
-                    ← Lista
-                  </button>
-                  <p className="truncate text-sm font-medium text-grok-text">
-                    {selected.displayName ||
-                      [selected.firstName, selected.lastName].filter(Boolean).join(" ") ||
-                      selected.username ||
-                      "Lead"}
-                  </p>
-                  <p className="truncate text-[11px] text-grok-muted">
-                    {selected.telegramUserId} · {selected.stage} · H{selected.heatLevel} ·{" "}
-                    {sessions.length} sessão(ões)
-                  </p>
-                </div>
-                <button
-                  onClick={downloadMarkdown}
-                  className="shrink-0 rounded-lg bg-grok-accent px-3 py-1.5 text-[11px] font-medium text-white"
-                >
-                  .md
-                </button>
-              </div>
-
-              <div className="flex-1 space-y-4 overflow-y-auto p-3">
-                {sessions.map((s) => (
-                  <section key={s.index} className="space-y-2">
-                    <div className="sticky top-0 z-10 -mx-1 rounded-lg bg-ink-950/95 px-2 py-1.5 backdrop-blur">
-                      <p className="text-[11px] font-medium text-grok-accent">
-                        Sessão {s.index} · /start ·{" "}
-                        {new Date(s.startedAt).toLocaleString("pt-BR")}
-                      </p>
-                    </div>
-                    {s.messages.map((m) => (
-                      <div
-                        key={m.id}
-                        className={`max-w-[92%] rounded-2xl px-3 py-2 text-sm leading-relaxed ${
-                          m.role === "user"
-                            ? "ml-auto bg-violet-600/85 text-white"
-                            : m.role === "system"
-                              ? "mx-auto w-full max-w-[96%] border border-dashed border-grok-accent/40 bg-grok-accent/5 text-grok-muted"
-                              : "border border-ink-700 bg-ink-900 text-grok-text"
-                        }`}
-                      >
-                        <p className="whitespace-pre-wrap break-words">{m.content.startsWith("[MÍDIA") ? `📎 ${m.content.slice(1, -1)}` : m.content}</p>
-                        <p className="mt-1 text-[10px] opacity-60">
-                          {new Date(m.createdAt).toLocaleTimeString("pt-BR", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </p>
-                      </div>
-                    ))}
-                  </section>
-                ))}
-              </div>
-            </>
-          )}
-        </main>
-      </div>
-    </div>
-  );
+  return l.join("\n");
 }
 
 export default function LogPage() {
+  const [d, setD] = useState<Diag | null>(null);
+  const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [level, setLevel] = useState<"all" | "error" | "warn" | "info">("all");
+  const [note, setNote] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetch("/api/diagnostics", { cache: "no-store" });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      setD(await r.json());
+      setErr("");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const logs = useMemo(() => (d?.logs || []).filter((e) => level === "all" || e.level === level), [d, level]);
+  const flash = (m: string) => { setNote(m); setTimeout(() => setNote(""), 2000); };
+  const md = () => (d ? toMarkdown(d, logs) : "");
+  const json = () => (d ? JSON.stringify({ ...d, logs }, null, 2) : "");
+
+  async function copy(text: string, what: string) {
+    try { await navigator.clipboard.writeText(text); flash(`${what} copiado`); }
+    catch {
+      const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select();
+      document.execCommand("copy"); t.remove(); flash(`${what} copiado`);
+    }
+  }
+  function download(text: string, name: string, type: string) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
+    a.download = name; a.click(); URL.revokeObjectURL(a.href);
+  }
+  async function clearLogs() {
+    if (!confirm("Limpar todos os logs?")) return;
+    await fetch("/api/system-log", { method: "DELETE" });
+    load();
+  }
+
+  const stamp = d ? d.generatedAt.slice(0, 19).replace(/[:T]/g, "-") : "";
+  const btn = "rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-sm hover:border-grok-accent disabled:opacity-40";
+  const areas = d ? [...new Set(d.checks.map((c) => c.area))] : [];
+
   return (
-    <Modal title="Conversas" subtitle="Histórico e sessões de cada lead" size="xl" flush>
-      <LogInner />
-    </Modal>
+    <div className="mx-auto w-full max-w-4xl space-y-4 px-4 pb-10 pt-4 md:px-8">
+      <div>
+        <h1 className="text-xl font-semibold">Logs do sistema</h1>
+        <p className="text-sm text-grok-muted">Saúde e erros do site inteiro. Conversas ficam em Leads.</p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button className={btn} onClick={load} disabled={loading}>{loading ? "Verificando…" : "↻ Atualizar"}</button>
+        <button className={btn} disabled={!d} onClick={() => copy(md(), "Markdown")}>Copiar MD</button>
+        <button className={btn} disabled={!d} onClick={() => copy(json(), "JSON")}>Copiar JSON</button>
+        <button className={btn} disabled={!d} onClick={() => download(md(), `relatorio-${stamp}.md`, "text/markdown")}>Baixar .md</button>
+        <button className={btn} disabled={!d} onClick={() => download(json(), `relatorio-${stamp}.json`, "application/json")}>Baixar .json</button>
+        <button className={`${btn} ml-auto text-red-300`} onClick={clearLogs}>Limpar</button>
+      </div>
+      {note && <p className="text-sm text-grok-accent">{note}</p>}
+      {err && <p className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">Falha ao carregar o diagnóstico: {err}</p>}
+
+      {d && (
+        <>
+          <div className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+            <div className="text-lg font-semibold">{ICON[d.overall]} {LABEL[d.overall]}</div>
+            <div className="text-xs text-grok-muted">Verificado em {fmt(d.generatedAt)}</div>
+          </div>
+
+          {areas.map((a) => (
+            <section key={a} className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+              <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-grok-muted">{a}</h2>
+              <ul className="divide-y divide-ink-700">
+                {d.checks.filter((c) => c.area === a).map((c, i) => (
+                  <li key={i} className="flex gap-2 py-2 text-sm">
+                    <span>{ICON[c.status]}</span>
+                    <span className="font-medium">{c.name}</span>
+                    <span className="ml-auto max-w-[60%] break-words text-right text-grok-muted">{c.message}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+
+          <section className="rounded-xl border border-ink-700 bg-ink-900 p-4">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-grok-muted">Eventos</h2>
+              <div className="ml-auto flex gap-1">
+                {(["all", "error", "warn", "info"] as const).map((v) => (
+                  <button key={v} onClick={() => setLevel(v)}
+                    className={`rounded-md px-2.5 py-1 text-xs ${level === v ? "bg-grok-accent text-white" : "bg-ink-800 text-grok-muted"}`}>
+                    {v === "all" ? "Todos" : v}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {logs.length === 0 ? (
+              <p className="py-4 text-center text-sm text-grok-muted">Nenhum evento.</p>
+            ) : (
+              <ul className="space-y-2">
+                {logs.map((e, i) => (
+                  <li key={i} className="rounded-lg bg-ink-800 p-2.5 text-sm">
+                    <div className="flex items-center gap-2 text-xs text-grok-muted">
+                      <span>{ICON[e.level]}</span><b className="text-grok-text">{e.source}</b><span className="ml-auto">{fmt(e.at)}</span>
+                    </div>
+                    <div className="mt-1 break-words">{e.message}</div>
+                    {e.meta && <pre className="mt-1 overflow-x-auto text-xs text-grok-muted">{JSON.stringify(e.meta)}</pre>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+    </div>
   );
 }

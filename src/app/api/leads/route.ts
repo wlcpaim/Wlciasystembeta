@@ -51,8 +51,49 @@ export async function GET(req: Request) {
     ` as { bucket: string; count: number }[];
 
     // Recent leads
-    const where: any = {};
-    if (stage) where.stage = stage;
+    const scope0 = await resolveBotScope();
+    const period = searchParams.get("period") || "tudo";
+    const botSel = searchParams.get("bot") || "";
+    const statusSel = searchParams.get("status") || "";
+    const q = (searchParams.get("q") || "").trim();
+
+    // Período em horário de Brasília (UTC-3)
+    const BRT = 3 * 3600_000;
+    const dayStart = (offsetDays: number) => {
+      const d = new Date(Date.now() - BRT);
+      d.setUTCHours(0, 0, 0, 0);
+      return new Date(d.getTime() + BRT - offsetDays * 86_400_000);
+    };
+    const periodWhere: any =
+      period === "hoje" ? { createdAt: { gte: dayStart(0) } }
+      : period === "ontem" ? { createdAt: { gte: dayStart(1), lt: dayStart(0) } }
+      : period === "semana" ? { createdAt: { gte: dayStart(6) } }
+      : period === "mes" ? { createdAt: { gte: dayStart(29) } }
+      : {};
+    const baseAnd: any[] = [periodWhere];
+    if (botSel && scope0.botIds.has(botSel)) baseAnd.push(scope0.whereConv(botSel));
+    const baseWhere = { AND: baseAnd };
+
+    const statusWhere: any =
+      statusSel === "pago" ? { payments: { some: { status: "paid" } } }
+      : statusSel === "pendente" ? { payments: { some: { status: "pending", expiresAt: { gt: new Date() } }, none: { status: "paid" } } }
+      : statusSel === "novo" ? { payments: { none: {} } }
+      : statusSel === "expirado" ? { payments: { some: {}, none: { OR: [{ status: "paid" }, { status: "pending", expiresAt: { gt: new Date() } }] } } }
+      : {};
+    const where: any = { AND: [...baseAnd, statusWhere] };
+    if (stage) where.AND.push({ stage });
+    if (q) where.AND.push({ OR: [
+      { displayName: { contains: q, mode: "insensitive" } }, { firstName: { contains: q, mode: "insensitive" } },
+      { username: { contains: q, mode: "insensitive" } }, { telegramUserId: { contains: q } },
+    ] });
+
+    const [cTotal, cPaid, cPending, cNew] = await Promise.all([
+      prisma.conversation.count({ where: baseWhere }),
+      prisma.conversation.count({ where: { AND: [...baseAnd, { payments: { some: { status: "paid" } } }] } }),
+      prisma.conversation.count({ where: { AND: [...baseAnd, { payments: { some: { status: "pending", expiresAt: { gt: new Date() } }, none: { status: "paid" } } }] } }),
+      prisma.conversation.count({ where: { AND: [...baseAnd, { payments: { none: {} } }] } }),
+    ]);
+    const counts = { total: cTotal, pagos: cPaid, pendentes: cPending, novos: cNew };
 
     const leads = await prisma.conversation.findMany({
       where,
@@ -66,6 +107,14 @@ export async function GET(req: Request) {
         _count: { select: { messages: true } },
       },
     });
+
+    const revRows = await prisma.payment.groupBy({
+      by: ["conversationId"],
+      where: { status: "paid", conversationId: { in: leads.map((l) => l.id) } },
+      _sum: { amount: true },
+    });
+    const revBy = new Map(revRows.map((r) => [r.conversationId, r._sum.amount || 0]));
+    const botName = new Map(scope0.bots.map((b) => [b.id, b.username ? `@${b.username}` : b.name]));
 
     // Conversion rates
     const conversionToPix = totalLeads > 0 ? (pixGenerated / totalLeads) * 100 : 0;
@@ -121,6 +170,8 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       byBot,
+      counts,
+      botOptions: scope0.bots.map((b) => ({ id: b.id, name: b.username ? `@${b.username}` : b.name })),
       funnel: {
         leads: totalLeads,
         pixGenerated,
@@ -140,6 +191,13 @@ export async function GET(req: Request) {
       leads: leads.map((l) => ({
         id: l.id,
         telegramUserId: l.telegramUserId,
+        chatId: l.chatId,
+        botId: scope0.keyOf(l.botId),
+        botName: botName.get(scope0.keyOf(l.botId) || "") || "—",
+        revenue: revBy.get(l.id) || 0,
+        status: l.payments.some((p) => p.status === "paid") ? "pago"
+          : l.payments.some((p) => p.status === "pending" && (!p.expiresAt || p.expiresAt > new Date())) ? "pendente"
+          : l.payments.length ? "expirado" : "novo",
         displayName: l.displayName || l.firstName || l.username || "Lead",
         username: l.username,
         heatLevel: l.heatLevel,

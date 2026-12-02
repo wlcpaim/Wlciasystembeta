@@ -14,6 +14,10 @@ import { plansKeyboard, sendPixBlock, processCallback, type PlanView } from "@/l
 
 export const dynamic = "force-dynamic";
 
+// DIAGNÓSTICO TEMPORÁRIO: mostra o erro real no chat. Depois de corrigir, mude para false.
+const SHOW_ERR = true;
+const errTag = (m: string) => (SHOW_ERR ? `\n\n[erro: ${m.replace(/\s+/g, " ").slice(0, 300)}]` : "");
+
 async function tgApi(token: string, method: string, body: Record<string, unknown>) {
   const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
     method: "POST",
@@ -219,8 +223,8 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
           await tgApi(token, "sendMessage", {
             chat_id: chatId,
             text: from.first_name
-              ? `Oi ${from.first_name}, tive um probleminha. Me manda de novo?`
-              : "Oi, tive um probleminha. Me manda de novo?",
+              ? `Oi ${from.first_name}, tive um probleminha. Me manda de novo?` + errTag(m)
+              : "Oi, tive um probleminha. Me manda de novo?" + errTag(m),
           });
         } catch {}
       }
@@ -255,7 +259,7 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
           const soft = /gemini|api key|quota|429|timeout/i.test(m)
             ? "Tive um probleminha técnico rapidinho... me manda de novo que eu te respondo?"
             : "Travou aqui. Me manda de novo?";
-          await tgApi(token, "sendMessage", { chat_id: chatId, text: soft });
+          await tgApi(token, "sendMessage", { chat_id: chatId, text: soft + errTag(m) });
         } catch {}
       }
       return NextResponse.json({ ok: true, ms: Date.now() - started });
