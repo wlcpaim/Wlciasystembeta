@@ -126,6 +126,12 @@ export default function LogPage() {
           <Link href="/configurar" className="text-grok-muted hover:text-grok-text">
             Configurar
           </Link>
+          <Link href="/n8n" className="text-grok-muted hover:text-grok-text">
+            n8n
+          </Link>
+          <Link href="/check" className="text-grok-muted hover:text-grok-text">
+            Check
+          </Link>
           <Link href="/" className="text-grok-muted hover:text-grok-text">
             Início
           </Link>

@@ -421,6 +421,8 @@ export default function ConfigurarPage() {
           <nav className="flex gap-2.5 text-xs sm:text-sm">
             <Link href="/leads" className="text-grok-muted hover:text-grok-text">Leads</Link>
             <Link href="/log" className="text-grok-muted hover:text-grok-text">Logs</Link>
+            <Link href="/n8n" className="text-grok-muted hover:text-grok-text">n8n</Link>
+            <Link href="/check" className="text-grok-muted hover:text-grok-text">Check</Link>
             <Link href="/" className="text-grok-muted hover:text-grok-text">Início</Link>
           </nav>
         </div>

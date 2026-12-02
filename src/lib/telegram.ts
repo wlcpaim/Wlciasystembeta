@@ -11,14 +11,21 @@ export async function validateTelegramToken(token: string): Promise<{
   error?: string;
 }> {
   try {
-    const bot = new Telegraf(token);
-    const me = await bot.telegram.getMe();
+    const res = await fetch(`https://api.telegram.org/bot${token}/getMe`);
+    const data = (await res.json()) as {
+      ok: boolean;
+      description?: string;
+      result?: { id: number; username?: string; first_name: string };
+    };
+    if (!data.ok || !data.result) {
+      return { ok: false, error: data.description || "Token inválido" };
+    }
     return {
       ok: true,
       bot: {
-        id: me.id,
-        username: me.username,
-        first_name: me.first_name,
+        id: data.result.id,
+        username: data.result.username,
+        first_name: data.result.first_name,
       },
     };
   } catch (err: unknown) {

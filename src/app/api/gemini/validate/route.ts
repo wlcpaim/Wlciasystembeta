@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     if (valid.length === 0) {
       return NextResponse.json({
         ok: false,
-        error: "Nenhuma key válida",
+        error: "Nenhuma key válida: " + (invalid[0]?.error || "sem detalhe").slice(0, 200),
         invalid,
       });
     }
