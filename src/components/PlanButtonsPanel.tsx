@@ -63,7 +63,7 @@ export function PlanButtonsPanel({ specialistKey }: { specialistKey: string }) {
   const dot = (c: string) => COLORS.find((x) => x.key === c)?.dot || "bg-emerald-500";
 
   return (
-    <section className="rounded-xl border border-grok-border bg-grok-surface p-4">
+    <section className="rounded-2xl border border-ink-700 bg-ink-900 p-4">
       <h2 className="mb-1 text-sm font-medium text-grok-text">Botões de plano (Telegram)</h2>
       <p className="mb-3 text-xs text-grok-muted">
         Quando o lead pede o preço, o bot mostra estes botões. Ao tocar, o Pix sai em bloco com “Copiar código” e “Já paguei”.
@@ -73,7 +73,7 @@ export function PlanButtonsPanel({ specialistKey }: { specialistKey: string }) {
       <div className="space-y-2">
         {buttons.length === 0 && <p className="text-xs text-grok-muted">Nenhum plano criado.</p>}
         {buttons.map((b) => (
-          <div key={b.id} className="flex items-center gap-2 rounded-lg border border-grok-border bg-grok-bg px-3 py-2">
+          <div key={b.id} className="flex items-center gap-2 rounded-lg border border-ink-700 bg-ink-950 px-3 py-2">
             <span className={`h-3 w-3 shrink-0 rounded-full ${dot(b.color)}`} />
             <div className="min-w-0 flex-1 truncate text-sm text-grok-text">
               {b.label} <span className="text-grok-muted">· R$ {b.price.toFixed(2).replace(".", ",")}</span>
@@ -81,7 +81,7 @@ export function PlanButtonsPanel({ specialistKey }: { specialistKey: string }) {
             <button
               onClick={() => save({ id: b.id, label: b.label, price: b.price, color: b.color, isActive: !b.isActive }, b.isActive ? "Plano desativado." : "Plano ativado.")}
               disabled={busy}
-              className={`rounded-md px-2 py-1 text-[11px] ${b.isActive ? "bg-grok-accent/20 text-grok-accent" : "bg-grok-border text-grok-muted"}`}
+              className={`rounded-md px-2 py-1 text-[11px] ${b.isActive ? "bg-grok-accent/20 text-grok-accent" : "bg-ink-700 text-grok-muted"}`}
             >
               {b.isActive ? "Ativo" : "Inativo"}
             </button>
@@ -92,9 +92,9 @@ export function PlanButtonsPanel({ specialistKey }: { specialistKey: string }) {
 
       <div className="mt-3 grid grid-cols-[1fr_96px] gap-2">
         <input value={form.label} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} placeholder="Nome (ex.: VIP 30 dias)" maxLength={40}
-          className="min-w-0 rounded-lg border border-grok-border bg-grok-bg px-3 py-2 text-sm text-grok-text focus:border-grok-accent focus:outline-none" />
+          className="min-w-0 rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm text-grok-text focus:border-grok-accent focus:outline-none" />
         <input value={form.price} onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))} placeholder="R$" inputMode="decimal"
-          className="min-w-0 rounded-lg border border-grok-border bg-grok-bg px-3 py-2 text-sm text-grok-text focus:border-grok-accent focus:outline-none" />
+          className="min-w-0 rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm text-grok-text focus:border-grok-accent focus:outline-none" />
       </div>
       <div className="mt-2 flex items-center justify-between gap-2">
         <div className="flex gap-1.5">

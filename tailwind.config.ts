@@ -32,8 +32,12 @@ const config: Config = {
         "spin-slow": "spin 3s linear infinite",
         "fade-in": "fadeIn 0.6s ease-out forwards",
         "logo-float": "logoFloat 2s ease-in-out infinite",
+        fade: "overlayIn 0.18s ease-out both",
+        sheet: "sheetIn 0.26s cubic-bezier(0.22,1,0.36,1) both",
       },
       keyframes: {
+        overlayIn: { "0%": { opacity: "0" }, "100%": { opacity: "1" } },
+        sheetIn: { "0%": { opacity: "0", transform: "translateY(24px) scale(0.985)" }, "100%": { opacity: "1", transform: "translateY(0) scale(1)" } },
         fadeIn: {
           "0%": { opacity: "0", transform: "translateY(8px)" },
           "100%": { opacity: "1", transform: "translateY(0)" },

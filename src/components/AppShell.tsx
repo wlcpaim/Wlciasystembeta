@@ -30,6 +30,7 @@ const MOBILE = NAV.filter((n) => ["/dashboard", "/leads", "/configurar", "/log",
 export function AppShell({ children, title }: { children: ReactNode; title?: string }) {
   const path = usePathname();
   const active = (href: string) => path === href || path.startsWith(href + "/");
+  const current = NAV.find((n) => active(n.href));
 
   return (
     <div className="flex h-full bg-ink-950 text-grok-text">
@@ -70,7 +71,7 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
         <header className="flex items-center justify-between border-b border-ink-700 bg-ink-900/90 px-4 py-3 backdrop-blur md:hidden">
           <Link href="/dashboard" className="flex items-center gap-2">
             <Logo size={28} />
-            <span className="text-sm font-semibold">{title || "WlcBot"}</span>
+            <span className="text-sm font-semibold">{title || current?.label || "WlcBot"}</span>
           </Link>
           <Link
             href="/n8n"
@@ -81,7 +82,7 @@ export function AppShell({ children, title }: { children: ReactNode; title?: str
           </Link>
         </header>
 
-        <div className="flex-1 overflow-y-auto overscroll-contain">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {children}
           <footer className="border-t border-ink-700 px-4 py-5 text-xs text-grok-muted md:px-8">
             <div className="mx-auto flex max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

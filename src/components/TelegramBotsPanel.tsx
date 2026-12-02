@@ -70,20 +70,20 @@ export function TelegramBotsPanel() {
     await load();
   }
 
-  return <section className="rounded-xl border border-grok-border bg-grok-surface p-4">
+  return <section className="rounded-2xl border border-ink-700 bg-ink-900 p-4">
     <div className="mb-3"><h2 className="text-sm font-medium text-grok-text">Bots Telegram</h2><p className="text-xs text-grok-muted">Cada bot possui token, webhook e sessão de conversa separados. Os presets existentes continuam compartilhados.</p></div>
     <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-      <input value={name} onChange={e => setName(e.target.value)} placeholder="Nome do card (opcional)" className="min-w-0 rounded-lg border border-grok-border bg-grok-bg px-3 py-2 text-sm text-grok-text" />
-      <input type="password" value={token} onChange={e => setToken(e.target.value)} placeholder="Token do BotFather" autoComplete="new-password" className="min-w-0 rounded-lg border border-grok-border bg-grok-bg px-3 py-2 text-sm text-grok-text" />
+      <input value={name} onChange={e => setName(e.target.value)} placeholder="Nome do card (opcional)" className="min-w-0 rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm text-grok-text" />
+      <input type="password" value={token} onChange={e => setToken(e.target.value)} placeholder="Token do BotFather" autoComplete="new-password" className="min-w-0 rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm text-grok-text" />
       <button onClick={addBot} disabled={busy || !token.trim()} className="rounded-lg bg-grok-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-50">Adicionar bot</button>
     </div>
     {status && <p className="mt-2 break-all text-xs text-grok-muted">{status}</p>}
     <div className="mt-4 space-y-2">
-      {bots.map(bot => <article key={bot.id} className="rounded-lg border border-grok-border bg-grok-bg p-3">
+      {bots.map(bot => <article key={bot.id} className="rounded-lg border border-ink-700 bg-ink-950 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm font-medium text-grok-text">{bot.name}</p><p className="text-xs text-grok-muted">{bot.username ? `@${bot.username}` : "Bot Telegram"} · {bot.isActive ? "Ativo" : "Desativado"}</p></div><span className="text-[11px] text-grok-muted">Token protegido</span></div>
         <div className="mt-3 flex flex-wrap gap-2">
           <button onClick={() => activateWebhook(bot.id)} disabled={busy || !bot.isActive} className="rounded-md border border-grok-accent px-3 py-1.5 text-xs text-grok-accent disabled:opacity-40">Ativar webhook</button>
-          <button onClick={() => updateBot(bot, { isActive: !bot.isActive })} disabled={busy} className="rounded-md border border-grok-border px-3 py-1.5 text-xs text-grok-text">{bot.isActive ? "Desativar" : "Ativar"}</button>
+          <button onClick={() => updateBot(bot, { isActive: !bot.isActive })} disabled={busy} className="rounded-md border border-ink-700 px-3 py-1.5 text-xs text-grok-text">{bot.isActive ? "Desativar" : "Ativar"}</button>
           <button onClick={() => deleteBot(bot)} disabled={busy} className="rounded-md border border-red-500/40 px-3 py-1.5 text-xs text-red-400">Remover</button>
         </div>
       </article>)}
