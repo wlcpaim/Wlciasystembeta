@@ -1,25 +1,104 @@
 /**
- * Telegram Webhook — Cloudflare Workers / OpenNext
- *
- * Configure uma vez:
- *   POST /api/telegram/set-webhook
- *   ou botão "Ativar Webhook" em /configurar
- *
- * Diagnóstico:
- *   GET /api/telegram/status
+ * Telegram Webhook — SEM Telegraf (compatível com Cloudflare Workers)
+ * Processa update manualmente e responde via api.telegram.org
  */
 import { NextRequest, NextResponse } from "next/server";
 import { getBotToken } from "@/lib/telegram";
-import { createBot } from "@/lib/bot-handler";
+import { handleIncomingMessage } from "@/lib/conversation";
+import { withLeadLock } from "@/lib/lead-lock";
+import { systemLog } from "@/lib/system-log";
+import { getActiveSpecialistKey } from "@/lib/agents";
 
 export const dynamic = "force-dynamic";
 
+async function tgApi(token: string, method: string, body: Record<string, unknown>) {
+  const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) {
+    throw new Error(`Telegram ${method}: ${data.description || res.status}`);
+  }
+  return data;
+}
+
+function splitMessage(text: string): string[] {
+  const cleaned = (text || "").trim();
+  if (cleaned.length <= 140) return [cleaned];
+  const sentences = cleaned.split(/(?<=[.!?…])\s+/);
+  const chunks: string[] = [];
+  let current = "";
+  for (const s of sentences) {
+    if ((current + " " + s).trim().length > 155) {
+      if (current) chunks.push(current.trim());
+      current = s;
+    } else {
+      current = current ? current + " " + s : s;
+    }
+  }
+  if (current.trim()) chunks.push(current.trim());
+  return chunks.length ? chunks : [cleaned];
+}
+
+async function sendReply(
+  token: string,
+  chatId: string | number,
+  text: string,
+  media?: {
+    type: string;
+    fileId?: string | null;
+    localPath?: string | null;
+    caption?: string | null;
+  } | null
+) {
+  const parts = splitMessage(text);
+  for (let i = 0; i < parts.length; i++) {
+    try {
+      await tgApi(token, "sendChatAction", { chat_id: chatId, action: "typing" });
+    } catch {}
+    await new Promise((r) => setTimeout(r, i === 0 ? 250 : 120));
+    await tgApi(token, "sendMessage", {
+      chat_id: chatId,
+      text: parts[i],
+    });
+  }
+
+  if (media) {
+    const urlOrId = media.localPath?.startsWith("http")
+      ? media.localPath
+      : media.fileId || null;
+    if (urlOrId) {
+      try {
+        if (media.type === "video") {
+          await tgApi(token, "sendVideo", {
+            chat_id: chatId,
+            video: urlOrId,
+            caption: media.caption || undefined,
+          });
+        } else {
+          await tgApi(token, "sendPhoto", {
+            chat_id: chatId,
+            photo: urlOrId,
+            caption: media.caption || undefined,
+          });
+        }
+      } catch (e) {
+        await systemLog("warn", "webhook.media", String(e));
+      }
+    }
+  }
+}
+
 export async function POST(req: NextRequest) {
   const started = Date.now();
+  process.env.WLC_SERVERLESS = "1";
+
   try {
     const token = await getBotToken();
     if (!token) {
-      console.error("[tg-webhook] token não configurado no banco");
+      await systemLog("error", "webhook", "Token não configurado");
       return NextResponse.json({ ok: false, error: "Token not configured" }, { status: 503 });
     }
 
@@ -28,19 +107,121 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "Invalid update" }, { status: 400 });
     }
 
-    // Força delays curtos neste request (Worker tem limite de tempo)
-    process.env.WLC_SERVERLESS = "1";
+    const msg = update.message || update.edited_message;
+    if (!msg) {
+      return NextResponse.json({ ok: true, ignored: true });
+    }
 
-    const bot = createBot(token);
-    await bot.handleUpdate(update);
+    const from = msg.from;
+    const chat = msg.chat;
+    if (!from || !chat) {
+      return NextResponse.json({ ok: true, ignored: "no from/chat" });
+    }
 
-    console.log(`[tg-webhook] ok update_id=${update.update_id} ${Date.now() - started}ms`);
-    return NextResponse.json({ ok: true });
+    const chatId = chat.id;
+    const leadKey = String(from.id);
+    const text: string | undefined = typeof msg.text === "string" ? msg.text : undefined;
+
+    await systemLog("info", "webhook", `update ${update.update_id}`, {
+      from: leadKey,
+      text: text?.slice(0, 80) || (msg.photo ? "[photo]" : msg.sticker ? "[sticker]" : "[other]"),
+    });
+
+    // /start
+    if (text === "/start" || (typeof text === "string" && text.startsWith("/start "))) {
+      try {
+        await withLeadLock(leadKey, async () => {
+          try {
+            await tgApi(token, "sendMessage", {
+              chat_id: chatId,
+              text: "…",
+              reply_markup: { remove_keyboard: true },
+            });
+          } catch {}
+
+          const result = await handleIncomingMessage({
+            telegramUserId: leadKey,
+            chatId: String(chatId),
+            text: "/start",
+            username: from.username,
+            firstName: from.first_name,
+            lastName: from.last_name,
+            isStart: true,
+          });
+          await sendReply(token, chatId, result.text, result.media);
+        });
+        await systemLog("info", "webhook", `/start ok ${Date.now() - started}ms`, { lead: leadKey });
+      } catch (err) {
+        const m = err instanceof Error ? err.message : String(err);
+        await systemLog("error", "webhook.start", m, { lead: leadKey });
+        try {
+          await tgApi(token, "sendMessage", {
+            chat_id: chatId,
+            text: from.first_name
+              ? `Oi ${from.first_name}, tive um probleminha. Me manda de novo?`
+              : "Oi, tive um probleminha. Me manda de novo?",
+          });
+        } catch {}
+      }
+      return NextResponse.json({ ok: true, ms: Date.now() - started });
+    }
+
+    // texto normal
+    if (text && !text.startsWith("/")) {
+      try {
+        await withLeadLock(leadKey, async () => {
+          const result = await handleIncomingMessage({
+            telegramUserId: leadKey,
+            chatId: String(chatId),
+            text,
+            username: from.username,
+            firstName: from.first_name,
+            lastName: from.last_name,
+          });
+          await sendReply(token, chatId, result.text, result.media);
+        });
+        await systemLog("info", "webhook", `text ok ${Date.now() - started}ms`, { lead: leadKey });
+      } catch (err) {
+        const m = err instanceof Error ? err.message : String(err);
+        await systemLog("error", "webhook.text", m, { lead: leadKey });
+        try {
+          const soft = /gemini|api key|quota|429|timeout/i.test(m)
+            ? "Tive um probleminha técnico rapidinho... me manda de novo que eu te respondo?"
+            : "Travou aqui. Me manda de novo?";
+          await tgApi(token, "sendMessage", { chat_id: chatId, text: soft });
+        } catch {}
+      }
+      return NextResponse.json({ ok: true, ms: Date.now() - started });
+    }
+
+    // foto / sticker / animation
+    if (msg.photo || msg.sticker || msg.animation) {
+      try {
+        const name = from.first_name || "";
+        const specialistKey = await getActiveSpecialistKey();
+        const reply =
+          specialistKey === "hot"
+            ? name
+              ? `Hmm ${name}... gostei do que vi 😏 Me fala o que você quer.`
+              : "Hmm... gostei do que vi 😏 Me fala o que você quer."
+            : name
+              ? `Recebi, ${name}. Me conta melhor o que você precisa.`
+              : "Recebi. Me conta melhor o que você precisa.";
+        await tgApi(token, "sendMessage", { chat_id: chatId, text: reply });
+      } catch (err) {
+        await systemLog("error", "webhook.media", String(err));
+      }
+      return NextResponse.json({ ok: true, ms: Date.now() - started });
+    }
+
+    return NextResponse.json({ ok: true, ignored: "unhandled", ms: Date.now() - started });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error("[tg-webhook] error:", msg, err);
-    // 200 para o Telegram não reenviar em loop infinito
-    return NextResponse.json({ ok: false, error: msg }, { status: 200 });
+    const m = err instanceof Error ? err.message : String(err);
+    console.error("[tg-webhook] fatal:", m);
+    try {
+      await systemLog("error", "webhook.fatal", m);
+    } catch {}
+    return NextResponse.json({ ok: false, error: m }, { status: 200 });
   }
 }
 
@@ -48,6 +229,7 @@ export async function GET() {
   return NextResponse.json({
     ok: true,
     service: "telegram-webhook",
-    message: "POST updates here. Diagnóstico: GET /api/telegram/status",
+    engine: "native",
+    message: "POST updates here. Diagnóstico: GET /api/telegram/status | Logs: GET /api/system-log",
   });
 }
