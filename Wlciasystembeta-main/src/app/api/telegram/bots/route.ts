@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listBots, upsertBot, removeBot } from "@/lib/bots";
-import { prisma } from "@/lib/db";
+import { listBots, upsertBot, removeBot } from "../../../../lib/bots";
+import { prisma } from "../../../../lib/db";
 
 export const dynamic = "force-dynamic";
 
