@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { resolveBotScope } from "@/lib/bot-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -95,7 +96,31 @@ export async function GET(req: Request) {
       };
     }).sort((a, b) => b.conversion - a.conversion);
 
+    // Eixo dos robôs: mesma regra robô↔lead do escritório (soma bate com o total de leads)
+    const scope = await resolveBotScope();
+    const byBot = await Promise.all(
+      scope.bots.map(async (b) => {
+        const w = scope.whereConv(b.id);
+        const [l, paid, pend] = await Promise.all([
+          prisma.conversation.count({ where: w }),
+          prisma.payment.aggregate({ where: { status: "paid", conversation: w }, _count: { _all: true }, _sum: { amount: true } }),
+          prisma.payment.count({ where: { status: "pending", conversation: w } }),
+        ]);
+        const pc = paid._count._all;
+        return {
+          botId: b.id, name: b.name, username: b.username, isActive: b.isActive,
+          leads: l, paid: pc, pending: pend, revenue: paid._sum.amount || 0,
+          conversion: l > 0 ? Number(((pc / l) * 100).toFixed(1)) : 0,
+        };
+      })
+    );
+    const mapped = byBot.reduce((a, r) => a + r.leads, 0);
+    if (totalLeads > mapped) {
+      byBot.push({ botId: "none", name: "Sem robô", username: null, isActive: false, leads: totalLeads - mapped, paid: 0, pending: 0, revenue: 0, conversion: 0 });
+    }
+
     return NextResponse.json({
+      byBot,
       funnel: {
         leads: totalLeads,
         pixGenerated,

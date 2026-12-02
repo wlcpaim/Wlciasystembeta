@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cfgKey } from "@/lib/scope";
+import { runtimeKey } from "@/lib/scope";
 import { markPaymentPaid, markPaymentDelivered, getPlanConfig } from "@/lib/payment";
 import { prisma } from "@/lib/db";
 import { getBotToken } from "@/lib/telegram";
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
     const conv = await prisma.conversation.findUnique({
       where: { id: payment.conversationId },
     });
-    const cfg = await getPlanConfig(cfgKey(payment.specialistKey, conv?.botId));
+    const cfg = await getPlanConfig(await runtimeKey(payment.specialistKey, conv?.botId));
 
     const name = conv?.displayName || conv?.firstName || "";
     const deliveryLines = [

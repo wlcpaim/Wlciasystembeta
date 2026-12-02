@@ -43,7 +43,9 @@ type Dash = {
   activeBots: number;
   recent: Recent[];
 };
+type BotRow = { botId: string; name: string; username: string | null; isActive: boolean; leads: number; paid: number; pending: number; revenue: number; conversion: number };
 type LeadsData = {
+  byBot: BotRow[];
   funnel: Funnel;
   ranking: Rank[];
   stages: { stage: string; count: number }[];
@@ -445,6 +447,32 @@ export function DashboardView() {
               value: leads.heat.find((h) => h.bucket === k)?.count || 0,
             }))}
           />
+        </Card>
+
+        {/* Eixo dos robôs */}
+        <Card>
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="font-semibold">Robôs</h2>
+              <p className="text-sm text-grok-muted">Leads, vendas e conversão por robô</p>
+            </div>
+            <IconBot className="h-5 w-5 text-grok-muted" />
+          </div>
+          {(leads.byBot || []).length === 0 ? (
+            <p className="py-6 text-center text-sm text-grok-muted">Nenhum robô cadastrado.</p>
+          ) : (
+            <ul className="divide-y divide-ink-700">
+              {leads.byBot.map((r) => (
+                <li key={r.botId} className="py-3 text-sm">
+                  <div className="flex items-baseline justify-between">
+                    <span className="font-medium">{r.name}{!r.isActive && r.botId !== "none" ? " · off" : ""}</span>
+                    <b className="font-semibold">{brl(Number(r.revenue))}</b>
+                  </div>
+                  <p className="text-xs text-grok-muted">{num(r.leads)} leads · {num(r.paid)} pagos · {num(r.pending)} Pix pendentes · {r.conversion}%</p>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
 
         {/* Ranking */}

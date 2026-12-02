@@ -2,7 +2,7 @@
  * Motor de planos inteligentes + criação de PIX + timeout
  */
 
-import { cfgKey } from "./scope";
+import { runtimeKey } from "./scope";
 import { prisma } from "./db";
 import { createPixCharge } from "./syncpay";
 
@@ -166,7 +166,7 @@ export async function createPaymentForLead(params: {
   fixedPlan?: { amount: number; planType: PlanType; label: string };
 }) {
   const convBot = await prisma.conversation.findUnique({ where: { id: params.conversationId }, select: { botId: true } });
-  const cfg = await getPlanConfig(cfgKey(params.specialistKey, convBot?.botId));
+  const cfg = await getPlanConfig(await runtimeKey(params.specialistKey, convBot?.botId));
   const plan = params.fixedPlan ?? pickIntelligentPlan(cfg, {
     heatLevel: params.heatLevel,
     purchaseIntent: params.purchaseIntent,

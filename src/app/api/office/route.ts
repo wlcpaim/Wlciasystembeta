@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { sanitizeOfficeText, officeLeadName } from "@/lib/office-text";
-import { listBots, listActiveBots, getPrimaryBotToken } from "@/lib/bots";
+import { resolveBotScope } from "@/lib/bot-scope";
 import type { OfficeEvent, OfficePayload, OfficeBot } from "@/components/office/types";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,6 @@ export const dynamic = "force-dynamic";
 const WINDOW_MS = 20_000; // replay inicial: apenas atividade real dos últimos 20s
 const MAX_BACK_MS = 120_000;
 const RECENT_PER_BOT = 5;
-const PRIMARY = "primary";
 
 const CONV_NAME = { id: true, botId: true, displayName: true, firstName: true, username: true } as const;
 
@@ -22,20 +21,9 @@ export async function GET(req: Request) {
       since = new Date(now - WINDOW_MS);
     }
 
-    let bots = await listBots();
-    if (bots.length === 0) bots = await listActiveBots();
+    const { bots, botIds, keyOf, whereConv, legacyId } = await resolveBotScope();
 
-    const botIds = new Set(bots.map((b) => b.id));
-
-    // O webhook legado (/api/telegram/webhook) grava conversas com botId null e usa o token
-    // de Setting("telegram_bot_token"). Essas conversas pertencem ao bot cujo token é esse.
-    const primaryToken = await getPrimaryBotToken();
-    const legacyId = bots.find((b) => b.id === PRIMARY || (!!primaryToken && b.token === primaryToken))?.id ?? null;
-    const keyOf = (botId: string | null): string | null => botId ?? legacyId;
-    const paidWhere = (id: string) =>
-      id === legacyId ? { OR: [{ botId: null }, { botId: id }] } : { botId: id };
-
-    const [messages, payments, recentConvs, paidCounts, busyConvs, personas] = await Promise.all([
+    const [messages, payments, recentByBot, counts, busyConvs, personas] = await Promise.all([
       prisma.message.findMany({
         where: { createdAt: { gt: since }, role: { in: ["user", "assistant"] } },
         orderBy: { createdAt: "asc" },
@@ -54,14 +42,22 @@ export async function GET(req: Request) {
         take: 50,
         select: { id: true, paidAt: true, conversation: { select: CONV_NAME } },
       }),
-      prisma.conversation.findMany({
-        orderBy: { lastMessageAt: "desc" },
-        take: 80,
-        select: { ...CONV_NAME, stage: true, lastMessageAt: true },
-      }),
       Promise.all(
-        bots.map((b) =>
-          prisma.payment.count({ where: { status: "paid", conversation: paidWhere(b.id) } })
+        bots.map((bt) =>
+          prisma.conversation.findMany({
+            where: whereConv(bt.id),
+            orderBy: { lastMessageAt: "desc" },
+            take: RECENT_PER_BOT,
+            select: { ...CONV_NAME, stage: true, lastMessageAt: true },
+          })
+        )
+      ),
+      Promise.all(
+        bots.map((bt) =>
+          Promise.all([
+            prisma.payment.count({ where: { status: "paid", conversation: whereConv(bt.id) } }),
+            prisma.conversation.count({ where: whereConv(bt.id) }),
+          ])
         )
       ),
       prisma.conversation.findMany({
@@ -116,10 +112,9 @@ export async function GET(req: Request) {
       persona: (b.id === legacyId ? personaName.get(b.defaultSpecialist) : personaName.get(`${b.defaultSpecialist}@${b.id}`) ?? personaName.get(b.defaultSpecialist)) || b.name.replace(/^@/, ""),
       isActive: b.isActive,
       busyLeads: busy.get(b.id) || 0,
-      completed: paidCounts[i],
-      recent: recentConvs
-        .filter((c) => keyOf(c.botId) === b.id)
-        .slice(0, RECENT_PER_BOT)
+      completed: counts[i][0],
+      leads: counts[i][1],
+      recent: recentByBot[i]
         .map((c) => ({
           leadId: c.id,
           alias: officeLeadName(c, c.id),
@@ -128,7 +123,15 @@ export async function GET(req: Request) {
         })),
     }));
 
-    const cursor = events.length ? events[events.length - 1].at : new Date(now - 3_000).toISOString(); // sobreposição de 3s; o cliente deduplica por id
+    // Cursor com sobreposição de 5s (linhas gravadas com atraso não se perdem; o cliente deduplica por id).
+    // Se um limite de página foi atingido, avança só até o último item lido para não pular nada.
+    let cursorMs = now - 5_000;
+    if (messages.length >= 100) cursorMs = Math.min(cursorMs, messages[messages.length - 1].createdAt.getTime());
+    if (payments.length >= 50) {
+      const lp = payments[payments.length - 1].paidAt;
+      if (lp) cursorMs = Math.min(cursorMs, lp.getTime());
+    }
+    const cursor = new Date(cursorMs).toISOString();
     const body: OfficePayload = { serverTime: new Date(now).toISOString(), cursor, bots: officeBots, events };
     return NextResponse.json(body, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {

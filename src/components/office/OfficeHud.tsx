@@ -79,7 +79,7 @@ export function OfficeHud(props: {
           <div className="mt-1.5 flex items-center gap-1.5">
             <i className="inline-block h-2 w-2" style={{ background: STATE_COLOR[selected.state] }} />
             <span>{STATE_LABEL[selected.state]}</span>
-            <span className="ml-auto text-[#8aa0bb]">concluídos: {selected.completed}</span>
+            <span className="ml-auto text-[#8aa0bb]">leads: {selected.leads} · concluídos: {selected.completed}</span>
           </div>
           <div className="mt-2 border-t border-[#2b4466] pt-1.5">
             {selected.recent.length === 0 ? (

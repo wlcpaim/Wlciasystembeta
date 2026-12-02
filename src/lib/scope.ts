@@ -3,7 +3,8 @@
  * com a chave "<especialista>@<botId>". Sem bot (legado/principal) = chave pura.
  */
 import type { NextRequest } from "next/server";
-import { prisma } from "./db";
+import { prisma, getSetting } from "./db";
+import { systemLog } from "./system-log";
 
 export const SPECS = ["hot", "mkt", "linkhot", "freefire"];
 export const BOT_COOKIE = "wlc_bot";
@@ -24,8 +25,9 @@ export async function ensureBotConfig(botId?: string | null) {
   const marker = `botcfg:${botId}`;
   try {
     await prisma.setting.create({ data: { key: marker, value: "1" } });
-  } catch {
-    seen.add(botId); // já clonado (ou outro processo clonando agora)
+  } catch (e) {
+    if (await getSetting(marker)) seen.add(botId); // já clonado de fato
+    else throw e; // erro real (ex.: banco) — quem chamou decide
     return;
   }
   const sfx = `@${botId}`;
@@ -39,16 +41,33 @@ export async function ensureBotConfig(botId?: string | null) {
       prisma.planButton.findMany({ where }),
     ]);
     const k = (r: { specialistKey: string }) => r.specialistKey + sfx;
-    await Promise.all([
-      prisma.persona.createMany({ data: pe.map(({ id, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })), skipDuplicates: true }),
-      prisma.offer.createMany({ data: of.map(({ id, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })), skipDuplicates: true }),
-      prisma.planConfig.createMany({ data: pc.map(({ id, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })), skipDuplicates: true }),
-      prisma.media.createMany({ data: me.map(({ id, createdAt, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })) }),
-      prisma.planButton.createMany({ data: pb.map(({ id, createdAt, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })) }),
-    ]);
+    // sequencial (uma conexão por requisição no Worker)
+    if (pe.length) await prisma.persona.createMany({ data: pe.map(({ id, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })), skipDuplicates: true });
+    if (of.length) await prisma.offer.createMany({ data: of.map(({ id, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })), skipDuplicates: true });
+    if (pc.length) await prisma.planConfig.createMany({ data: pc.map(({ id, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })), skipDuplicates: true });
+    if (me.length) await prisma.media.createMany({ data: me.map(({ id, createdAt, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })) });
+    if (pb.length) await prisma.planButton.createMany({ data: pb.map(({ id, createdAt, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })) });
     seen.add(botId);
   } catch (e) {
     await prisma.setting.deleteMany({ where: { key: marker } }).catch(() => {});
     throw e;
+  }
+}
+
+/**
+ * Chave de config para uso em ATENDIMENTO (nunca lança).
+ * Contêiner do bot pronto => "<spec>@<botId>"; senão cai na config base, e o atendimento segue normal.
+ */
+export async function runtimeKey(spec: string, botId?: string | null): Promise<string> {
+  if (!botId) return spec;
+  try {
+    if (!seen.has(botId)) {
+      await ensureBotConfig(botId);
+      if (!seen.has(botId) && (await getSetting(`botcfg:${botId}`))) seen.add(botId);
+    }
+    return seen.has(botId) ? cfgKey(spec, botId) : spec;
+  } catch (e) {
+    await systemLog("error", "scope.clone", e instanceof Error ? e.message : String(e), { botId }).catch(() => {});
+    return spec;
   }
 }

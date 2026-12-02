@@ -57,6 +57,7 @@ type Agent = {
   persona: string;
   isActive: boolean;
   completed: number;
+  leads: number;
   recent: OfficeRecent[];
   pal: Palette;
   cx: number;
@@ -196,6 +197,7 @@ export class OfficeEngine {
       a.persona = b.persona;
       a.isActive = b.isActive;
       a.completed = b.completed;
+      a.leads = b.leads;
       a.recent = b.recent;
       return a;
     });
@@ -236,7 +238,7 @@ export class OfficeEngine {
   getAgentInfo(id: string): AgentInfo | null {
     const a = this.agents.find((x) => x.id === id);
     return a
-      ? { id: a.id, name: a.name, username: a.username, persona: a.persona, state: a.state, completed: a.completed, recent: a.recent }
+      ? { id: a.id, name: a.name, username: a.username, persona: a.persona, state: a.state, completed: a.completed, leads: a.leads, recent: a.recent }
       : null;
   }
 

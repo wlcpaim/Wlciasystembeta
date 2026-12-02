@@ -26,6 +26,7 @@ export type OfficeBot = {
   isActive: boolean;
   busyLeads: number;
   completed: number;
+  leads: number;
   recent: OfficeRecent[];
 };
 
@@ -67,5 +68,6 @@ export type AgentInfo = {
   persona: string;
   state: AgentState;
   completed: number;
+  leads: number;
   recent: OfficeRecent[];
 };

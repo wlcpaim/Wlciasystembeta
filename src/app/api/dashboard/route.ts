@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { resolveBotScope } from "@/lib/bot-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ export async function GET() {
           conversation: { select: { displayName: true, firstName: true, username: true } },
         },
       }),
-      prisma.bot.count({ where: { isActive: true } }),
+      resolveBotScope().then((s) => s.bots.filter((b) => b.isActive).length),
       prisma.payment.aggregate({
         where: { status: "pending" },
         _count: { _all: true },

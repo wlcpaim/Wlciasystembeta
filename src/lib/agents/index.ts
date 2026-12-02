@@ -3,6 +3,7 @@ import * as mkt from "./mkt";
 import * as linkhot from "./linkhot";
 import * as freefire from "./freefire";
 import { getSetting, setSetting } from "../db";
+import { runtimeKey } from "../scope";
 
 export type SpecialistKey = "hot" | "mkt" | "linkhot" | "freefire";
 
@@ -38,7 +39,8 @@ export async function setActiveSpecialistKey(key: SpecialistKey): Promise<void> 
 
 export async function getPersona(key?: SpecialistKey, botId?: string | null): Promise<PersonaConfig> {
   const specialist = key ?? (await getActiveSpecialistKey());
-  return SPECIALISTS[specialist].getOrCreatePersona(botId ? `${specialist}@${botId}` : undefined);
+  const k = await runtimeKey(specialist, botId);
+  return SPECIALISTS[specialist].getOrCreatePersona(k === specialist ? undefined : k);
 }
 
 export async function updatePersona(

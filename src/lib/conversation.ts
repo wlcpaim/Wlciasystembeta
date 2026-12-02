@@ -2,7 +2,7 @@ import { prisma } from "./db";
 import { generateWithPersona } from "./gemini";
 import { getPersona, getActiveSpecialistKey, SpecialistKey } from "./agents";
 import { getBestMediaForHeat } from "./media";
-import { cfgKey, ensureBotConfig } from "./scope";
+import { runtimeKey } from "./scope";
 import {
   analyzeMessage,
   buildCognitiveInstruction,
@@ -133,9 +133,9 @@ function mapStrategyToStage(strategy: string, current: string): ConversationStag
   return map[strategy] || (current as ConversationStage) || "opener";
 }
 
-async function getOffer(specialistKey: string, botId?: string | null) {
+async function getOffer(specialistKey: string) {
   return prisma.offer.findUnique({
-    where: { specialistKey: cfgKey(specialistKey, botId) },
+    where: { specialistKey },
   });
 }
 
@@ -233,7 +233,6 @@ export async function handleIncomingMessage(params: {
   const gender = conv.gender || inferGender(params.firstName);
   // Specialist POR LEAD — fixo na conversa (não muda se painel trocar o global)
   const specialistKey = (conv.specialistKey || (await getActiveSpecialistKey())) as SpecialistKey;
-  await ensureBotConfig(conv.botId);
   const persona = await getPersona(specialistKey, conv.botId);
   const techniquesUsed = parseTechniquesUsed((conv as any).techniquesUsed);
   const pixExpireCount = (conv as any).pixExpireCount || 0;
@@ -327,7 +326,7 @@ export async function handleIncomingMessage(params: {
     history.unshift({ role: "user", parts: [{ text: "/start" }] });
   }
 
-  const offer = await getOffer(specialistKey, conv.botId);
+  const offer = await getOffer(await runtimeKey(specialistKey, conv.botId));
 
   let dynamicContext = `
 [IDENTIDADE DO LEAD]
@@ -417,7 +416,7 @@ Não repita estrutura nem frases.
   const wantsResend = /\b(reenvia|reenviar|manda de novo|de novo|outro|novo pix|c[oó]digo|copia)\b/i.test(params.text);
   if (shouldCreatePix) {
     const existing = await getPendingPayment(conv.id);
-    const planButtons = existing ? [] : await listActivePlanButtons(cfgKey(specialistKey, conv.botId));
+    const planButtons = existing ? [] : await listActivePlanButtons(await runtimeKey(specialistKey, conv.botId));
     const lastWasPlans = /^(Escolhe o seu plano|Escolha o plano)/.test(lastAssistantMsg?.content || "");
     const pixAlreadySent = !!existing?.pixCode && (lastAssistantMsg?.content || "").includes(normalizePixCode(existing.pixCode).slice(0, 40));
     if (!existing && planButtons.length > 0 && lastWasPlans) {
@@ -503,7 +502,7 @@ Não repita estrutura nem frases.
   const wantsMedia = cog.shouldSendMedia || (newHeat >= 4 && Math.random() < newHeat * 0.07);
   if (wantsMedia && !pixOut && !plansOut) {
     const alreadySentIds = await getSentMediaIds(conv.id);
-    media = await getBestMediaForHeat(cfgKey(specialistKey, conv.botId), newHeat, alreadySentIds);
+    media = await getBestMediaForHeat(await runtimeKey(specialistKey, conv.botId), newHeat, alreadySentIds);
   }
 
   return {
