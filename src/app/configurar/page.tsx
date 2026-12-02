@@ -463,15 +463,15 @@ export default function ConfigurarPage() {
   ];
 
   return (
-    <div className="configurar-shell flex h-full min-h-0 flex-col overflow-hidden bg-grok-bg">
+    <div className="flex h-full flex-col bg-grok-bg">
       {/* Header sticky */}
-      <header className="relative z-20 shrink-0 border-b border-grok-border bg-grok-bg/95 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
+      <header className="sticky top-0 z-20 border-b border-grok-border bg-grok-bg/95 backdrop-blur">
+        <div className="mx-auto flex max-w-3xl items-center justify-between px-3 py-2.5">
           <div className="flex items-center gap-2.5">
             <Logo size={28} />
             <span className="text-sm font-medium text-grok-text">Configurar</span>
           </div>
-          <nav className="flex min-w-0 items-center gap-2 overflow-hidden text-[11px] sm:gap-3 sm:text-xs">
+          <nav className="flex gap-2.5 text-xs sm:text-sm">
             <Link href="/leads" className="text-grok-muted hover:text-grok-text">Leads</Link>
             <Link href="/log" className="text-grok-muted hover:text-grok-text">Logs</Link>
             <Link href="/n8n" className="text-grok-muted hover:text-grok-text">n8n</Link>
@@ -481,7 +481,7 @@ export default function ConfigurarPage() {
         </div>
 
         {/* Main tabs — mobile first */}
-        <div className="mx-auto grid w-full max-w-5xl grid-cols-5 gap-1.5 px-3 pb-2 sm:px-5">
+        <div className="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-3 pb-2 scrollbar-none">
           {mainTabs.map((t) => (
             <button
               key={t.id}
@@ -498,12 +498,12 @@ export default function ConfigurarPage() {
         </div>
       </header>
 
-      <main className="configurar-content mx-auto w-full max-w-5xl min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 sm:px-5 sm:py-4">
+      <main className="mx-auto w-full max-w-3xl flex-1 overflow-y-auto px-3 py-4">
         {/* ========== CONEXÕES ========== */}
         {mainTab === "conexoes" && (
           <div className="space-y-4">
             {/* Telegram */}
-            <section className="rounded-xl border border-grok-border bg-grok-surface p-3 sm:p-4">
+            <section className="rounded-xl border border-grok-border bg-grok-surface p-4">
               <h2 className="mb-1 text-sm font-medium text-grok-text">Telegram Bot</h2>
               <p className="mb-3 text-xs text-grok-muted">Token do BotFather</p>
               <div className="flex flex-col gap-2 sm:flex-row">
@@ -558,7 +558,7 @@ export default function ConfigurarPage() {
             </section>
 
             {/* Gemini Multi-Keys */}
-            <section className="rounded-xl border border-grok-border bg-grok-surface p-3 sm:p-4">
+            <section className="rounded-xl border border-grok-border bg-grok-surface p-4">
               <div className="mb-1 flex items-center justify-between">
                 <h2 className="text-sm font-medium text-grok-text">Google Gemini</h2>
                 {geminiKeyCount > 0 && (
@@ -592,7 +592,7 @@ export default function ConfigurarPage() {
             </section>
 
             {/* SyncPay */}
-            <section className="rounded-xl border border-grok-border bg-grok-surface p-3 sm:p-4">
+            <section className="rounded-xl border border-grok-border bg-grok-surface p-4">
               <h2 className="mb-1 text-sm font-medium text-grok-text">SyncPay (PIX)</h2>
               <p className="mb-3 text-xs text-grok-muted">client_id + client_secret do painel SyncPay</p>
               <div className="space-y-2">
@@ -652,7 +652,7 @@ export default function ConfigurarPage() {
               Ativo: <span className="font-medium text-grok-text uppercase">{activeSpecialist}</span> · {meta.desc}
             </p>
 
-            <section className="rounded-xl border border-grok-border bg-grok-surface p-3 sm:p-4">
+            <section className="rounded-xl border border-grok-border bg-grok-surface p-4">
               <div className="space-y-3">
                 {[
                   ["name", "Nome do agente"],
@@ -731,7 +731,7 @@ export default function ConfigurarPage() {
               ))}
             </div>
 
-            <section className="rounded-xl border border-grok-border bg-grok-surface p-3 sm:p-4">
+            <section className="rounded-xl border border-grok-border bg-grok-surface p-4">
               <h2 className="mb-1 text-sm font-medium text-grok-text">
                 Oferta — {meta.label}
               </h2>
@@ -818,7 +818,7 @@ export default function ConfigurarPage() {
               ))}
             </div>
 
-            <section className="rounded-xl border border-grok-border bg-grok-surface p-3 sm:p-4">
+            <section className="rounded-xl border border-grok-border bg-grok-surface p-4">
               <h2 className="mb-1 text-sm font-medium text-grok-text">
                 Planos inteligentes — {meta.label}
               </h2>
@@ -898,7 +898,7 @@ export default function ConfigurarPage() {
               ))}
             </div>
 
-            <section className="rounded-xl border border-grok-border bg-grok-surface p-3 sm:p-4">
+            <section className="rounded-xl border border-grok-border bg-grok-surface p-4">
               <h2 className="mb-3 text-sm font-medium text-grok-text">Upload — {meta.label}</h2>
               <div className="space-y-2">
                 <input

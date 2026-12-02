@@ -88,7 +88,7 @@ function toMarkdown(conv: Conversation): string {
     lines.push(`## Sessão ${s.index} · ${new Date(s.startedAt).toLocaleString("pt-BR")}`);
     lines.push("");
     for (const m of s.messages) {
-      const who = m.role === "user" ? "**Lead**" : "**Bot**";
+      const who = m.role === "user" ? "**Lead**" : m.role === "system" ? "**Mídia / evento**" : "**Bot**";
       const time = new Date(m.createdAt).toLocaleTimeString("pt-BR", {
         hour: "2-digit",
         minute: "2-digit",
@@ -286,10 +286,12 @@ export default function LogPage() {
                         className={`max-w-[92%] rounded-2xl px-3 py-2 text-sm leading-relaxed ${
                           m.role === "user"
                             ? "ml-auto bg-violet-600/85 text-white"
-                            : "border border-grok-border bg-grok-surface text-grok-text"
+                            : m.role === "system"
+                              ? "mx-auto w-full max-w-[96%] border border-dashed border-grok-accent/40 bg-grok-accent/5 text-grok-muted"
+                              : "border border-grok-border bg-grok-surface text-grok-text"
                         }`}
                       >
-                        <p className="whitespace-pre-wrap break-words">{m.content}</p>
+                        <p className="whitespace-pre-wrap break-words">{m.content.startsWith("[MÍDIA") ? `📎 ${m.content.slice(1, -1)}` : m.content}</p>
                         <p className="mt-1 text-[10px] opacity-60">
                           {new Date(m.createdAt).toLocaleTimeString("pt-BR", {
                             hour: "2-digit",

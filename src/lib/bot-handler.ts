@@ -3,7 +3,7 @@
  */
 import { Telegraf, Context, Input } from "telegraf";
 import path from "path";
-import { handleIncomingMessage } from "./conversation";
+import { handleIncomingMessage, getOrCreateConversation, appendMediaEvent } from "./conversation";
 import { getPersona, getActiveSpecialistKey } from "./agents";
 import { generateWithPersona } from "./gemini";
 import { withLeadLock } from "./lead-lock";
@@ -25,15 +25,13 @@ function isServerless(): boolean {
 }
 
 export function typingDelay(text: string, isFirst = false): number {
-  // No Worker os delays longos estouram o limite de CPU/tempo → bot “não responde”
-  if (isServerless()) {
-    return isFirst ? 200 + Math.random() * 300 : 80 + Math.random() * 150;
-  }
+  // Abertura mais humana sem bloquear por longos períodos no Worker.
+  if (isServerless()) return isFirst ? 1100 + Math.random() * 700 : 450 + Math.random() * 450;
   const chars = text.length;
-  const base = isFirst ? 1400 : 750;
-  const perChar = 28 + Math.random() * 32;
-  const thinking = 700 + Math.random() * 1300;
-  return Math.min(7000, base + chars * perChar + thinking);
+  const base = isFirst ? 1800 : 900;
+  const perChar = 18 + Math.random() * 22;
+  const thinking = 500 + Math.random() * 900;
+  return Math.min(6500, base + chars * perChar + thinking);
 }
 
 export function splitMessage(text: string): string[] {
@@ -64,7 +62,10 @@ export async function sendHumanized(
     fileId?: string | null;
     localPath?: string | null;
     caption?: string | null;
-  } | null
+    mediaId?: string | null;
+  } | null,
+  conversationId?: string,
+  pixCode?: string | null
 ) {
   const parts = splitMessage(text);
   const serverless = isServerless();
@@ -80,6 +81,21 @@ export async function sendHumanized(
     if (i < parts.length - 1) {
       await sleep(serverless ? 100 + Math.random() * 150 : 450 + Math.random() * 750);
     }
+  }
+
+  // PIX copia-e-cola é enviado em uma mensagem própria, dentro de bloco
+  // monoespaçado. Não passa por splitMessage para preservar o payload EMV.
+  if (pixCode && pixCode.trim()) {
+    const code = pixCode.trim();
+    const escapedCode = code
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+    try {
+      await ctx.sendChatAction("typing");
+    } catch {}
+    await sleep(serverless ? 650 + Math.random() * 350 : 900 + Math.random() * 700);
+    await ctx.reply(`<pre><code>${escapedCode}</code></pre>`, { parse_mode: "HTML" });
   }
 
   if (media && (media.fileId || media.localPath)) {
@@ -101,12 +117,14 @@ export async function sendHumanized(
         } else {
           await ctx.replyWithPhoto(media.localPath, { caption: media.caption || undefined });
         }
+        if (conversationId) await appendMediaEvent(conversationId, "sent", media.type, { caption: media.caption, mediaId: media.mediaId });
       } else if (media.fileId) {
         if (media.type === "video") {
           await ctx.replyWithVideo(media.fileId, { caption: media.caption || undefined });
         } else {
           await ctx.replyWithPhoto(media.fileId, { caption: media.caption || undefined });
         }
+        if (conversationId) await appendMediaEvent(conversationId, "sent", media.type, { caption: media.caption, mediaId: media.mediaId });
       } else if (media.localPath && !serverless) {
         const input = Input.fromLocalFile(
           path.join(process.cwd(), "public", media.localPath.replace(/^\//, ""))
@@ -116,8 +134,10 @@ export async function sendHumanized(
         } else {
           await ctx.replyWithPhoto(input, { caption: media.caption || undefined });
         }
+        if (conversationId) await appendMediaEvent(conversationId, "sent", media.type, { caption: media.caption, mediaId: media.mediaId });
       }
     } catch (err) {
+      if (conversationId) await appendMediaEvent(conversationId, "sent", media.type, { caption: media.caption, mediaId: media.mediaId, status: "failed" });
       console.error("Erro mídia:", err);
     }
   }
@@ -128,15 +148,15 @@ export async function handleStart(ctx: Context) {
   const chat = ctx.chat;
   if (!from || !chat) return;
 
-  const leadKey = String(from.id);
+  const leadKey = `${chat.id}:${from.id}`;
 
   try {
     await withLeadLock(leadKey, async () => {
-      // Remove teclado antigo se existir
-      await ctx.reply("...", { reply_markup: { remove_keyboard: true } }).catch(() => {});
-
+      const conv = await getOrCreateConversation(String(from.id), String(chat.id), {
+        username: from.username, firstName: from.first_name, lastName: from.last_name,
+      });
       const result = await handleIncomingMessage({
-        telegramUserId: leadKey,
+        telegramUserId: String(from.id),
         chatId: String(chat.id),
         text: "/start",
         username: from.username,
@@ -145,7 +165,7 @@ export async function handleStart(ctx: Context) {
         isStart: true,
       });
 
-      await sendHumanized(ctx, result.text, result.media);
+      await sendHumanized(ctx, result.text, result.media, conv.id, result.pixCode);
     });
   } catch (err) {
     console.error("/start:", err);
@@ -167,19 +187,22 @@ export async function handleText(ctx: Context) {
   const text = msg.text;
   if (text.startsWith("/")) return;
 
-  const leadKey = String(from.id);
+  const leadKey = `${chat.id}:${from.id}`;
 
   try {
     await withLeadLock(leadKey, async () => {
+      const conv = await getOrCreateConversation(String(from.id), String(chat.id), {
+        username: from.username, firstName: from.first_name, lastName: from.last_name,
+      });
       const result = await handleIncomingMessage({
-        telegramUserId: leadKey,
+        telegramUserId: String(from.id),
         chatId: String(chat.id),
         text,
         username: from.username,
         firstName: from.first_name,
         lastName: from.last_name,
       });
-      await sendHumanized(ctx, result.text, result.media);
+      await sendHumanized(ctx, result.text, result.media, conv.id, result.pixCode);
     });
   } catch (err) {
     console.error("msg:", err);
@@ -194,12 +217,22 @@ export async function handleText(ctx: Context) {
 
 export async function handleMedia(ctx: Context) {
   const from = ctx.from;
-  if (!from) return;
+  const chat = ctx.chat;
+  if (!from || !chat) return;
+  const leadKey = `${chat.id}:${from.id}`;
   try {
+    await withLeadLock(leadKey, async () => {
+    const { getOrCreateConversation, appendMediaEvent } = await import("./conversation");
+    const conv = await getOrCreateConversation(String(from.id), String(chat.id), {
+      username: from.username, firstName: from.first_name, lastName: from.last_name,
+    });
+    const msg: any = ctx.message;
+    const mediaType = msg && "photo" in msg ? "photo" : msg && "animation" in msg ? "animation" : "sticker";
+    await appendMediaEvent(conv.id, "received", mediaType, { status: "sent" });
     await ctx.sendChatAction("typing");
     await sleep(900 + Math.random() * 800);
     const name = from.first_name || "";
-    const specialistKey = await getActiveSpecialistKey();
+    const specialistKey = conv.specialistKey || await getActiveSpecialistKey();
     const reply =
       specialistKey === "hot"
         ? name
@@ -209,6 +242,7 @@ export async function handleMedia(ctx: Context) {
           ? `Recebi, ${name}. Me conta melhor o que você precisa.`
           : "Recebi. Me conta melhor o que você precisa.";
     await ctx.reply(reply);
+    });
   } catch (err) {
     console.error("media in:", err);
   }

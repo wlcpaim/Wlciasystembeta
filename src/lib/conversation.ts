@@ -89,6 +89,23 @@ export async function appendMessage(
   });
 }
 
+export async function appendMediaEvent(
+  conversationId: string,
+  direction: "received" | "sent",
+  type: string,
+  details?: { label?: string | null; caption?: string | null; mediaId?: string | null; status?: "sent" | "failed" }
+) {
+  const status = details?.status || "sent";
+  const label = details?.label ? ` · ${details.label}` : "";
+  const caption = details?.caption ? ` · legenda: ${details.caption.slice(0, 180)}` : "";
+  const mediaId = details?.mediaId ? ` · id: ${details.mediaId}` : "";
+  return appendMessage(
+    conversationId,
+    "system",
+    `[MÍDIA ${direction === "sent" ? "ENVIADA" : "RECEBIDA"} · ${type.toUpperCase()} · ${status.toUpperCase()}${mediaId}${label}${caption}]`
+  );
+}
+
 function mapStrategyToStage(strategy: string, current: string): ConversationStage {
   const map: Record<string, ConversationStage> = {
     warm_up: "opener",
@@ -165,6 +182,7 @@ export async function handleIncomingMessage(params: {
     fileId?: string | null;
     localPath?: string | null;
     caption?: string | null;
+    mediaId?: string | null;
   } | null;
   /** Se presente, enviar como 2ª mensagem pura (sem quebra) para copiar o Pix */
   pixCode?: string | null;
@@ -204,6 +222,9 @@ export async function handleIncomingMessage(params: {
       where: { id: conv.id },
       data: {
         stage: "opener",
+        heatLevel: 1,
+        techniquesUsed: "[]",
+        pixExpireCount: 0,
         lastMessageAt: new Date(),
         followUpCount: 0,
         displayName: displayName || conv.displayName,
@@ -223,8 +244,16 @@ export async function handleIncomingMessage(params: {
 
   await appendMessage(conv.id, "user", params.text);
 
+  // Cada /start abre uma sessão lógica nova. O histórico anterior permanece
+  // visível no painel, mas não contamina contexto, calor ou técnicas da sessão atual.
+  const lastStartIndex = conv.messages.reduce(
+    (last, message, index) =>
+      message.role === "user" && /^\/start(?:\s|$)/.test(message.content.trim()) ? index : last,
+    -1
+  );
+  const sessionMessages = conv.messages.slice(lastStartIndex + 1);
   const allMessages = [
-    ...conv.messages.map((m) => ({ role: m.role, content: m.content })),
+    ...sessionMessages.map((m) => ({ role: m.role, content: m.content })),
     { role: "user", content: params.text },
   ];
 
@@ -253,7 +282,7 @@ export async function handleIncomingMessage(params: {
     },
   });
 
-  const history = conv.messages
+  const history = sessionMessages
     .filter((m) => m.role === "user" || m.role === "assistant")
     .map((m) => ({
       role: (m.role === "user" ? "user" : "model") as "user" | "model",
@@ -409,7 +438,11 @@ Não repita estrutura nem frases.
 
   let media = null;
   if (cog.shouldSendMedia || (newHeat >= 4 && Math.random() < newHeat * 0.07)) {
-    media = await getBestMediaForHeat(specialistKey, newHeat);
+    const alreadySentIds = sessionMessages
+      .filter((message) => message.role === "system" && message.content.includes("[MÍDIA ENVIADA"))
+      .map((message) => message.content.match(/· id: ([^ ·\]]+)/)?.[1])
+      .filter((id): id is string => Boolean(id));
+    media = await getBestMediaForHeat(specialistKey, newHeat, alreadySentIds);
   }
 
   return {
@@ -423,6 +456,7 @@ Não repita estrutura nem frases.
           fileId: media.fileId,
           localPath: media.localPath,
           caption: media.caption,
+          mediaId: media.id,
         }
       : null,
     pixCode: pixOut,

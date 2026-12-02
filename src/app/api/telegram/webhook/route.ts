@@ -4,7 +4,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { getBotToken } from "@/lib/telegram";
-import { handleIncomingMessage } from "@/lib/conversation";
+import { handleIncomingMessage, getOrCreateConversation, appendMediaEvent } from "@/lib/conversation";
 import { withLeadLock } from "@/lib/lead-lock";
 import { systemLog } from "@/lib/system-log";
 import { getActiveSpecialistKey } from "@/lib/agents";
@@ -51,8 +51,10 @@ async function sendReply(
     fileId?: string | null;
     localPath?: string | null;
     caption?: string | null;
+    mediaId?: string | null;
   } | null,
-  pixCode?: string | null
+  pixCode?: string | null,
+  conversationId?: string
 ) {
   // Não quebra mensagens com código Pix / payloads longos
   const looksLikePix = /000201|br\.gov\.bcb\.pix|SYNC PAY/i.test(text) || text.length > 220;
@@ -62,7 +64,7 @@ async function sendReply(
     try {
       await tgApi(token, "sendChatAction", { chat_id: chatId, action: "typing" });
     } catch {}
-    await new Promise((r) => setTimeout(r, i === 0 ? 200 : 100));
+    await new Promise((r) => setTimeout(r, i === 0 ? 1200 + Math.random() * 700 : 450 + Math.random() * 350));
     await tgApi(token, "sendMessage", {
       chat_id: chatId,
       text: parts[i],
@@ -78,7 +80,7 @@ async function sendReply(
     const emv = code.match(/000201[0-9A-Za-z.\-*]+/);
     if (emv) code = emv[0];
 
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 500 + Math.random() * 300));
     try {
       // parse_mode HTML: usuário segura/copia o bloco inteiro no Telegram
       const escaped = code
@@ -114,14 +116,17 @@ async function sendReply(
             video: urlOrId,
             caption: media.caption || undefined,
           });
+          if (conversationId) await appendMediaEvent(conversationId, "sent", "video", { caption: media.caption, mediaId: media.mediaId, status: "sent" });
         } else {
           await tgApi(token, "sendPhoto", {
             chat_id: chatId,
             photo: urlOrId,
             caption: media.caption || undefined,
           });
+          if (conversationId) await appendMediaEvent(conversationId, "sent", "photo", { caption: media.caption, mediaId: media.mediaId, status: "sent" });
         }
       } catch (e) {
+        if (conversationId) await appendMediaEvent(conversationId, "sent", media.type, { caption: media.caption, mediaId: media.mediaId, status: "failed" });
         await systemLog("warn", "webhook.media", String(e));
       }
     }
@@ -156,7 +161,7 @@ export async function POST(req: NextRequest) {
     }
 
     const chatId = chat.id;
-    const leadKey = String(from.id);
+    const leadKey = `${chatId}:${from.id}`;
     const text: string | undefined = typeof msg.text === "string" ? msg.text : undefined;
 
     await systemLog("info", "webhook", `update ${update.update_id}`, {
@@ -168,8 +173,11 @@ export async function POST(req: NextRequest) {
     if (text === "/start" || (typeof text === "string" && text.startsWith("/start "))) {
       try {
         await withLeadLock(leadKey, async () => {
+          const conv = await getOrCreateConversation( String(from.id), String(chatId), {
+            username: from.username, firstName: from.first_name, lastName: from.last_name,
+          });
           const result = await handleIncomingMessage({
-            telegramUserId: leadKey,
+            telegramUserId: String(from.id),
             chatId: String(chatId),
             text: "/start",
             username: from.username,
@@ -177,7 +185,7 @@ export async function POST(req: NextRequest) {
             lastName: from.last_name,
             isStart: true,
           });
-          await sendReply(token, chatId, result.text, result.media, result.pixCode);
+          await sendReply(token, chatId, result.text, result.media, result.pixCode, conv.id);
         });
         await systemLog("info", "webhook", `/start ok ${Date.now() - started}ms`, { lead: leadKey });
       } catch (err) {
@@ -199,15 +207,18 @@ export async function POST(req: NextRequest) {
     if (text && !text.startsWith("/")) {
       try {
         await withLeadLock(leadKey, async () => {
+          const conv = await getOrCreateConversation(String(from.id), String(chatId), {
+            username: from.username, firstName: from.first_name, lastName: from.last_name,
+          });
           const result = await handleIncomingMessage({
-            telegramUserId: leadKey,
+            telegramUserId: String(from.id),
             chatId: String(chatId),
             text,
             username: from.username,
             firstName: from.first_name,
             lastName: from.last_name,
           });
-          await sendReply(token, chatId, result.text, result.media, result.pixCode);
+          await sendReply(token, chatId, result.text, result.media, result.pixCode, conv.id);
         });
         await systemLog("info", "webhook", `text ok ${Date.now() - started}ms`, { lead: leadKey });
       } catch (err) {
@@ -227,7 +238,12 @@ export async function POST(req: NextRequest) {
     if (msg.photo || msg.sticker || msg.animation) {
       try {
         const name = from.first_name || "";
-        const specialistKey = await getActiveSpecialistKey();
+        const conv = await getOrCreateConversation(String(from.id), String(chatId), {
+          username: from.username, firstName: from.first_name, lastName: from.last_name,
+        });
+        const mediaType = msg.photo ? "photo" : msg.animation ? "animation" : "sticker";
+        await appendMediaEvent(conv.id, "received", mediaType, { status: "sent" });
+        const specialistKey = conv.specialistKey || await getActiveSpecialistKey();
         const reply =
           specialistKey === "hot"
             ? name
