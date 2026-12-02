@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { listConversations, getConversationById } from "@/lib/conversation";
 
-export const dynamic = "force-dynamic";
-
 export async function GET(req: NextRequest) {
   try {
     const id = req.nextUrl.searchParams.get("id");

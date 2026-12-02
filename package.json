@@ -5,16 +5,14 @@
   "description": "WlcBot - Vendas automatizadas com IA no Telegram",
   "scripts": {
     "dev": "next dev",
-    "build": "opennextjs-cloudflare build",
+    "build": "next build",
     "start": "next start",
     "lint": "next lint",
     "bot": "tsx src/bot/runner.ts",
-    "bot:keepalive": "node scripts/keep-bot-alive.mjs",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
-    "build:next": "next build",
     "build:cloudflare": "opennextjs-cloudflare build",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
@@ -42,7 +40,7 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
-    "@opennextjs/cloudflare": "1.20.19",
+    "@opennextjs/cloudflare": "latest",
     "@types/node": "^22.13.10",
     "@types/pg": "^8.15.6",
     "@types/react": "^19.0.10",
@@ -57,6 +55,6 @@
     "tailwindcss": "^3.4.17",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2",
-    "wrangler": "4.170.0"
+    "wrangler": "latest"
   }
 }

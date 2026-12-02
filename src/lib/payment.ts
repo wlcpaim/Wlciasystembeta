@@ -175,17 +175,14 @@ export async function createPaymentForLead(params: {
     ? `${params.webhookBaseUrl.replace(/\/$/, "")}/api/webhook/syncpay`
     : undefined;
 
-  // Dados fictícios completos (SyncPay exige name + document + email + phone)
-  // O que importa é gerar o PIX; os dados do "cliente" são só preenchimento obrigatório.
   const charge = await createPixCharge({
     amount: plan.amount,
     description: `${plan.label} — ${params.specialistKey.toUpperCase()}`,
     webhookUrl,
     client: {
-      name: params.displayName || `Cliente ${params.telegramUserId.slice(-6)}`,
+      name: params.displayName || "Cliente Telegram",
       email: `tg${params.telegramUserId}@telegram.local`,
       phone: "11999999999",
-      document: undefined, // syncpay.ts preenche CPF válido automaticamente
     },
   });
 
@@ -225,7 +222,7 @@ export async function createPaymentForLead(params: {
   };
 }
 
-/** Mensagem PIX em 2 partes: intro curta + código puro (fácil de copiar) */
+/** Mensagem natural com o PIX (não robótica) */
 export function buildPixMessage(opts: {
   displayName?: string | null;
   amount: number;
@@ -234,53 +231,64 @@ export function buildPixMessage(opts: {
   timeoutMinutes: number;
   specialistKey: string;
 }): string {
-  // Mantido por compat — preferir buildPixParts
-  const parts = buildPixParts(opts);
-  return `${parts.intro}\n\n${parts.pixCode}`;
-}
-
-/** Intro + código separado (webhook envia em 1 ou 2 msgs sem quebrar o código) */
-export function buildPixParts(opts: {
-  displayName?: string | null;
-  amount: number;
-  planLabel: string;
-  pixCode: string;
-  timeoutMinutes: number;
-  specialistKey: string;
-}): { intro: string; pixCode: string } {
   const name = opts.displayName ? ` ${opts.displayName}` : "";
   const value = opts.amount.toLocaleString("pt-BR", {
     style: "currency",
     currency: "BRL",
   });
-  // código limpo: sem espaços, sem http(s)://, sem backticks
-  let code = String(opts.pixCode || "").trim();
-  code = code.replace(/^https?:\/\//i, "");
-  code = code.replace(/[`\s]/g, "");
-  // se veio URL de QR no meio, tenta manter só o EMV (começa com 000201)
-  const emv = code.match(/000201[0-9A-Za-z\.\-\*]+/);
-  if (emv) code = emv[0];
 
   if (opts.specialistKey === "hot" || opts.specialistKey === "linkhot") {
     const intros = [
-      `Pronto${name} 🔥 ${opts.planLabel} — ${value}\nCopia o Pix e cola no banco (libero na hora, ${opts.timeoutMinutes} min):`,
-      `Liberei pra você${name} 😈 ${opts.planLabel} — ${value}\nPix copia e cola:`,
-      `Fecha comigo${name}: ${opts.planLabel} ${value}\nManda o Pix abaixo 👇`,
+      `Pronto${name}... preparei algo especial pra você 🔥`,
+      `Olha só${name}... consegui liberar isso pra você 😈`,
+      `Fecha comigo${name}... tá no valor certo 💦`,
     ];
-    return { intro: intros[Math.floor(Math.random() * intros.length)], pixCode: code };
+    const intro = intros[Math.floor(Math.random() * intros.length)];
+    return `${intro}
+
+${opts.planLabel} — ${value}
+
+Copia o Pix e cola no app do banco:
+
+\`${opts.pixCode}\`
+
+Assim que cair eu libero na hora. Tem ${opts.timeoutMinutes} min pra pagar, ok?`;
   }
 
   if (opts.specialistKey === "freefire") {
-    return {
-      intro: `Fechou${name}! ${opts.planLabel} — ${value} 🔥\nPix copia e cola (gift após o pagamento, ${opts.timeoutMinutes} min):`,
-      pixCode: code,
-    };
+    const intros = [
+      `Fechou${name}! Gift liberado pra você 🔥`,
+      `Bora${name}... gift card te esperando:`,
+      `Pronto${name}. Valor do gift:`,
+    ];
+    const intro = intros[Math.floor(Math.random() * intros.length)];
+    return `${intro}
+
+${opts.planLabel} — ${value}
+
+Pix Copia e Cola:
+
+\`${opts.pixCode}\`
+
+Assim que cair eu confirmo e te passo o gift. Tem ${opts.timeoutMinutes} min, ok?`;
   }
 
-  return {
-    intro: `Perfeito${name}. ${opts.planLabel} — ${value}\nPix copia e cola (válido ${opts.timeoutMinutes} min):`,
-    pixCode: code,
-  };
+  // MKT e demais
+  const intros = [
+    `Perfeito${name}. Segue o pagamento:`,
+    `Fechado${name}. Aqui está o Pix:`,
+    `Ótimo${name}. Valor combinado:`,
+  ];
+  const intro = intros[Math.floor(Math.random() * intros.length)];
+  return `${intro}
+
+${opts.planLabel} — ${value}
+
+Pix Copia e Cola:
+
+\`${opts.pixCode}\`
+
+Assim que o pagamento for confirmado, eu libero o acesso. Válido por ${opts.timeoutMinutes} minutos.`;
 }
 
 export async function markPaymentPaid(identifier: string) {

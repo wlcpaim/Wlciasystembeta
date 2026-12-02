@@ -1,17 +1,17 @@
 import { prisma } from "./db";
 import { getMediaBucket, getSupabaseAdmin } from "@/lib/supabase/admin";
 
-export async function getBestMediaForHeat(specialistKey: string, heatLevel: number, excludeIds: string[] = []) {
+export async function getBestMediaForHeat(specialistKey: string, heatLevel: number) {
   const min = Math.max(1, heatLevel - 1);
   const max = Math.min(10, heatLevel + 1);
   const medias = await prisma.media.findMany({
-    where: { specialistKey, isActive: true, priority: { gte: min, lte: max }, ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}) },
+    where: { specialistKey, isActive: true, priority: { gte: min, lte: max } },
     orderBy: { priority: "desc" },
     take: 4,
   });
   if (medias.length === 0) {
     return prisma.media.findFirst({
-      where: { specialistKey, isActive: true, ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}) },
+      where: { specialistKey, isActive: true },
       orderBy: { priority: "asc" },
     });
   }

@@ -55,10 +55,10 @@ function releaseLeadLock(leadKey: string) {
  * Uso: await withLeadLock(telegramUserId, async () => { ... })
  */
 export async function withLeadLock<T>(
-  leadKey: string,
+  telegramUserId: string,
   fn: () => Promise<T>
 ): Promise<T> {
-  const release = await acquireLeadLock(leadKey);
+  const release = await acquireLeadLock(telegramUserId);
   try {
     return await fn();
   } finally {

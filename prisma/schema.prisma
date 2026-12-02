@@ -84,7 +84,7 @@ model Conversation {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  @@unique([telegramUserId, chatId, botId])
+  @@unique([telegramUserId, chatId])
   @@index([telegramUserId])
   @@index([chatId])
   @@index([lastMessageAt])

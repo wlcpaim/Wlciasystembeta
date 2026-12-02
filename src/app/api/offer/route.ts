@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOffer, upsertOffer } from "@/lib/offer";
 
-export const dynamic = "force-dynamic";
-
 export async function GET(req: NextRequest) {
   try {
     const specialist = req.nextUrl.searchParams.get("specialist") || "hot";

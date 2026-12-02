@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "wlciasystembeta",
+  "name": "wlcbot-official",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": [
@@ -14,15 +14,8 @@
     "enabled": true
   },
   "vars": {
-    "NEXT_PUBLIC_SUPABASE_URL": "https://bnjvahstqxvsixagovyd.supabase.co",
-    "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_fV-uq9YnEB7GO6usu9rBFg_3RiWIx46",
+    "NEXT_PUBLIC_SUPABASE_URL": "https://dafaaqwlaqvwntevhjhp.supabase.co",
+    "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_DMOyRnCwiLzIhBJbeKZH4g_9GIHWrWs",
     "SUPABASE_STORAGE_BUCKET": "wlc-media"
-  },
-  "hyperdrive": [
-    {
-      "binding": "HYPERDRIVE",
-      "id": "45d56c81977c4850a1c8f1375b0681b5",
-      "localConnectionString": "postgresql://postgres:postgres@localhost:5432/postgres"
-    }
-  ]
+  }
 }

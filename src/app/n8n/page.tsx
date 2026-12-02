@@ -125,9 +125,6 @@ export default function N8nPage() {
           <Link href="/configurar" className="text-sm text-grok-muted hover:text-grok-text">
             Configurar
           </Link>
-          <Link href="/check" className="text-sm text-grok-muted hover:text-grok-text">
-            Check
-          </Link>
           <Link href="/" className="text-sm text-grok-muted hover:text-grok-text">
             Início
           </Link>

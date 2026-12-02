@@ -72,10 +72,10 @@ const LATER = [
 const TRUST = ["golpe", "é real", "e real", "confiável", "confiavel", "seguro", "é mentira", "fake", "bot"];
 
 const DESIRE = [
-  "quero ver", "me mostra", "mostra", "manda foto", "manda video", "manda vídeo",
-  "nudes", "pelada", "vip", "assine", "quero o vip", "quero assinar",
-  "me manda", "tem foto", "tem video", "tem vídeo", "gostosa", "delicia", "delícia",
-  "safada", "tesão", "tesao", "pack", "conteúdo", "conteudo", "only", "privacy",
+  "quero", "manda", "mostra", "foto", "vídeo", "video", "nudes", "nu", "pelada",
+  "vip", "assine", "entrar", "link", "ver", "me mostra", "quero ver", "quero sim",
+  "quero amor", "me manda", "tem foto", "tem video", "gostosa", "delicia", "delícia",
+  "safada", "tesão", "tesao", "fogo", "quente",
 ];
 
 const PRICE = ["quanto", "preço", "preco", "valor", "custa", "barato", "caro", "preços"];
@@ -166,17 +166,16 @@ export function analyzeMessage(
     notes.push("Perguntou preço → valor + oferta.");
   } else if (containsAny(text, DESIRE)) {
     intent = "desire";
-    purchaseIntent = Math.max(purchaseIntent, 4 + (text.length < 30 ? 1 : 0));
-    heatDelta = 1.2;
+    purchaseIntent = Math.max(purchaseIntent, 5 + (text.length < 30 ? 1 : 0));
+    heatDelta = 1.5;
     technique = pickTechnique("desire", techniquesUsed);
-    if (currentHeat >= 7 && purchaseIntent >= 8) {
+    if (currentHeat >= 5 || purchaseIntent >= 6) {
       strategy = "present_offer";
       mustSell = true;
-      notes.push("Desejo alto e calor alto → conduzir para oferta.");
+      notes.push("Desejo alto → conduzir para oferta.");
     } else {
       strategy = "build_desire";
-      mustSell = false;
-      notes.push("Desejo → provocar e aquecer. Ainda NÃO vender.");
+      notes.push("Desejo inicial → aquecer mais.");
     }
   } else if (containsAny(text, GREET) || text.length < 8) {
     intent = "greeting";
@@ -203,8 +202,7 @@ export function analyzeMessage(
     notes.push(`Recovery: PIX já expirou ${opts?.pixExpireCount}x → downsell com ângulo novo.`);
   }
 
-  // Só força venda em stage avançado com heat real (evita PIX no começo)
-  if (["closing", "objection"].includes(currentStage) && intent !== "greeting" && currentHeat >= 5) {
+  if (["desire", "closing", "objection"].includes(currentStage) && intent !== "greeting") {
     mustSell = true;
     if (strategy === "warm_up" || strategy === "tease") {
       strategy = currentStage === "objection" ? "handle_objection" : "present_offer";
@@ -212,13 +210,6 @@ export function analyzeMessage(
         currentStage === "objection" ? "objection_money" : "ask_price",
         techniquesUsed
       );
-    }
-  }
-  if (currentStage === "desire" && currentHeat >= 7 && intent === "desire") {
-    // desejo sustentado → ainda aquece, só vende se purchaseIntent alto
-    if (purchaseIntent >= 8) {
-      mustSell = true;
-      strategy = "present_offer";
     }
   }
 
