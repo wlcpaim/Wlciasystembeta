@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { PlanButtonsPanel } from "@/components/PlanButtonsPanel";
 import { Logo } from "@/components/Logo";
 import Link from "next/link";
 import { TelegramBotsPanel } from "@/components/TelegramBotsPanel";
@@ -103,6 +104,7 @@ export default function ConfigurarPage() {
 
   const [syncClientId, setSyncClientId] = useState("");
   const [syncClientSecret, setSyncClientSecret] = useState("");
+  const [syncConfigured, setSyncConfigured] = useState(false);
   const [syncStatus, setSyncStatus] = useState<{ status: Status; message?: string }>({ status: "idle" });
 
   const [planForm, setPlanForm] = useState({
@@ -177,6 +179,7 @@ export default function ConfigurarPage() {
       if (res.ok) {
         const data = await res.json();
         if (data.clientId) setSyncClientId(data.clientId);
+        setSyncConfigured(Boolean(data.configured));
       }
     } catch {}
   }
@@ -328,14 +331,21 @@ export default function ConfigurarPage() {
   }
 
   async function removeMedia(id: string) {
+    if (!window.confirm("Excluir esta mídia? O arquivo também será removido do armazenamento.")) return;
+    const previous = mediaList;
+    setMediaList((list) => list.filter((m) => m.id !== id)); // some da tela na hora
     try {
-      await fetch("/api/media", {
+      const res = await fetch("/api/media", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
       });
-      await loadMedia(selectedTab);
-    } catch {}
+      if (!res.ok) throw new Error("falha");
+    } catch {
+      setMediaList(previous); // volta se o servidor recusar
+      setMediaError("Não foi possível excluir a mídia. Tente novamente.");
+      setMediaStatus("error");
+    }
   }
 
   async function saveOffer() {
@@ -373,12 +383,27 @@ export default function ConfigurarPage() {
       const data = await res.json();
       if (data.ok) {
         setSyncStatus({ status: "success", message: "SyncPay conectado" });
+        setSyncConfigured(true);
+        setSyncClientSecret("");
       } else {
         setSyncStatus({ status: "error", message: data.error || "Falha" });
       }
     } catch {
       setSyncStatus({ status: "error", message: "Erro de rede" });
     }
+  }
+
+  async function disconnectSyncPay() {
+    if (!window.confirm("Desconectar o gateway SyncPay? Novos Pix deixam de ser gerados.")) return;
+    try {
+      const res = await fetch("/api/syncpay", { method: "DELETE" });
+      if (res.ok) {
+        setSyncConfigured(false);
+        setSyncClientId("");
+        setSyncClientSecret("");
+        setSyncStatus({ status: "idle" });
+      }
+    } catch {}
   }
 
   async function savePlan() {
@@ -496,7 +521,26 @@ export default function ConfigurarPage() {
 
             {/* SyncPay */}
             <section className="rounded-xl border border-grok-border bg-grok-surface p-4">
-              <h2 className="mb-1 text-sm font-medium text-grok-text">SyncPay (PIX)</h2>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <h2 className="text-sm font-medium text-grok-text">SyncPay (PIX)</h2>
+                {syncConfigured && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Conectado
+                  </span>
+                )}
+              </div>
+              {syncConfigured ? (
+                <div className="space-y-3">
+                  <p className="text-xs text-grok-muted">
+                    Gateway ativo · client_id <span className="text-grok-text">{syncClientId ? `${syncClientId.slice(0, 6)}…${syncClientId.slice(-4)}` : "configurado"}</span>
+                  </p>
+                  <div className="flex gap-2">
+                    <button onClick={() => setSyncConfigured(false)} className="rounded-lg border border-grok-border px-3 py-1.5 text-xs text-grok-text">Trocar credenciais</button>
+                    <button onClick={disconnectSyncPay} className="rounded-lg border border-red-500/40 px-3 py-1.5 text-xs text-red-400">Desconectar</button>
+                  </div>
+                </div>
+              ) : (
+              <>
               <p className="mb-3 text-xs text-grok-muted">client_id + client_secret do painel SyncPay</p>
               <div className="space-y-2">
                 <input
@@ -526,6 +570,8 @@ export default function ConfigurarPage() {
                   </p>
                 )}
               </div>
+              </>
+              )}
             </section>
           </div>
         )}
@@ -779,6 +825,8 @@ export default function ConfigurarPage() {
                 {planStatus === "loading" ? "..." : planStatus === "success" ? "Salvo ✓" : "Salvar planos"}
               </button>
             </section>
+
+            <PlanButtonsPanel specialistKey={selectedTab} />
           </div>
         )}
 

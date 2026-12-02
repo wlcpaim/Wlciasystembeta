@@ -11,6 +11,7 @@ import {
 } from "./cognitive";
 import { postProcessReply } from "./postprocess";
 import { createPaymentForLead, buildPixMessage, buildPixParts, getPendingPayment } from "./payment";
+import { listActivePlanButtons, buildPlansIntro, type PlanView } from "./plan-buttons";
 import { inferGender, buildDisplayName, genderLabel } from "./identity";
 
 export type ConversationStage =
@@ -197,6 +198,10 @@ export async function handleIncomingMessage(params: {
   } | null;
   /** Se presente, enviar como 2ª mensagem pura (sem quebra) para copiar o Pix */
   pixCode?: string | null;
+  /** Id do pagamento do PIX enviado (botão "Já paguei") */
+  paymentId?: string | null;
+  /** Botões de plano a exibir (quando configurados) em vez de gerar o PIX direto */
+  plans?: PlanView[] | null;
 }> {
   const conv = await getOrCreateConversation(
     params.telegramUserId,
@@ -365,6 +370,8 @@ Não repita estrutura nem frases.
 
   const lastAssistantMsg = [...conv.messages].reverse().find((m) => m.role === "assistant");
   let pixOut: string | null = null;
+  let paymentIdOut: string | null = null;
+  let plansOut: PlanView[] | null = null;
   let finalReply = postProcessReply(
     rawReply,
     cog.recommendedLength,
@@ -394,7 +401,12 @@ Não repita estrutura nem frases.
 
   if (shouldCreatePix) {
     const existing = await getPendingPayment(conv.id);
-    if (!existing) {
+    const planButtons = existing ? [] : await listActivePlanButtons(specialistKey);
+    if (!existing && planButtons.length > 0) {
+      // Planos configurados: o lead escolhe no botão e o PIX sai em bloco no clique
+      plansOut = planButtons;
+      finalReply = buildPlansIntro(displayName, specialistKey);
+    } else if (!existing) {
       // Prioridade: URL salva no painel (set-webhook) > env > localhost
       const { getSetting } = await import("./db");
       const storedUrl = await getSetting("app_public_url");
@@ -433,6 +445,11 @@ Não repita estrutura nem frases.
         });
         finalReply = parts.intro;
         pixOut = parts.pixCode;
+        paymentIdOut = pay.payment.id;
+      } else {
+        // Antes a resposta da IA prometia o Pix e nada era enviado
+        finalReply = "Não consegui gerar o Pix agora. Me manda de novo daqui a pouquinho?";
+        console.error("Falha ao gerar PIX:", pay.error);
       }
     } else if (existing.pixCode) {
       const remainingMin = existing.expiresAt
@@ -448,6 +465,7 @@ Não repita estrutura nem frases.
       });
       finalReply = parts.intro;
       pixOut = parts.pixCode;
+      paymentIdOut = existing.id;
     }
   }
 
@@ -478,6 +496,8 @@ Não repita estrutura nem frases.
         }
       : null,
     pixCode: pixOut,
+    paymentId: paymentIdOut,
+    plans: plansOut,
   };
 }
 

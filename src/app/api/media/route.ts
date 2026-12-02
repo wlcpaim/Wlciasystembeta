@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listMedia, addMedia, deleteMedia, toggleMedia } from "@/lib/media";
+import { listMedia, addMedia, deleteMediaMany, toggleMedia } from "@/lib/media";
 import { randomUUID } from "crypto";
 import { getMediaBucket, getSupabaseAdmin } from "@/lib/supabase/admin";
 
@@ -115,12 +115,12 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const body = await req.json();
-    const { id } = body;
-    if (!id) {
+    const ids: string[] = Array.isArray(body.ids) ? body.ids : body.id ? [body.id] : [];
+    if (ids.length === 0) {
       return NextResponse.json({ ok: false, error: "id obrigatório" }, { status: 400 });
     }
-    await deleteMedia(id);
-    return NextResponse.json({ ok: true });
+    const deleted = await deleteMediaMany(ids.map(String));
+    return NextResponse.json({ ok: true, deleted });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ ok: false, error: "Erro ao excluir mídia" }, { status: 500 });

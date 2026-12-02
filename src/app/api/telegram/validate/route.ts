@@ -14,6 +14,21 @@ export async function POST(req: NextRequest) {
     const result = await validateTelegramToken(token);
     if (!result.ok || !result.bot) return NextResponse.json(result, { status: 400 });
 
+    // Token repetido: nunca cadastra o mesmo bot duas vezes (mesmo token ou mesmo bot com token regenerado)
+    const sameBot = await prisma.bot.findFirst({
+      where: { OR: [{ token }, { token: { startsWith: `${result.bot.id}:` } }] },
+    });
+    if (sameBot) {
+      const { getSetting } = await import("@/lib/db");
+      const isCurrentPrimary = body.multi !== true && sameBot.token === token && (await getSetting("telegram_bot_token")) === token;
+      if (!isCurrentPrimary) {
+        return NextResponse.json(
+          { ok: false, error: `Este bot já está cadastrado (${sameBot.name}). Tokens repetidos não são aceitos.` },
+          { status: 409 }
+        );
+      }
+    }
+
     try {
       const name = result.bot.username ? `@${result.bot.username}` : result.bot.first_name;
       const saved = body.multi === true

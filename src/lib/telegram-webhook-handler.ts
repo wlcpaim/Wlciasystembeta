@@ -9,6 +9,7 @@ import { handleIncomingMessage, getOrCreateConversation, appendMediaEvent } from
 import { withLeadLock } from "@/lib/lead-lock";
 import { systemLog } from "@/lib/system-log";
 import { getActiveSpecialistKey } from "@/lib/agents";
+import { plansKeyboard, sendPixBlock, processCallback, type PlanView } from "@/lib/plan-buttons";
 
 export const dynamic = "force-dynamic";
 
@@ -55,11 +56,36 @@ async function sendReply(
     mediaId?: string | null;
   } | null,
   pixCode?: string | null,
-  conversationId?: string
+  conversationId?: string,
+  plans?: PlanView[] | null,
+  paymentId?: string | null
 ) {
+  const call = (method: string, body: Record<string, unknown>) => tgApi(token, method, body);
+  let handled = false;
+  // Planos: uma única mensagem com os botões configurados
+  if (plans && plans.length > 0) {
+    try { await tgApi(token, "sendChatAction", { chat_id: chatId, action: "typing" }); } catch {}
+    await new Promise((r) => setTimeout(r, 700 + Math.random() * 400));
+    await tgApi(token, "sendMessage", {
+      chat_id: chatId,
+      text,
+      reply_markup: { inline_keyboard: plansKeyboard(plans) },
+    });
+    handled = true;
+  } else if (pixCode) {
+    // PIX: texto + código + botões numa única mensagem em bloco
+    try { await tgApi(token, "sendChatAction", { chat_id: chatId, action: "typing" }); } catch {}
+    await new Promise((r) => setTimeout(r, 900 + Math.random() * 500));
+    let code = String(pixCode).trim().replace(/^https?:\/\//i, "").replace(/[`\s]/g, "");
+    const emv = code.match(/000201[0-9A-Za-z.\-*]+/);
+    if (emv) code = emv[0];
+    await sendPixBlock(call, chatId, text, code, paymentId);
+    handled = true;
+  }
+
   // Não quebra mensagens com código Pix / payloads longos
   const looksLikePix = /000201|br\.gov\.bcb\.pix|SYNC PAY/i.test(text) || text.length > 220;
-  const parts = looksLikePix || pixCode ? [text] : splitMessage(text);
+  const parts = handled ? [] : looksLikePix || pixCode ? [text] : splitMessage(text);
 
   for (let i = 0; i < parts.length; i++) {
     try {
@@ -71,38 +97,6 @@ async function sendReply(
       text: parts[i],
       disable_web_page_preview: true,
     });
-  }
-
-  // Código Pix em mensagem isolada (HTML <code> = bloco copiável, sem virar link quebrado)
-  if (pixCode) {
-    let code = String(pixCode).trim();
-    code = code.replace(/^https?:\/\//i, "");
-    code = code.replace(/[`\s]/g, "");
-    const emv = code.match(/000201[0-9A-Za-z.\-*]+/);
-    if (emv) code = emv[0];
-
-    await new Promise((r) => setTimeout(r, 500 + Math.random() * 300));
-    try {
-      // parse_mode HTML: usuário segura/copia o bloco inteiro no Telegram
-      const escaped = code
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
-      await tgApi(token, "sendMessage", {
-        chat_id: chatId,
-        text: `<code>${escaped}</code>`,
-        parse_mode: "HTML",
-        disable_web_page_preview: true,
-      });
-    } catch (e) {
-      // fallback texto puro
-      await systemLog("warn", "webhook.pix", String(e));
-      await tgApi(token, "sendMessage", {
-        chat_id: chatId,
-        text: code,
-        disable_web_page_preview: true,
-      });
-    }
   }
 
   if (media) {
@@ -156,6 +150,19 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
       return NextResponse.json({ ok: false, error: "Invalid update" }, { status: 400 });
     }
 
+    if (update.callback_query) {
+      try {
+        await processCallback(
+          (method, body) => tgApi(token, method, body),
+          update.callback_query,
+          { botId: botId || null }
+        );
+      } catch (err) {
+        await systemLog("error", "webhook.callback", err instanceof Error ? err.message : String(err));
+      }
+      return NextResponse.json({ ok: true, callback: true });
+    }
+
     const msg = update.message || update.edited_message;
     if (!msg) {
       return NextResponse.json({ ok: true, ignored: true });
@@ -195,7 +202,7 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
             botId: botId || null,
             defaultSpecialist: bot?.defaultSpecialist,
           });
-          await sendReply(token, chatId, result.text, result.media, result.pixCode, conv.id);
+          await sendReply(token, chatId, result.text, result.media, result.pixCode, conv.id, result.plans, result.paymentId);
         });
         await systemLog("info", "webhook", `/start ok ${Date.now() - started}ms`, { lead: leadKey });
       } catch (err) {
@@ -231,7 +238,7 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
             botId: botId || null,
             defaultSpecialist: bot?.defaultSpecialist,
           });
-          await sendReply(token, chatId, result.text, result.media, result.pixCode, conv.id);
+          await sendReply(token, chatId, result.text, result.media, result.pixCode, conv.id, result.plans, result.paymentId);
         });
         await systemLog("info", "webhook", `text ok ${Date.now() - started}ms`, { lead: leadKey });
       } catch (err) {

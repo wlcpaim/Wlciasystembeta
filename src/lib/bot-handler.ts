@@ -7,6 +7,7 @@ import { handleIncomingMessage, getOrCreateConversation, appendMediaEvent } from
 import { getPersona, getActiveSpecialistKey } from "./agents";
 import { generateWithPersona } from "./gemini";
 import { withLeadLock } from "./lead-lock";
+import { plansKeyboard, sendPixBlock, processCallback, type PlanView } from "./plan-buttons";
 
 export function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -65,9 +66,24 @@ export async function sendHumanized(
     mediaId?: string | null;
   } | null,
   conversationId?: string,
-  pixCode?: string | null
+  pixCode?: string | null,
+  plans?: PlanView[] | null,
+  paymentId?: string | null
 ) {
-  const parts = splitMessage(text);
+  const call = (method: string, body: Record<string, unknown>) => ctx.telegram.callApi(method as any, body as any);
+  let handled = false;
+  if (plans && plans.length > 0) {
+    try { await ctx.sendChatAction("typing"); } catch {}
+    await sleep(800);
+    await ctx.reply(text, { reply_markup: { inline_keyboard: plansKeyboard(plans) as any } });
+    handled = true;
+  } else if (pixCode && pixCode.trim()) {
+    try { await ctx.sendChatAction("typing"); } catch {}
+    await sleep(900);
+    await sendPixBlock(call, ctx.chat!.id, text, pixCode.trim(), paymentId);
+    handled = true;
+  }
+  const parts = handled ? [] : splitMessage(text);
   const serverless = isServerless();
 
   for (let i = 0; i < parts.length; i++) {
@@ -81,21 +97,6 @@ export async function sendHumanized(
     if (i < parts.length - 1) {
       await sleep(serverless ? 100 + Math.random() * 150 : 450 + Math.random() * 750);
     }
-  }
-
-  // PIX copia-e-cola é enviado em uma mensagem própria, dentro de bloco
-  // monoespaçado. Não passa por splitMessage para preservar o payload EMV.
-  if (pixCode && pixCode.trim()) {
-    const code = pixCode.trim();
-    const escapedCode = code
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
-    try {
-      await ctx.sendChatAction("typing");
-    } catch {}
-    await sleep(serverless ? 650 + Math.random() * 350 : 900 + Math.random() * 700);
-    await ctx.reply(`<pre><code>${escapedCode}</code></pre>`, { parse_mode: "HTML" });
   }
 
   if (media && (media.fileId || media.localPath)) {
@@ -165,7 +166,7 @@ export async function handleStart(ctx: Context) {
         isStart: true,
       });
 
-      await sendHumanized(ctx, result.text, result.media, conv.id, result.pixCode);
+      await sendHumanized(ctx, result.text, result.media, conv.id, result.pixCode, result.plans, result.paymentId);
     });
   } catch (err) {
     console.error("/start:", err);
@@ -202,7 +203,7 @@ export async function handleText(ctx: Context) {
         firstName: from.first_name,
         lastName: from.last_name,
       });
-      await sendHumanized(ctx, result.text, result.media, conv.id, result.pixCode);
+      await sendHumanized(ctx, result.text, result.media, conv.id, result.pixCode, result.plans, result.paymentId);
     });
   } catch (err) {
     console.error("msg:", err);
@@ -258,6 +259,14 @@ export function createBot(token: string): Telegraf {
   bot.start(handleStart);
   bot.on("text", handleText);
   bot.on(["photo", "sticker", "animation"], handleMedia);
+  bot.on("callback_query", async (ctx) => {
+    const cb: any = ctx.callbackQuery;
+    await processCallback(
+      (method, body) => ctx.telegram.callApi(method as any, body as any),
+      cb,
+      { botId: null }
+    );
+  });
 
   bot.catch((err, ctx) => {
     console.error(`Erro (${ctx.updateType}):`, err);

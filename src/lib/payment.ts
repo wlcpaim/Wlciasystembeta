@@ -161,9 +161,11 @@ export async function createPaymentForLead(params: {
   isObjectionMoney?: boolean;
   forceType?: PlanType;
   webhookBaseUrl?: string;
+  /** Plano escolhido pelo lead num botão: ignora a escolha automática de preço */
+  fixedPlan?: { amount: number; planType: PlanType; label: string };
 }) {
   const cfg = await getPlanConfig(params.specialistKey);
-  const plan = pickIntelligentPlan(cfg, {
+  const plan = params.fixedPlan ?? pickIntelligentPlan(cfg, {
     heatLevel: params.heatLevel,
     purchaseIntent: params.purchaseIntent,
     stage: params.stage,

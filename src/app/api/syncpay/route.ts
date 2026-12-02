@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   getSyncPayCredentials,
+  clearSyncPayCredentials,
   saveSyncPayCredentials,
   validateSyncPayCredentials,
 } from "@/lib/syncpay";
@@ -19,6 +20,15 @@ export async function GET() {
     });
   } catch (err) {
     return NextResponse.json({ ok: false }, { status: 500 });
+  }
+}
+
+export async function DELETE() {
+  try {
+    await clearSyncPayCredentials();
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ ok: false, error: "Erro ao desconectar" }, { status: 500 });
   }
 }
 

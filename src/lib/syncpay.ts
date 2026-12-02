@@ -26,6 +26,12 @@ export async function saveSyncPayCredentials(clientId: string, clientSecret: str
   tokenCache = null;
 }
 
+export async function clearSyncPayCredentials() {
+  await setSetting("syncpay_client_id", "");
+  await setSetting("syncpay_client_secret", "");
+  tokenCache = null;
+}
+
 async function getAccessToken(): Promise<string> {
   if (tokenCache && tokenCache.expiresAt > Date.now() + 60_000) {
     return tokenCache.token;

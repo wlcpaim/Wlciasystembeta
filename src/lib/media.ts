@@ -55,16 +55,37 @@ function storageObjectPath(publicUrl: string): string | null {
   return index >= 0 ? decodeURIComponent(publicUrl.slice(index + marker.length)) : null;
 }
 
-export async function deleteMedia(id: string) {
-  const item = await prisma.media.findUnique({ where: { id } });
-  if (item?.localPath?.startsWith("http")) {
-    const objectPath = storageObjectPath(item.localPath);
-    if (objectPath) {
-      const { error } = await getSupabaseAdmin().storage.from(getMediaBucket()).remove([objectPath]);
+/** Exclui mídias (registro + arquivo no Storage). Idempotente e em lote; falha no Storage não impede a exclusão. */
+export async function deleteMediaMany(ids: string[]) {
+  const items = await prisma.media.findMany({ where: { id: { in: ids } } });
+  const paths = items
+    .filter((i) => i.localPath?.startsWith("http"))
+    .map((i) => storageObjectPath(i.localPath as string))
+    .filter((p): p is string => Boolean(p));
+
+  // Não apaga o arquivo se outro registro ainda aponta para ele
+  const removable: string[] = [];
+  for (const path of [...new Set(paths)]) {
+    const stillUsed = await prisma.media.count({
+      where: { id: { notIn: ids }, localPath: { endsWith: path } },
+    });
+    if (!stillUsed) removable.push(path);
+  }
+
+  const { count } = await prisma.media.deleteMany({ where: { id: { in: ids } } });
+  if (removable.length) {
+    try {
+      const { error } = await getSupabaseAdmin().storage.from(getMediaBucket()).remove(removable);
       if (error) console.error("Falha ao remover mídia do Supabase Storage:", error.message);
+    } catch (e) {
+      console.error("Storage indisponível ao remover mídia:", e);
     }
   }
-  return prisma.media.delete({ where: { id } });
+  return count;
+}
+
+export async function deleteMedia(id: string) {
+  return deleteMediaMany([id]);
 }
 
 export async function toggleMedia(id: string, isActive: boolean) {
