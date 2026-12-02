@@ -33,7 +33,12 @@ export async function POST(req: NextRequest) {
     if (valid.length === 0) {
       return NextResponse.json({
         ok: false,
-        error: "Nenhuma key válida: " + (invalid[0]?.error || "sem detalhe").slice(0, 200),
+        error:
+          "Nenhuma key válida: " +
+          (invalid[0]?.error || "sem detalhe").slice(0, 200) +
+          (/403|401|permission|unrestricted|api key not valid|api_key_invalid|blocked|dormant/i.test(invalid[0]?.error || "")
+            ? " | Dica: o Google bloqueia keys antigas sem restrição. Crie uma key nova em aistudio.google.com/api-keys."
+            : ""),
         invalid,
       });
     }

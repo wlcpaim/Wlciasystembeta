@@ -13,7 +13,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { getSetting, setSetting } from "./db";
 
 // Modelos em ordem de preferência. Se um for desligado (404), o próximo é usado automaticamente.
-export const GEMINI_MODELS = ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"];
+export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite"];
 let modelIdx = 0;
 export const GEMINI_MODEL = GEMINI_MODELS[0];
 function currentModel() {

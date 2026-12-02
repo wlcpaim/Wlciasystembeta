@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { GEMINI_MODELS } from "@/lib/gemini";
 
 function hasHyperdrive(): boolean {
   try {
@@ -66,5 +67,8 @@ async function checkDatabase(): Promise<Check> {
 export async function GET() {
   const [env, api, db] = await Promise.all([checkEnv(), checkSupabaseApi(), checkDatabase()]);
   const ok = env.ok && api.ok && db.ok;
-  return NextResponse.json({ ok, env, api, db }, { status: ok ? 200 : 500 });
+  return NextResponse.json(
+    { ok, env, api, db, gemini: { models: GEMINI_MODELS } },
+    { status: ok ? 200 : 500 }
+  );
 }
