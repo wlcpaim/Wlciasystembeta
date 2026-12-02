@@ -8,15 +8,9 @@ import {
   IconCheck,
   IconTrendUp,
   IconTrendDown,
-  IconBot,
   IconUsers,
   IconRefresh,
   IconClock,
-  IconSparkle,
-  IconImage,
-  IconChat,
-  IconFlow,
-  IconPulse,
 } from "@/components/icons";
 
 /* ───────── tipos ───────── */
@@ -83,7 +77,7 @@ const HEAT: Record<string, { label: string; color: string }> = {
 /* ───────── blocos de UI ───────── */
 function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
-    <section className={`rounded-2xl border border-ink-700 bg-ink-900 p-4 sm:p-5 ${className}`}>
+    <section className={`rounded-2xl border border-ink-700 bg-ink-900 p-3.5 sm:p-5 ${className}`}>
       {children}
     </section>
   );
@@ -120,15 +114,15 @@ function Kpi({
   tone: string;
 }) {
   return (
-    <Card className="!p-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-grok-muted">{label}</p>
-        <span className={`grid h-8 w-8 place-items-center rounded-lg ${tone}`}>
-          <Icon className="h-4 w-4" />
+    <Card className="!p-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="truncate text-xs text-grok-muted">{label}</p>
+        <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg ${tone}`}>
+          <Icon className="h-3.5 w-3.5" />
         </span>
       </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight">{value}</p>
-      <div className="mt-1 text-xs text-grok-muted">{sub}</div>
+      <p className="mt-2 truncate text-xl font-semibold tracking-tight">{value}</p>
+      <div className="mt-0.5 truncate text-[11px] text-grok-muted">{sub}</div>
     </Card>
   );
 }
@@ -137,7 +131,7 @@ function Kpi({
 function AreaChart({ data }: { data: Day[] }) {
   const ref = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
-  const W = 640, H = 220, PX = 8, PT = 16, PB = 26;
+  const W = 640, H = 170, PX = 8, PT = 12, PB = 24;
   const max = Math.max(1, ...data.map((d) => d.revenue)) * 1.15;
   const x = (i: number) => PX + (i * (W - PX * 2)) / Math.max(1, data.length - 1);
   const y = (v: number) => PT + (1 - v / max) * (H - PT - PB);
@@ -221,8 +215,8 @@ function Donut({ items }: { items: { label: string; color: string; value: number
   const R = 52, C = 2 * Math.PI * R;
   let acc = 0;
   return (
-    <div className="flex items-center gap-5">
-      <svg viewBox="0 0 140 140" className="h-32 w-32 shrink-0 -rotate-90" role="img" aria-label="Temperatura dos leads">
+    <div className="flex items-center gap-4">
+      <svg viewBox="0 0 140 140" className="h-28 w-28 shrink-0 -rotate-90" role="img" aria-label="Temperatura dos leads">
         <circle cx="70" cy="70" r={R} fill="none" stroke="#1a212c" strokeWidth="16" />
         {total > 0 &&
           items.map((it) => {
@@ -248,7 +242,7 @@ function Donut({ items }: { items: { label: string; color: string; value: number
           {num(total)}
         </text>
       </svg>
-      <ul className="flex-1 space-y-2.5 text-sm">
+      <ul className="flex-1 space-y-2 text-[13px]">
         {items.map((it) => (
           <li key={it.label} className="flex items-center justify-between gap-3">
             <span className="flex items-center gap-2 text-grok-muted">
@@ -283,22 +277,29 @@ function FunnelRow({ label, value, base, color, note }: { label: string; value: 
 
 function Skeleton() {
   return (
-    <div className="mx-auto max-w-6xl space-y-4 p-4 md:p-8" aria-busy="true">
-      <div className="skeleton h-10 w-56" />
-      <div className="skeleton h-72" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-28" />)}
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="skeleton h-56" />
-        <div className="skeleton h-56" />
+    <div className="mx-auto max-w-6xl space-y-3 p-3 md:p-8" aria-busy="true">
+      <div className="skeleton h-9 w-44" />
+      <div className="skeleton h-10" />
+      <div className="skeleton h-56" />
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-24" />)}
       </div>
     </div>
   );
 }
 
 /* ───────── página ───────── */
+type TabKey = "resumo" | "funil" | "robos" | "agentes" | "vendas";
+const TABS: { key: TabKey; label: string }[] = [
+  { key: "resumo", label: "Resumo" },
+  { key: "funil", label: "Funil" },
+  { key: "robos", label: "Robôs" },
+  { key: "agentes", label: "Agentes" },
+  { key: "vendas", label: "Vendas" },
+];
+
 export function DashboardView() {
+  const [tab, setTab] = useState<TabKey>("resumo");
   const [leads, setLeads] = useState<LeadsData | null>(null);
   const [dash, setDash] = useState<Dash | null>(null);
   const [error, setError] = useState(false);
@@ -355,12 +356,12 @@ export function DashboardView() {
   const stageTotal = leads.stages.reduce((a, b) => a + b.count, 0) || 1;
 
   return (
-    <main className="mx-auto max-w-6xl space-y-4 p-4 md:space-y-5 md:p-8">
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Visão geral</h1>
-          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-grok-muted">
-            <IconClock className="h-3.5 w-3.5" />
+    <main className="mx-auto max-w-6xl space-y-3 p-3 pb-6 md:space-y-5 md:p-8">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-lg font-semibold tracking-tight sm:text-2xl">Visão geral</h1>
+          <p className="flex items-center gap-1.5 text-xs text-grok-muted sm:text-sm">
+            <IconClock className="h-3 w-3" />
             {updated ? `Atualizado às ${updated.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "Carregando"}
             {error && <span className="text-amber-400">· falha ao atualizar</span>}
           </p>
@@ -369,198 +370,207 @@ export function DashboardView() {
           onClick={load}
           disabled={loading}
           aria-label="Atualizar dados"
-          className="flex items-center gap-2 rounded-xl border border-ink-600 bg-ink-800 px-3.5 py-2 text-sm hover:bg-ink-700 disabled:opacity-60"
+          className="flex h-9 shrink-0 items-center gap-2 rounded-xl border border-ink-600 bg-ink-800 px-2.5 text-sm hover:bg-ink-700 disabled:opacity-60 sm:px-3.5"
         >
           <IconRefresh className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           <span className="hidden sm:inline">Atualizar</span>
         </button>
       </div>
 
-      {/* Menus (abrem em janela sobre o dashboard) */}
-      <nav aria-label="Atalhos" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          { href: "/configurar?tab=conexoes", label: "Conectar bot", Icon: IconBot },
-          { href: "/configurar?tab=agentes", label: "Agentes", Icon: IconSparkle },
-          { href: "/configurar?tab=planos", label: "Planos e Pix", Icon: IconPix },
-          { href: "/configurar?tab=midia", label: "Mídia", Icon: IconImage },
-          { href: "/leads", label: "Leads e funil", Icon: IconUsers },
-          { href: "/log", label: "Conversas", Icon: IconChat },
-          { href: "/n8n", label: "Fluxo", Icon: IconFlow },
-          { href: "/check", label: "Status", Icon: IconPulse },
-        ].map(({ href, label, Icon }) => (
-          <Link key={href} href={href} className="flex items-center gap-3 rounded-2xl border border-ink-700 bg-ink-900 px-4 py-3 text-sm font-medium transition-colors hover:border-ink-600 hover:bg-ink-800">
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-grok-accent/10 text-grok-accent"><Icon className="h-4 w-4" /></span>
-            {label}
-          </Link>
+      {/* Abas: cada painel é independente */}
+      <div
+        role="tablist"
+        aria-label="Painéis do dashboard"
+        className="sticky top-0 z-10 -mx-3 flex gap-1 overflow-x-auto bg-ink-950/90 px-3 py-1.5 backdrop-blur [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden"
+      >
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setTab(t.key)}
+            className={`shrink-0 rounded-xl px-3.5 py-2 text-[13px] font-medium transition-colors ${
+              tab === t.key ? "bg-grok-accent text-white" : "bg-ink-900 text-grok-muted active:bg-ink-800"
+            }`}
+          >
+            {t.label}
+          </button>
         ))}
-      </nav>
-
-      {/* Saldo + gráfico */}
-      <Card>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-sm text-grok-muted">Receita total</p>
-            <p className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{brl(f.totalRevenue)}</p>
-          </div>
-          <div className="text-right">
-            <Delta value={weekDelta} />
-            <p className="mt-1.5 text-xs text-grok-muted">
-              {brl(dash.week.revenue)} em 7 dias · {dash.week.sales} {dash.week.sales === 1 ? "venda" : "vendas"}
-            </p>
-          </div>
-        </div>
-        <div className="mt-4"><AreaChart data={dash.series} /></div>
-      </Card>
-
-      {/* KPIs */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Hoje" value={brlShort(dash.today.revenue)} Icon={IconWallet} tone="bg-emerald-500/10 text-emerald-400"
-          sub={<span className="inline-flex items-center gap-2"><Delta value={todayDelta} /></span>} />
-        <Kpi label="PIX pendentes" value={num(dash.pending.count)} Icon={IconPix} tone="bg-amber-500/10 text-amber-400"
-          sub={`${brl(dash.pending.amount)} aguardando`} />
-        <Kpi label="Ticket médio" value={brl(ticket)} Icon={IconCheck} tone="bg-sky-500/10 text-sky-400"
-          sub={`${num(f.pixPaid)} pagamentos`} />
-        <Kpi label="Conversão geral" value={`${f.overallConversion}%`} Icon={IconUsers} tone="bg-violet-500/10 text-violet-400"
-          sub={`${num(f.leads)} leads · ${dash.activeBots} ${dash.activeBots === 1 ? "bot ativo" : "bots ativos"}`} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Funil */}
-        <Card>
-          <h2 className="font-semibold">Funil de conversão</h2>
-          <p className="mb-4 text-sm text-grok-muted">Da conversa ao pagamento</p>
-          <div className="space-y-4">
-            <FunnelRow label="Leads" value={f.leads} base={f.leads} color="#64748b" />
-            <FunnelRow label="PIX gerados" value={f.pixGenerated} base={f.leads} color="#f59e0b" note={`${f.conversionToPix}% dos leads`} />
-            <FunnelRow label="PIX pagos" value={f.pixPaid} base={f.leads} color="#10a37f" note={`${f.conversionToPaid}% dos PIX`} />
-          </div>
-        </Card>
-
-        {/* Temperatura */}
-        <Card>
-          <h2 className="font-semibold">Temperatura dos leads</h2>
-          <p className="mb-4 text-sm text-grok-muted">Interesse médio {f.avgHeat}/10</p>
-          <Donut
-            items={["frio", "morno", "quente"].map((k) => ({
-              label: HEAT[k].label,
-              color: HEAT[k].color,
-              value: leads.heat.find((h) => h.bucket === k)?.count || 0,
-            }))}
-          />
-        </Card>
-
-        {/* Eixo dos robôs */}
-        <Card>
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <h2 className="font-semibold">Robôs</h2>
-              <p className="text-sm text-grok-muted">Leads, vendas e conversão por robô</p>
+      {tab === "resumo" && (
+        <div className="space-y-3 md:space-y-4" role="tabpanel">
+          <Card>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs text-grok-muted">Receita total</p>
+                <p className="mt-0.5 truncate text-2xl font-semibold tracking-tight sm:text-4xl">{brl(f.totalRevenue)}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <Delta value={weekDelta} />
+                <p className="mt-1 text-[11px] text-grok-muted">
+                  {brl(dash.week.revenue)} · {dash.week.sales} {dash.week.sales === 1 ? "venda" : "vendas"} em 7d
+                </p>
+              </div>
             </div>
-            <IconBot className="h-5 w-5 text-grok-muted" />
+            <div className="mt-3"><AreaChart data={dash.series} /></div>
+          </Card>
+
+          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 lg:gap-3">
+            <Kpi label="Hoje" value={brlShort(dash.today.revenue)} Icon={IconWallet} tone="bg-emerald-500/10 text-emerald-400"
+              sub={<Delta value={todayDelta} />} />
+            <Kpi label="PIX pendentes" value={num(dash.pending.count)} Icon={IconPix} tone="bg-amber-500/10 text-amber-400"
+              sub={`${brl(dash.pending.amount)} aguardando`} />
+            <Kpi label="Ticket médio" value={brl(ticket)} Icon={IconCheck} tone="bg-sky-500/10 text-sky-400"
+              sub={`${num(f.pixPaid)} pagamentos`} />
+            <Kpi label="Conversão" value={`${f.overallConversion}%`} Icon={IconUsers} tone="bg-violet-500/10 text-violet-400"
+              sub={`${num(f.leads)} leads · ${dash.activeBots} ${dash.activeBots === 1 ? "bot ativo" : "bots ativos"}`} />
+          </div>
+        </div>
+      )}
+
+      {tab === "funil" && (
+        <div className="grid gap-3 md:gap-4 lg:grid-cols-2" role="tabpanel">
+          <Card>
+            <h2 className="text-sm font-semibold">Funil de conversão</h2>
+            <p className="mb-3 text-xs text-grok-muted">Da conversa ao pagamento</p>
+            <div className="space-y-3.5">
+              <FunnelRow label="Leads" value={f.leads} base={f.leads} color="#64748b" />
+              <FunnelRow label="PIX gerados" value={f.pixGenerated} base={f.leads} color="#f59e0b" note={`${f.conversionToPix}% dos leads`} />
+              <FunnelRow label="PIX pagos" value={f.pixPaid} base={f.leads} color="#10a37f" note={`${f.conversionToPaid}% dos PIX`} />
+            </div>
+          </Card>
+
+          <Card>
+            <h2 className="text-sm font-semibold">Temperatura dos leads</h2>
+            <p className="mb-3 text-xs text-grok-muted">Interesse médio {f.avgHeat}/10</p>
+            <Donut
+              items={["frio", "morno", "quente"].map((k) => ({
+                label: HEAT[k].label,
+                color: HEAT[k].color,
+                value: leads.heat.find((h) => h.bucket === k)?.count || 0,
+              }))}
+            />
+          </Card>
+
+          <Card className="lg:col-span-2">
+            <h2 className="text-sm font-semibold">Etapas da conversa</h2>
+            <p className="mb-3 text-xs text-grok-muted">Onde os leads estão agora</p>
+            <div className="flex h-2.5 overflow-hidden rounded-full bg-ink-700">
+              {leads.stages.map((s) => (
+                <div key={s.stage} title={`${STAGES[s.stage]?.label || s.stage}: ${s.count}`}
+                  style={{ width: `${(s.count / stageTotal) * 100}%`, background: STAGES[s.stage]?.color || "#475569" }} />
+              ))}
+            </div>
+            <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[13px] sm:grid-cols-4">
+              {leads.stages.map((s) => (
+                <li key={s.stage} className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-grok-muted">
+                    <span className="h-2 w-2 rounded-full" style={{ background: STAGES[s.stage]?.color || "#475569" }} />
+                    {STAGES[s.stage]?.label || s.stage}
+                  </span>
+                  <span className="font-medium">{num(s.count)}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      )}
+
+      {tab === "robos" && (
+        <Card>
+          <div className="mb-2 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-semibold">Robôs</h2>
+              <p className="text-xs text-grok-muted">Leads, vendas e conversão por robô</p>
+            </div>
+            <Link href="/configurar?tab=conexoes" className="text-xs text-grok-accent hover:underline">Gerenciar</Link>
           </div>
           {(leads.byBot || []).length === 0 ? (
             <p className="py-6 text-center text-sm text-grok-muted">Nenhum robô cadastrado.</p>
           ) : (
-            <ul className="divide-y divide-ink-700">
+            <ul className="divide-y divide-ink-700 lg:grid lg:grid-cols-2 lg:gap-x-8 lg:divide-y-0">
               {leads.byBot.map((r) => (
-                <li key={r.botId} className="py-3 text-sm">
-                  <div className="flex items-baseline justify-between">
-                    <span className="font-medium">{r.name}{!r.isActive && r.botId !== "none" ? " · off" : ""}</span>
-                    <b className="font-semibold">{brl(Number(r.revenue))}</b>
+                <li key={r.botId} className="border-ink-700 py-2.5 text-sm lg:border-b">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="flex min-w-0 items-center gap-2 font-medium">
+                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${r.isActive || r.botId === "none" ? "bg-emerald-400" : "bg-zinc-500"}`} />
+                      <span className="truncate">{r.name}</span>
+                    </span>
+                    <b className="shrink-0 font-semibold">{brl(Number(r.revenue))}</b>
                   </div>
-                  <p className="text-xs text-grok-muted">{num(r.leads)} leads · {num(r.paid)} pagos · {num(r.pending)} Pix pendentes · {r.conversion}%</p>
+                  <p className="mt-0.5 pl-3.5 text-[11px] text-grok-muted">{num(r.leads)} leads · {num(r.paid)} pagos · {num(r.pending)} pendentes · {r.conversion}%</p>
                 </li>
               ))}
             </ul>
           )}
         </Card>
+      )}
 
-        {/* Ranking */}
+      {tab === "agentes" && (
         <Card>
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-3 flex items-center justify-between">
             <div>
-              <h2 className="font-semibold">Agentes</h2>
-              <p className="text-sm text-grok-muted">Receita e conversão</p>
+              <h2 className="text-sm font-semibold">Agentes</h2>
+              <p className="text-xs text-grok-muted">Receita e conversão</p>
             </div>
-            <IconBot className="h-5 w-5 text-grok-muted" />
+            <Link href="/configurar?tab=agentes" className="text-xs text-grok-accent hover:underline">Configurar</Link>
           </div>
           {leads.ranking.length === 0 ? (
             <p className="py-6 text-center text-sm text-grok-muted">Nenhum agente com leads ainda.</p>
           ) : (
-            <ul className="space-y-4">
+            <ul className="space-y-3.5 lg:grid lg:grid-cols-2 lg:gap-x-8 lg:space-y-0 lg:gap-y-4">
               {leads.ranking.map((r) => (
                 <li key={r.specialistKey}>
-                  <div className="mb-1.5 flex items-baseline justify-between text-sm">
+                  <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
                     <span className="font-medium uppercase">{r.specialistKey}</span>
                     <span className="text-grok-muted">
                       <b className="font-semibold text-grok-text">{brl(Number(r.revenue))}</b> · {r.conversion}%
                     </span>
                   </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-ink-700">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-ink-700">
                     <div className="h-full rounded-full bg-grok-accent" style={{ width: `${Math.max(2, (Number(r.revenue) / maxRank) * 100)}%` }} />
                   </div>
-                  <p className="mt-1 text-xs text-grok-muted">{num(r.leads)} leads · {num(r.paid)} pagos</p>
+                  <p className="mt-1 text-[11px] text-grok-muted">{num(r.leads)} leads · {num(r.paid)} pagos</p>
                 </li>
               ))}
             </ul>
           )}
         </Card>
+      )}
 
-        {/* Últimas vendas */}
+      {tab === "vendas" && (
         <Card>
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-2 flex items-center justify-between">
             <div>
-              <h2 className="font-semibold">Últimas vendas</h2>
-              <p className="text-sm text-grok-muted">Pagamentos confirmados</p>
+              <h2 className="text-sm font-semibold">Últimas vendas</h2>
+              <p className="text-xs text-grok-muted">Pagamentos confirmados</p>
             </div>
-            <Link href="/leads" className="text-sm text-grok-accent hover:underline">Ver leads</Link>
+            <Link href="/leads" className="text-xs text-grok-accent hover:underline">Ver leads</Link>
           </div>
           {dash.recent.length === 0 ? (
             <p className="py-6 text-center text-sm text-grok-muted">Ainda não há vendas confirmadas.</p>
           ) : (
             <ul className="divide-y divide-ink-700">
               {dash.recent.map((r) => (
-                <li key={r.id} className="flex items-center gap-3 py-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-500/10 text-sm font-semibold text-emerald-400">
+                <li key={r.id} className="flex items-center gap-3 py-2.5">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-emerald-500/10 text-sm font-semibold text-emerald-400">
                     {r.name.charAt(0).toUpperCase()}
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{r.name}</p>
-                    <p className="truncate text-xs text-grok-muted">{r.plan} · {r.agent.toUpperCase()}</p>
+                    <p className="truncate text-[11px] text-grok-muted">{r.plan} · {r.agent.toUpperCase()}</p>
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-semibold text-emerald-400">+{brl(r.amount)}</p>
-                    <p className="text-xs text-grok-muted">{ago(r.paidAt)}</p>
+                    <p className="text-[11px] text-grok-muted">{ago(r.paidAt)}</p>
                   </div>
                 </li>
               ))}
             </ul>
           )}
         </Card>
-      </div>
-
-      {/* Etapas */}
-      <Card>
-        <h2 className="font-semibold">Etapas da conversa</h2>
-        <p className="mb-4 text-sm text-grok-muted">Onde os leads estão agora</p>
-        <div className="flex h-3 overflow-hidden rounded-full bg-ink-700">
-          {leads.stages.map((s) => (
-            <div key={s.stage} title={`${STAGES[s.stage]?.label || s.stage}: ${s.count}`}
-              style={{ width: `${(s.count / stageTotal) * 100}%`, background: STAGES[s.stage]?.color || "#475569" }} />
-          ))}
-        </div>
-        <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
-          {leads.stages.map((s) => (
-            <li key={s.stage} className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2 text-grok-muted">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: STAGES[s.stage]?.color || "#475569" }} />
-                {STAGES[s.stage]?.label || s.stage}
-              </span>
-              <span className="font-medium">{num(s.count)}</span>
-            </li>
-          ))}
-        </ul>
-      </Card>
+      )}
     </main>
   );
 }

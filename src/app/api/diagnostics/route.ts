@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
   }
 
   await guard("Banco", "Migration multi-bot (índice de conversas)", async () => {
-    const rows = (await prisma.$queryRaw`SELECT indexname FROM pg_indexes WHERE tablename = 'Conversation'`) as { indexname: string }[];
+    const rows = (await prisma.$queryRaw`SELECT indexname::text AS indexname FROM pg_indexes WHERE tablename = 'Conversation'`) as { indexname: string }[];
     const names = rows.map((r) => r.indexname);
     if (names.includes("Conversation_telegramUserId_chatId_key")) return ["error", "índice ANTIGO ativo: o mesmo usuário não consegue falar com 2 robôs. Use \"Corrigir banco\"."];
     return names.includes("Conversation_telegramUserId_chatId_botId_key") ? ["ok", "aplicada"] : ["error", "índice multi-bot ausente. Use \"Corrigir banco\"."];

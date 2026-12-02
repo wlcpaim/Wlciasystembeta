@@ -1,0 +1,54 @@
+/**
+ * Auto-correção do banco (idempotente). Aplica as migrations pendentes
+ * (multi-bot + botões de plano) sem depender de ação manual.
+ */
+import { prisma } from "./db";
+
+export const SCHEMA_STEPS = [
+  `ALTER TABLE "Conversation" DROP CONSTRAINT IF EXISTS "Conversation_telegramUserId_chatId_key"`,
+  `DROP INDEX IF EXISTS "Conversation_telegramUserId_chatId_key"`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "Conversation_telegramUserId_chatId_botId_key" ON "Conversation"("telegramUserId","chatId","botId")`,
+  `CREATE TABLE IF NOT EXISTS "PlanButton" (
+    "id" TEXT NOT NULL, "specialistKey" TEXT NOT NULL, "label" TEXT NOT NULL, "price" DOUBLE PRECISION NOT NULL,
+    "color" TEXT NOT NULL DEFAULT 'green', "position" INTEGER NOT NULL DEFAULT 0, "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL,
+    CONSTRAINT "PlanButton_pkey" PRIMARY KEY ("id"))`,
+  `CREATE INDEX IF NOT EXISTS "PlanButton_specialistKey_position_idx" ON "PlanButton"("specialistKey","position")`,
+];
+
+export async function runSchemaFix() {
+  const results: { sql: string; ok: boolean; error?: string }[] = [];
+  for (const sql of SCHEMA_STEPS) {
+    try {
+      await prisma.$executeRawUnsafe(sql);
+      results.push({ sql: sql.slice(0, 80), ok: true });
+    } catch (e) {
+      results.push({ sql: sql.slice(0, 80), ok: false, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { ok: results.every((r) => r.ok), results };
+}
+
+let done = false;
+let inflight: Promise<boolean> | null = null;
+let lastTry = 0;
+
+/** Roda a correção uma vez por instância (refaz após 60s se falhar). Nunca lança. */
+export async function ensureSchemaOnce(): Promise<boolean> {
+  if (done) return true;
+  if (inflight) return inflight;
+  if (Date.now() - lastTry < 60_000) return false;
+  lastTry = Date.now();
+  inflight = runSchemaFix()
+    .then((r) => { done = r.ok; return r.ok; })
+    .catch(() => false)
+    .finally(() => { inflight = null; });
+  return inflight;
+}
+
+/** Erro de índice único (P2002) ou tabela/coluna inexistente (P2021/P2022) */
+export function isSchemaError(e: unknown): boolean {
+  const code = (e as { code?: string })?.code;
+  const msg = e instanceof Error ? e.message : String(e);
+  return code === "P2002" || code === "P2021" || code === "P2022" || /Unique constraint|does not exist/i.test(msg);
+}

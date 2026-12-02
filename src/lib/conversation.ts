@@ -1,4 +1,5 @@
 import { prisma } from "./db";
+import { ensureSchemaOnce, isSchemaError } from "./ensure-schema";
 import { generateWithPersona } from "./gemini";
 import { getPersona, getActiveSpecialistKey, SpecialistKey } from "./agents";
 import { getBestMediaForHeat } from "./media";
@@ -48,25 +49,37 @@ export async function getOrCreateConversation(
 
   if (!conv) {
     const defaultSpecialist = await getActiveSpecialistKey();
-    conv = await prisma.conversation.create({
-      data: {
-        telegramUserId,
-        chatId,
-        botId: meta?.botId ?? null,
-        username: meta?.username,
-        firstName: meta?.firstName,
-        lastName: meta?.lastName,
-        displayName: displayName || null,
-        gender,
-        specialistKey: meta?.defaultSpecialist || defaultSpecialist,
-        heatLevel: 1,
-        stage: "opener",
-        techniquesUsed: "[]",
-        pixExpireCount: 0,
-        lastMessageAt: new Date(),
-      },
-      include: { messages: true },
-    });
+    const data = {
+      telegramUserId,
+      chatId,
+      botId: meta?.botId ?? null,
+      username: meta?.username,
+      firstName: meta?.firstName,
+      lastName: meta?.lastName,
+      displayName: displayName || null,
+      gender,
+      specialistKey: meta?.defaultSpecialist || defaultSpecialist,
+      heatLevel: 1,
+      stage: "opener",
+      techniquesUsed: "[]",
+      pixExpireCount: 0,
+      lastMessageAt: new Date(),
+    };
+    try {
+      conv = await prisma.conversation.create({ data, include: { messages: true } });
+    } catch (e) {
+      // Índice antigo (1 conversa por usuário) ou corrida entre webhooks:
+      // corrige o banco sozinho, reaproveita a conversa deste robô ou recria.
+      if (!isSchemaError(e)) throw e;
+      await ensureSchemaOnce();
+      const again = await prisma.conversation.findFirst({
+        where: { telegramUserId, chatId, botId: meta?.botId ?? null },
+        include: { messages: recentMessages },
+      });
+      conv = again
+        ? chronological(again)
+        : await prisma.conversation.create({ data, include: { messages: true } });
+    }
   } else {
     // Atualiza nome/gênero se ainda não tinha
     const updates: any = {};

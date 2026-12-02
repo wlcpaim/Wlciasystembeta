@@ -4,6 +4,7 @@
 import { prisma } from "./db";
 import { createPaymentForLead, buildPixParts, getPendingPayment, normalizePixCode } from "./payment";
 import { getSetting } from "./db";
+import { ensureSchemaOnce, isSchemaError } from "./ensure-schema";
 
 export const PLAN_COLORS = ["green", "blue", "purple", "orange", "red", "yellow"] as const;
 export type PlanColor = (typeof PLAN_COLORS)[number];
@@ -17,15 +18,24 @@ const COLOR_STYLE: Partial<Record<PlanColor, string>> = { green: "success", blue
 export type PlanView = { id: string; label: string; price: number; color: string };
 
 export async function listActivePlanButtons(specialistKey: string): Promise<PlanView[]> {
-  try {
-    const rows = await prisma.planButton.findMany({
+  const query = () =>
+    prisma.planButton.findMany({
       where: { specialistKey, isActive: true },
       orderBy: [{ position: "asc" }, { createdAt: "asc" }],
       take: 8,
     });
+  try {
+    const rows = await query();
     return rows.map((r) => ({ id: r.id, label: r.label, price: r.price, color: r.color }));
-  } catch {
-    return []; // tabela ainda sem migration: cai no fluxo antigo
+  } catch (e) {
+    // tabela ainda sem migration: cria sozinha e tenta de novo; se falhar, segue no fluxo antigo
+    if (isSchemaError(e) && (await ensureSchemaOnce())) {
+      try {
+        const rows = await query();
+        return rows.map((r) => ({ id: r.id, label: r.label, price: r.price, color: r.color }));
+      } catch {}
+    }
+    return [];
   }
 }
 

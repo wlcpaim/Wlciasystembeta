@@ -5,6 +5,7 @@
 import type { NextRequest } from "next/server";
 import { prisma, getSetting, setSetting } from "./db";
 import { systemLog } from "./system-log";
+import { ensureSchemaOnce } from "./ensure-schema";
 
 export const SPECS = ["hot", "mkt", "linkhot", "freefire"];
 export const BOT_COOKIE = "wlc_bot";
@@ -26,6 +27,7 @@ const seen = new Set<string>();
 export async function ensureBotConfig(botId?: string | null) {
   if (!botId || seen.has(botId)) return;
   if (await getSetting(`botcfg:${botId}`).catch(() => null)) { seen.add(botId); return; }
+  await ensureSchemaOnce(); // PlanButton/índices precisam existir para o clone completar
   const sfx = `@${botId}`;
   const where = { specialistKey: { in: SPECS } };
   const k = (r: { specialistKey: string }) => r.specialistKey + sfx;
