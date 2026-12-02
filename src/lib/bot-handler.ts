@@ -97,7 +97,8 @@ export async function sendHumanized(
 
 export async function handleStart(ctx: Context) {
   const from = ctx.from;
-  if (!from) return;
+  const chat = ctx.chat;
+  if (!from || !chat) return;
 
   const leadKey = String(from.id);
 
@@ -108,7 +109,7 @@ export async function handleStart(ctx: Context) {
 
       const result = await handleIncomingMessage({
         telegramUserId: leadKey,
-        chatId: String(ctx.chat!.id),
+        chatId: String(chat.id),
         text: "/start",
         username: from.username,
         firstName: from.first_name,
@@ -120,7 +121,7 @@ export async function handleStart(ctx: Context) {
     });
   } catch (err) {
     console.error("/start:", err);
-    const name = ctx.from?.first_name;
+    const name = from.first_name;
     await ctx.reply(
       name
         ? `Oi ${name}, tive um probleminha. Me manda de novo?`
@@ -131,8 +132,12 @@ export async function handleStart(ctx: Context) {
 
 export async function handleText(ctx: Context) {
   const from = ctx.from;
-  if (!from || !("text" in ctx.message!) || !ctx.message.text) return;
-  if (ctx.message.text.startsWith("/")) return;
+  const chat = ctx.chat;
+  const msg = ctx.message;
+  if (!from || !chat || !msg || !("text" in msg) || typeof msg.text !== "string") return;
+
+  const text = msg.text;
+  if (text.startsWith("/")) return;
 
   const leadKey = String(from.id);
 
@@ -140,8 +145,8 @@ export async function handleText(ctx: Context) {
     await withLeadLock(leadKey, async () => {
       const result = await handleIncomingMessage({
         telegramUserId: leadKey,
-        chatId: String(ctx.chat!.id),
-        text: ctx.message!.text!,
+        chatId: String(chat.id),
+        text,
         username: from.username,
         firstName: from.first_name,
         lastName: from.last_name,
@@ -150,8 +155,8 @@ export async function handleText(ctx: Context) {
     });
   } catch (err) {
     console.error("msg:", err);
-    const msg = err instanceof Error ? err.message : "";
-    if (/gemini|api key|quota|429|timeout/i.test(msg)) {
+    const errMsg = err instanceof Error ? err.message : "";
+    if (/gemini|api key|quota|429|timeout/i.test(errMsg)) {
       await ctx.reply("Tive um probleminha técnico rapidinho... me manda de novo que eu te respondo?");
     } else {
       await ctx.reply("Travou aqui. Me manda de novo?");
