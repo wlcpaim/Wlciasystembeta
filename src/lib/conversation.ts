@@ -10,8 +10,9 @@ import {
   Technique,
 } from "./cognitive";
 import { postProcessReply } from "./postprocess";
-import { createPaymentForLead, buildPixMessage, buildPixParts, getPendingPayment } from "./payment";
+import { createPaymentForLead, buildPixMessage, buildPixParts, getPendingPayment, normalizePixCode } from "./payment";
 import { listActivePlanButtons, buildPlansIntro, type PlanView } from "./plan-buttons";
+import { getSentMediaIds } from "./delivery";
 import { inferGender, buildDisplayName, genderLabel } from "./identity";
 
 export type ConversationStage =
@@ -137,41 +138,53 @@ async function getOffer(specialistKey: string) {
   });
 }
 
-/** Abertura curta e personalizada por seletor */
+/**
+ * Recepção natural por agente. Devolve mensagens CURTAS separadas por "\n\n";
+ * o envio aplica pausa + "digitando" entre cada uma (como alguém real que acabou de ver a notificação).
+ */
+function pick<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
 function buildStartReply(
   specialistKey: string,
   displayName: string,
   gender: string,
   personaName: string
 ): string {
-  const name = displayName || "";
-  const namePart = name ? `, ${name}` : "";
+  const n = displayName ? ` ${displayName}` : "";
+  const nc = displayName ? `, ${displayName}` : "";
+  const first = personaName.split(" ")[0];
 
-  if (specialistKey === "hot") {
+  if (specialistKey === "freefire") {
+    return pick([
+      `E aí${n} 🔥\n\nSou a ${first}... cuido do evento de gols com gift de Free Fire\n\nVocê joga ou veio só curiosar? 😏`,
+      `Oii${n} 😈\n\nChegou na hora certa, o evento tá rolando\n\nMe diz: você joga Free Fire?`,
+      `Opa${n} 🎮\n\nEu sou a ${first}\n\nQuer ganhar gift de verdade ou só tá olhando?`,
+    ]);
+  }
+
+  if (specialistKey === "hot" || specialistKey === "linkhot") {
     if (gender === "female") {
-      const opts = [
-        `Oi${namePart}... não esperava uma mulher por aqui 😏 O que te trouxe?`,
-        `E aí${namePart} 🔥 Curiosa ou já veio com segunda intenção?`,
-        `Oi${namePart}. Gosto de mulher direta. Me conta o que você quer.`,
-      ];
-      return opts[Math.floor(Math.random() * opts.length)];
+      return pick([
+        `Oi${n}... 😏\n\nNão esperava uma mulher por aqui\n\nO que te trouxe até mim?`,
+        `Ei${n} 🔥\n\nGostei de ver você aqui\n\nMe conta o que você tá procurando`,
+        `Oii${n}\n\nAh, finalmente alguém com bom gosto 😈\n\nO que você quer?`,
+      ]);
     }
-    // homem ou unknown
-    const opts = [
-      `Oi${namePart}... Sou a ${personaName} 😈 O que te trouxe até mim?`,
-      `E aí${namePart} 🔥 Curiosidade ou já veio com segundas intenções?`,
-      `Oi gostoso${namePart ? namePart : ""}... Sou a ${personaName}. Me diz o que você quer.`,
-    ];
-    return opts[Math.floor(Math.random() * opts.length)];
+    return pick([
+      `Oii${n}... 😏\n\nDemorou pra aparecer hein\n\nSou a ${first}. O que te trouxe até mim? 🔥`,
+      `Ei${n} 😈\n\nEu tava torcendo pra alguém aparecer por aqui\n\nMe conta... o que você veio buscar?`,
+      `Oi${n} 🔥\n\nSou a ${first}\n\nAgora que você chegou o clima já esquentou... me diz o que você quer 😏`,
+      `Hmm${nc}... 😏\n\nVocê chegou na hora certa\n\nCuriosidade ou já veio com segundas intenções?`,
+    ]);
   }
 
   // MKT
-  const opts = [
-    `Oi${namePart}! Sou o ${personaName}. Me conta o que você está buscando.`,
-    `E aí${namePart}, tudo bem? Sou o ${personaName}. Como posso te ajudar a resolver o que você precisa?`,
-    `Oi${namePart}. Sou o ${personaName}. Qual é o seu objetivo agora?`,
-  ];
-  return opts[Math.floor(Math.random() * opts.length)];
+  return pick([
+    `Oi${n}! Tudo bem?\n\nSou o ${first}\n\nMe conta o que você está buscando que eu vejo como posso te ajudar`,
+    `E aí${n}, tudo certo?\n\nSou o ${first}\n\nQual é o seu objetivo agora?`,
+  ]);
 }
 
 export async function handleIncomingMessage(params: {
@@ -399,10 +412,21 @@ Não repita estrutura nem frases.
         newHeat >= 6 &&
         (cog.strategy === "close" || cog.purchaseIntent >= 8)));
 
+  const wantsResend = /\b(reenvia|reenviar|manda de novo|de novo|outro|novo pix|c[oó]digo|copia)\b/i.test(params.text);
   if (shouldCreatePix) {
     const existing = await getPendingPayment(conv.id);
     const planButtons = existing ? [] : await listActivePlanButtons(specialistKey);
-    if (!existing && planButtons.length > 0) {
+    const lastWasPlans = /^(Escolhe o seu plano|Escolha o plano)/.test(lastAssistantMsg?.content || "");
+    const pixAlreadySent = !!existing?.pixCode && (lastAssistantMsg?.content || "").includes(normalizePixCode(existing.pixCode).slice(0, 40));
+    if (!existing && planButtons.length > 0 && lastWasPlans) {
+      // menu de planos já está na tela: não repete, só responde
+    } else if (existing && pixAlreadySent && !wantsResend) {
+      finalReply = pick([
+        "Seu Pix tá aí em cima 👆 É só copiar e colar no banco que eu libero na hora",
+        "O Pix já tá na conversa 👆 Assim que cair eu te aviso",
+        "Já te mandei o Pix, tá logo acima 👆 Qualquer problema me avisa",
+      ]);
+    } else if (!existing && planButtons.length > 0) {
       // Planos configurados: o lead escolhe no botão e o PIX sai em bloco no clique
       plansOut = planButtons;
       finalReply = buildPlansIntro(displayName, specialistKey);
@@ -472,12 +496,11 @@ Não repita estrutura nem frases.
   const assistantLog = pixOut ? `${finalReply}\n\n${pixOut}` : finalReply;
   await appendMessage(conv.id, "assistant", assistantLog);
 
+  // Mídia: no máximo 1 por resposta, NUNCA junto de Pix/planos e nunca repetida para o mesmo lead
   let media = null;
-  if (cog.shouldSendMedia || (newHeat >= 4 && Math.random() < newHeat * 0.07)) {
-    const alreadySentIds = sessionMessages
-      .filter((message) => message.role === "system" && message.content.includes("[MÍDIA ENVIADA"))
-      .map((message) => message.content.match(/· id: ([^ ·\]]+)/)?.[1])
-      .filter((id): id is string => Boolean(id));
+  const wantsMedia = cog.shouldSendMedia || (newHeat >= 4 && Math.random() < newHeat * 0.07);
+  if (wantsMedia && !pixOut && !plansOut) {
+    const alreadySentIds = await getSentMediaIds(conv.id);
     media = await getBestMediaForHeat(specialistKey, newHeat, alreadySentIds);
   }
 

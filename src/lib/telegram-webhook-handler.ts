@@ -9,6 +9,7 @@ import { handleIncomingMessage, getOrCreateConversation, appendMediaEvent } from
 import { withLeadLock } from "@/lib/lead-lock";
 import { systemLog } from "@/lib/system-log";
 import { getActiveSpecialistKey } from "@/lib/agents";
+import { sleep, rand, getCachedFileId, cacheFileId, extractFileId } from "@/lib/delivery";
 import { plansKeyboard, sendPixBlock, processCallback, type PlanView } from "@/lib/plan-buttons";
 
 export const dynamic = "force-dynamic";
@@ -44,88 +45,91 @@ function splitMessage(text: string): string[] {
   return chunks.length ? chunks : [cleaned];
 }
 
+type MediaOut = {
+  type: string;
+  fileId?: string | null;
+  localPath?: string | null;
+  caption?: string | null;
+  mediaId?: string | null;
+} | null;
+
+async function typing(token: string, chatId: string | number, action = "typing") {
+  try { await tgApi(token, "sendChatAction", { chat_id: chatId, action }); } catch {}
+}
+
+/** Mídia enviada UMA vez: reaproveita o file_id do Telegram (sem novo upload) e grava o file_id no 1º envio */
+async function sendMedia(token: string, chatId: string | number, media: MediaOut, botId: string | null | undefined, conversationId?: string) {
+  if (!media) return;
+  const cached = await getCachedFileId(botId, media.mediaId);
+  const src = cached || (media.localPath?.startsWith("http") ? media.localPath : media.fileId || null);
+  if (!src) return;
+  const isVideo = media.type === "video";
+  await typing(token, chatId, isVideo ? "upload_video" : "upload_photo");
+  await sleep(rand(700, 1200));
+  try {
+    const res = await tgApi(token, isVideo ? "sendVideo" : "sendPhoto", {
+      chat_id: chatId,
+      [isVideo ? "video" : "photo"]: src,
+      caption: media.caption || undefined,
+    });
+    if (!cached) await cacheFileId(botId, media.mediaId, extractFileId(res, media.type));
+    if (conversationId) await appendMediaEvent(conversationId, "sent", media.type, { caption: media.caption, mediaId: media.mediaId, status: "sent" });
+  } catch (e) {
+    if (conversationId) await appendMediaEvent(conversationId, "sent", media.type, { caption: media.caption, mediaId: media.mediaId, status: "failed" });
+    await systemLog("warn", "webhook.media", String(e));
+  }
+}
+
 async function sendReply(
   token: string,
   chatId: string | number,
   text: string,
-  media?: {
-    type: string;
-    fileId?: string | null;
-    localPath?: string | null;
-    caption?: string | null;
-    mediaId?: string | null;
-  } | null,
+  media?: MediaOut,
   pixCode?: string | null,
   conversationId?: string,
   plans?: PlanView[] | null,
-  paymentId?: string | null
+  paymentId?: string | null,
+  opts?: { isStart?: boolean; botId?: string | null }
 ) {
   const call = (method: string, body: Record<string, unknown>) => tgApi(token, method, body);
-  let handled = false;
+
   // Planos: uma única mensagem com os botões configurados
   if (plans && plans.length > 0) {
-    try { await tgApi(token, "sendChatAction", { chat_id: chatId, action: "typing" }); } catch {}
-    await new Promise((r) => setTimeout(r, 700 + Math.random() * 400));
-    await tgApi(token, "sendMessage", {
-      chat_id: chatId,
-      text,
-      reply_markup: { inline_keyboard: plansKeyboard(plans) },
-    });
-    handled = true;
-  } else if (pixCode) {
-    // PIX: texto + código + botões numa única mensagem em bloco
-    try { await tgApi(token, "sendChatAction", { chat_id: chatId, action: "typing" }); } catch {}
-    await new Promise((r) => setTimeout(r, 900 + Math.random() * 500));
-    let code = String(pixCode).trim().replace(/^https?:\/\//i, "").replace(/[`\s]/g, "");
-    const emv = code.match(/000201[0-9A-Za-z.\-*]+/);
-    if (emv) code = emv[0];
-    await sendPixBlock(call, chatId, text, code, paymentId);
-    handled = true;
+    await typing(token, chatId);
+    await sleep(rand(800, 1300));
+    await tgApi(token, "sendMessage", { chat_id: chatId, text, reply_markup: { inline_keyboard: plansKeyboard(plans) } });
+    return; // nunca envia mídia junto do menu de planos
   }
 
-  // Não quebra mensagens com código Pix / payloads longos
-  const looksLikePix = /000201|br\.gov\.bcb\.pix|SYNC PAY/i.test(text) || text.length > 220;
-  const parts = handled ? [] : looksLikePix || pixCode ? [text] : splitMessage(text);
+  // PIX: um único bloco (texto + código copiável + botões). Sem texto extra, sem mídia.
+  if (pixCode) {
+    await typing(token, chatId);
+    await sleep(rand(900, 1400));
+    await sendPixBlock(call, chatId, text, pixCode, paymentId);
+    return;
+  }
+
+  // /start: espera como quem acabou de ver a notificação, depois manda em mensagens curtas
+  let parts: string[];
+  if (opts?.isStart) {
+    parts = text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean);
+    await sleep(rand(2800, 4500));
+  } else {
+    parts = splitMessage(text);
+  }
 
   for (let i = 0; i < parts.length; i++) {
-    try {
-      await tgApi(token, "sendChatAction", { chat_id: chatId, action: "typing" });
-    } catch {}
-    await new Promise((r) => setTimeout(r, i === 0 ? 1200 + Math.random() * 700 : 450 + Math.random() * 350));
-    await tgApi(token, "sendMessage", {
-      chat_id: chatId,
-      text: parts[i],
-      disable_web_page_preview: true,
-    });
+    await typing(token, chatId);
+    if (opts?.isStart) {
+      // tempo de "digitação" proporcional ao tamanho; a 1ª fala é a mais lenta
+      await sleep(Math.min(3200, (i === 0 ? 1500 : 1000) + parts[i].length * rand(28, 45)));
+    } else {
+      await sleep(i === 0 ? rand(1200, 1900) : rand(450, 800));
+    }
+    await tgApi(token, "sendMessage", { chat_id: chatId, text: parts[i], disable_web_page_preview: true });
   }
 
-  if (media) {
-    const urlOrId = media.localPath?.startsWith("http")
-      ? media.localPath
-      : media.fileId || null;
-    if (urlOrId) {
-      try {
-        if (media.type === "video") {
-          await tgApi(token, "sendVideo", {
-            chat_id: chatId,
-            video: urlOrId,
-            caption: media.caption || undefined,
-          });
-          if (conversationId) await appendMediaEvent(conversationId, "sent", "video", { caption: media.caption, mediaId: media.mediaId, status: "sent" });
-        } else {
-          await tgApi(token, "sendPhoto", {
-            chat_id: chatId,
-            photo: urlOrId,
-            caption: media.caption || undefined,
-          });
-          if (conversationId) await appendMediaEvent(conversationId, "sent", "photo", { caption: media.caption, mediaId: media.mediaId, status: "sent" });
-        }
-      } catch (e) {
-        if (conversationId) await appendMediaEvent(conversationId, "sent", media.type, { caption: media.caption, mediaId: media.mediaId, status: "failed" });
-        await systemLog("warn", "webhook.media", String(e));
-      }
-    }
-  }
+  await sendMedia(token, chatId, media ?? null, opts?.botId, conversationId);
 }
 
 export async function processTelegramWebhook(req: NextRequest, botId?: string) {
@@ -152,10 +156,13 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
 
     if (update.callback_query) {
       try {
-        await processCallback(
-          (method, body) => tgApi(token, method, body),
-          update.callback_query,
-          { botId: botId || null }
+        const cbKey = `${botId || "primary"}:${update.callback_query.message?.chat?.id ?? update.callback_query.from.id}:${update.callback_query.from.id}`;
+        await withLeadLock(cbKey, () =>
+          processCallback(
+            (method, body) => tgApi(token, method, body),
+            update.callback_query,
+            { botId: botId || null }
+          )
         );
       } catch (err) {
         await systemLog("error", "webhook.callback", err instanceof Error ? err.message : String(err));
@@ -202,7 +209,7 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
             botId: botId || null,
             defaultSpecialist: bot?.defaultSpecialist,
           });
-          await sendReply(token, chatId, result.text, result.media, result.pixCode, conv.id, result.plans, result.paymentId);
+          await sendReply(token, chatId, result.text, null, null, conv.id, null, null, { isStart: true, botId });
         });
         await systemLog("info", "webhook", `/start ok ${Date.now() - started}ms`, { lead: leadKey });
       } catch (err) {
@@ -238,7 +245,7 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
             botId: botId || null,
             defaultSpecialist: bot?.defaultSpecialist,
           });
-          await sendReply(token, chatId, result.text, result.media, result.pixCode, conv.id, result.plans, result.paymentId);
+          await sendReply(token, chatId, result.text, result.media, result.pixCode, conv.id, result.plans, result.paymentId, { botId });
         });
         await systemLog("info", "webhook", `text ok ${Date.now() - started}ms`, { lead: leadKey });
       } catch (err) {

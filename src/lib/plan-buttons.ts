@@ -2,7 +2,7 @@
  * Botões de plano configuráveis (label, preço, cor) + montagem das mensagens PIX em bloco.
  */
 import { prisma } from "./db";
-import { createPaymentForLead, buildPixParts, getPendingPayment } from "./payment";
+import { createPaymentForLead, buildPixParts, getPendingPayment, normalizePixCode } from "./payment";
 import { getSetting } from "./db";
 
 export const PLAN_COLORS = ["green", "blue", "purple", "orange", "red", "yellow"] as const;
@@ -55,7 +55,8 @@ const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 export type TgCall = (method: string, body: Record<string, unknown>) => Promise<unknown>;
 
 /** PIX em UMA mensagem: texto + código copiável + botões [Copiar] [Já paguei] */
-export async function sendPixBlock(call: TgCall, chatId: string | number, intro: string, code: string, paymentId?: string | null) {
+export async function sendPixBlock(call: TgCall, chatId: string | number, intro: string, rawCode: string, paymentId?: string | null) {
+  const code = normalizePixCode(rawCode);
   const rows: Record<string, unknown>[][] = [];
   // copy_text aceita até 256 caracteres; acima disso o <code> toca-e-copia continua valendo
   if (code.length <= 256) rows.push([{ text: "📋 Copiar código PIX", copy_text: { text: code } }]);

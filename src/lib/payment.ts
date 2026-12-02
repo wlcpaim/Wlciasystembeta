@@ -241,6 +241,21 @@ export function buildPixMessage(opts: {
   return `${parts.intro}\n\n${parts.pixCode}`;
 }
 
+/**
+ * Normaliza o Pix copia-e-cola SEM destruir o EMV.
+ * O EMV pode conter espaços (nome do recebedor), "/", ":", "@" etc. e é protegido por CRC16:
+ * remover qualquer caractere interno invalida o Pix. Só tiramos lixo AO REDOR do código.
+ */
+export function normalizePixCode(raw: string | null | undefined): string {
+  let c = String(raw ?? "").replace(/[`\r\n\t]/g, "").trim();
+  c = c.replace(/^["'“”]+|["'“”]+$/g, "").trim();
+  const start = c.indexOf("000201");
+  if (start > 0) c = c.slice(start); // descarta prefixo (ex.: "Pix: ")
+  const crc = c.lastIndexOf("6304");
+  if (crc > 0 && /^[0-9A-Fa-f]{4}/.test(c.slice(crc + 4, crc + 8))) c = c.slice(0, crc + 8); // descarta sufixo após o CRC
+  return c;
+}
+
 /** Intro + código separado (webhook envia em 1 ou 2 msgs sem quebrar o código) */
 export function buildPixParts(opts: {
   displayName?: string | null;
@@ -255,13 +270,7 @@ export function buildPixParts(opts: {
     style: "currency",
     currency: "BRL",
   });
-  // código limpo: sem espaços, sem http(s)://, sem backticks
-  let code = String(opts.pixCode || "").trim();
-  code = code.replace(/^https?:\/\//i, "");
-  code = code.replace(/[`\s]/g, "");
-  // se veio URL de QR no meio, tenta manter só o EMV (começa com 000201)
-  const emv = code.match(/000201[0-9A-Za-z\.\-\*]+/);
-  if (emv) code = emv[0];
+  const code = normalizePixCode(opts.pixCode);
 
   if (opts.specialistKey === "hot" || opts.specialistKey === "linkhot") {
     const intros = [

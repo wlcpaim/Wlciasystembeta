@@ -68,7 +68,8 @@ export async function sendHumanized(
   conversationId?: string,
   pixCode?: string | null,
   plans?: PlanView[] | null,
-  paymentId?: string | null
+  paymentId?: string | null,
+  isStart = false
 ) {
   const call = (method: string, body: Record<string, unknown>) => ctx.telegram.callApi(method as any, body as any);
   let handled = false;
@@ -83,8 +84,9 @@ export async function sendHumanized(
     await sendPixBlock(call, ctx.chat!.id, text, pixCode.trim(), paymentId);
     handled = true;
   }
-  const parts = handled ? [] : splitMessage(text);
+  const parts = handled ? [] : isStart ? text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean) : splitMessage(text);
   const serverless = isServerless();
+  if (isStart && parts.length) await sleep(2800 + Math.random() * 1700); // pausa natural antes de responder
 
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
@@ -99,7 +101,7 @@ export async function sendHumanized(
     }
   }
 
-  if (media && (media.fileId || media.localPath)) {
+  if (!handled && media && (media.fileId || media.localPath)) {
     if (!serverless) {
       await sleep(800 + Math.random() * 1000);
     }
@@ -166,7 +168,7 @@ export async function handleStart(ctx: Context) {
         isStart: true,
       });
 
-      await sendHumanized(ctx, result.text, result.media, conv.id, result.pixCode, result.plans, result.paymentId);
+      await sendHumanized(ctx, result.text, null, conv.id, null, null, null, true);
     });
   } catch (err) {
     console.error("/start:", err);
