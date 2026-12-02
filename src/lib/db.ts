@@ -15,6 +15,9 @@ function createPrismaClient() {
   const adapter = new PrismaPg({
     connectionString,
     ssl: { rejectUnauthorized: false },
+    max: 1,
+    connectionTimeoutMillis: 10000,
+    idleTimeoutMillis: 5000,
   });
   return new PrismaClient({
     adapter,

@@ -27,13 +27,26 @@ async function checkSupabaseApi(): Promise<Check> {
   }
 }
 
+function describeDb(): string {
+  try {
+    const u = new URL(process.env.DATABASE_URL || "");
+    return `${u.username}@${u.hostname}:${u.port} (senha ${decodeURIComponent(u.password).length} caracteres)`;
+  } catch {
+    return "DATABASE_URL inválida";
+  }
+}
+
 async function checkDatabase(): Promise<Check> {
   try {
     const count = await prisma.setting.count();
     return { ok: true, detail: `Banco conectado (${count} configurações salvas)` };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    return { ok: false, detail: msg.slice(0, 400) };
+    const code = (err as { code?: string })?.code;
+    return {
+      ok: false,
+      detail: `${msg.slice(0, 300)}${code ? " [" + code + "]" : ""} | Usando: ${describeDb()}`,
+    };
   }
 }
 
