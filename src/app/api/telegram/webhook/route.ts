@@ -51,17 +51,32 @@ async function sendReply(
     fileId?: string | null;
     localPath?: string | null;
     caption?: string | null;
-  } | null
+  } | null,
+  pixCode?: string | null
 ) {
-  const parts = splitMessage(text);
+  // Não quebra mensagens com código Pix / payloads longos
+  const looksLikePix = /000201|br\.gov\.bcb\.pix|SYNC PAY/i.test(text) || text.length > 220;
+  const parts = looksLikePix || pixCode ? [text] : splitMessage(text);
+
   for (let i = 0; i < parts.length; i++) {
     try {
       await tgApi(token, "sendChatAction", { chat_id: chatId, action: "typing" });
     } catch {}
-    await new Promise((r) => setTimeout(r, i === 0 ? 250 : 120));
+    await new Promise((r) => setTimeout(r, i === 0 ? 200 : 100));
     await tgApi(token, "sendMessage", {
       chat_id: chatId,
       text: parts[i],
+      disable_web_page_preview: true,
+    });
+  }
+
+  // Código Pix em mensagem isolada (1 bloco, fácil de copiar/segurar)
+  if (pixCode) {
+    await new Promise((r) => setTimeout(r, 150));
+    await tgApi(token, "sendMessage", {
+      chat_id: chatId,
+      text: pixCode.replace(/\s+/g, "").trim(),
+      disable_web_page_preview: true,
     });
   }
 
@@ -131,14 +146,6 @@ export async function POST(req: NextRequest) {
     if (text === "/start" || (typeof text === "string" && text.startsWith("/start "))) {
       try {
         await withLeadLock(leadKey, async () => {
-          try {
-            await tgApi(token, "sendMessage", {
-              chat_id: chatId,
-              text: "…",
-              reply_markup: { remove_keyboard: true },
-            });
-          } catch {}
-
           const result = await handleIncomingMessage({
             telegramUserId: leadKey,
             chatId: String(chatId),
@@ -148,7 +155,7 @@ export async function POST(req: NextRequest) {
             lastName: from.last_name,
             isStart: true,
           });
-          await sendReply(token, chatId, result.text, result.media);
+          await sendReply(token, chatId, result.text, result.media, result.pixCode);
         });
         await systemLog("info", "webhook", `/start ok ${Date.now() - started}ms`, { lead: leadKey });
       } catch (err) {
@@ -178,7 +185,7 @@ export async function POST(req: NextRequest) {
             firstName: from.first_name,
             lastName: from.last_name,
           });
-          await sendReply(token, chatId, result.text, result.media);
+          await sendReply(token, chatId, result.text, result.media, result.pixCode);
         });
         await systemLog("info", "webhook", `text ok ${Date.now() - started}ms`, { lead: leadKey });
       } catch (err) {

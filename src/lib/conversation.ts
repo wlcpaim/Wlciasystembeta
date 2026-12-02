@@ -10,7 +10,7 @@ import {
   Technique,
 } from "./cognitive";
 import { postProcessReply } from "./postprocess";
-import { createPaymentForLead, buildPixMessage, getPendingPayment } from "./payment";
+import { createPaymentForLead, buildPixMessage, buildPixParts, getPendingPayment } from "./payment";
 import { inferGender, buildDisplayName, genderLabel } from "./identity";
 
 export type ConversationStage =
@@ -166,6 +166,8 @@ export async function handleIncomingMessage(params: {
     localPath?: string | null;
     caption?: string | null;
   } | null;
+  /** Se presente, enviar como 2ª mensagem pura (sem quebra) para copiar o Pix */
+  pixCode?: string | null;
 }> {
   const conv = await getOrCreateConversation(
     params.telegramUserId,
@@ -215,6 +217,7 @@ export async function handleIncomingMessage(params: {
       stage: "opener",
       purchaseIntent: 1,
       media: null,
+      pixCode: null,
     };
   }
 
@@ -314,6 +317,7 @@ Não repita estrutura nem frases.
     (cog.strategy === "close" || cog.strategy === "present_offer" || cog.purchaseIntent >= 7);
 
   const lastAssistantMsg = [...conv.messages].reverse().find((m) => m.role === "assistant");
+  let pixOut: string | null = null;
   let finalReply = postProcessReply(
     rawReply,
     cog.recommendedLength,
@@ -326,14 +330,20 @@ Não repita estrutura nem frases.
   // LINK HOT prioriza o link do evento; PIX só se o lead pedir preço/pagamento
   // FREE FIRE / HOT / MKT usam PIX normalmente no fechamento
   const isLinkOnlyMode = specialistKey === "linkhot";
+  // Contagem de mensagens do lead — evita PIX no 2º turn
+  const userMsgCount = (conv.messages || []).filter((m) => m.role === "user").length + 1;
+  const explicitBuy =
+    cog.intent === "ready_to_buy" ||
+    cog.intent === "ask_price" ||
+    /\b(quanto|preço|preco|valor|pix|pagar|comprar|assinar)\b/i.test(params.text);
+  // Só gera PIX se: pediu preço/compra OU (já conversou o bastante + heat alto + mustSell)
   const shouldCreatePix =
     !isLinkOnlyMode &&
-    cog.mustSell &&
-    (cog.strategy === "close" ||
-      cog.strategy === "present_offer" ||
-      cog.purchaseIntent >= 7 ||
-      cog.intent === "ready_to_buy" ||
-      cog.intent === "ask_price");
+    (explicitBuy ||
+      (cog.mustSell &&
+        userMsgCount >= 5 &&
+        newHeat >= 6 &&
+        (cog.strategy === "close" || cog.purchaseIntent >= 8)));
 
   if (shouldCreatePix) {
     const existing = await getPendingPayment(conv.id);
@@ -366,7 +376,7 @@ Não repita estrutura nem frases.
           where: { id: conv.id },
           data: { lastPlanType: pay.planLabel || "base" },
         });
-        finalReply = buildPixMessage({
+        const parts = buildPixParts({
           displayName,
           amount: pay.amount,
           planLabel: pay.planLabel,
@@ -374,12 +384,14 @@ Não repita estrutura nem frases.
           timeoutMinutes: pay.timeoutMinutes,
           specialistKey,
         });
+        finalReply = parts.intro;
+        pixOut = parts.pixCode;
       }
     } else if (existing.pixCode) {
       const remainingMin = existing.expiresAt
         ? Math.max(1, Math.round((existing.expiresAt.getTime() - Date.now()) / 60000))
         : 15;
-      finalReply = buildPixMessage({
+      const parts = buildPixParts({
         displayName,
         amount: existing.amount,
         planLabel: existing.planLabel || "Acesso",
@@ -387,6 +399,8 @@ Não repita estrutura nem frases.
         timeoutMinutes: remainingMin,
         specialistKey,
       });
+      finalReply = parts.intro;
+      pixOut = parts.pixCode;
     }
   }
 
@@ -410,6 +424,7 @@ Não repita estrutura nem frases.
           caption: media.caption,
         }
       : null,
+    pixCode: pixOut,
   };
 }
 

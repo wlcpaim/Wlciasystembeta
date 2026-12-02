@@ -225,7 +225,7 @@ export async function createPaymentForLead(params: {
   };
 }
 
-/** Mensagem natural com o PIX (não robótica) */
+/** Mensagem PIX em 2 partes: intro curta + código puro (fácil de copiar) */
 export function buildPixMessage(opts: {
   displayName?: string | null;
   amount: number;
@@ -234,64 +234,48 @@ export function buildPixMessage(opts: {
   timeoutMinutes: number;
   specialistKey: string;
 }): string {
+  // Mantido por compat — preferir buildPixParts
+  const parts = buildPixParts(opts);
+  return `${parts.intro}\n\n${parts.pixCode}`;
+}
+
+/** Intro + código separado (webhook envia em 1 ou 2 msgs sem quebrar o código) */
+export function buildPixParts(opts: {
+  displayName?: string | null;
+  amount: number;
+  planLabel: string;
+  pixCode: string;
+  timeoutMinutes: number;
+  specialistKey: string;
+}): { intro: string; pixCode: string } {
   const name = opts.displayName ? ` ${opts.displayName}` : "";
   const value = opts.amount.toLocaleString("pt-BR", {
     style: "currency",
     currency: "BRL",
   });
+  // código limpo, sem espaços/quebras
+  const code = String(opts.pixCode || "").replace(/\s+/g, "").trim();
 
   if (opts.specialistKey === "hot" || opts.specialistKey === "linkhot") {
     const intros = [
-      `Pronto${name}... preparei algo especial pra você 🔥`,
-      `Olha só${name}... consegui liberar isso pra você 😈`,
-      `Fecha comigo${name}... tá no valor certo 💦`,
+      `Pronto${name}... ${opts.planLabel} por ${value} 🔥\nCopia o Pix e cola no banco. Liberação na hora (${opts.timeoutMinutes} min):`,
+      `Olha${name}... liberado pra você: ${opts.planLabel} — ${value} 😈\nCopia e cola no app do banco:`,
+      `Fecha comigo${name}: ${opts.planLabel} ${value}\nPix copia e cola (vale ${opts.timeoutMinutes} min):`,
     ];
-    const intro = intros[Math.floor(Math.random() * intros.length)];
-    return `${intro}
-
-${opts.planLabel} — ${value}
-
-Copia o Pix e cola no app do banco:
-
-\`${opts.pixCode}\`
-
-Assim que cair eu libero na hora. Tem ${opts.timeoutMinutes} min pra pagar, ok?`;
+    return { intro: intros[Math.floor(Math.random() * intros.length)], pixCode: code };
   }
 
   if (opts.specialistKey === "freefire") {
-    const intros = [
-      `Fechou${name}! Gift liberado pra você 🔥`,
-      `Bora${name}... gift card te esperando:`,
-      `Pronto${name}. Valor do gift:`,
-    ];
-    const intro = intros[Math.floor(Math.random() * intros.length)];
-    return `${intro}
-
-${opts.planLabel} — ${value}
-
-Pix Copia e Cola:
-
-\`${opts.pixCode}\`
-
-Assim que cair eu confirmo e te passo o gift. Tem ${opts.timeoutMinutes} min, ok?`;
+    return {
+      intro: `Fechou${name}! ${opts.planLabel} — ${value} 🔥\nPix copia e cola (gift após o pagamento, ${opts.timeoutMinutes} min):`,
+      pixCode: code,
+    };
   }
 
-  // MKT e demais
-  const intros = [
-    `Perfeito${name}. Segue o pagamento:`,
-    `Fechado${name}. Aqui está o Pix:`,
-    `Ótimo${name}. Valor combinado:`,
-  ];
-  const intro = intros[Math.floor(Math.random() * intros.length)];
-  return `${intro}
-
-${opts.planLabel} — ${value}
-
-Pix Copia e Cola:
-
-\`${opts.pixCode}\`
-
-Assim que o pagamento for confirmado, eu libero o acesso. Válido por ${opts.timeoutMinutes} minutos.`;
+  return {
+    intro: `Perfeito${name}. ${opts.planLabel} — ${value}\nPix copia e cola (válido ${opts.timeoutMinutes} min):`,
+    pixCode: code,
+  };
 }
 
 export async function markPaymentPaid(identifier: string) {

@@ -67,13 +67,26 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, media: item });
     }
 
-    // Fallback: JSON com fileId (legado)
+    // JSON: fileId Telegram OU URL pública (https) — sem precisar de upload se já tiver link
     const body = await req.json();
     const { specialistKey, type, fileId, priority, caption, label } = body;
+    const localPath = body.localPath || body.url || null;
 
-    if (!specialistKey || !type || (!fileId && !body.localPath) || priority === undefined) {
+    if (!specialistKey || !type || priority === undefined) {
       return NextResponse.json(
-        { ok: false, error: "specialistKey, type, fileId/localPath e priority são obrigatórios" },
+        { ok: false, error: "specialistKey, type e priority são obrigatórios" },
+        { status: 400 }
+      );
+    }
+    if (!fileId && !localPath) {
+      return NextResponse.json(
+        { ok: false, error: "Informe fileId (Telegram) ou localPath/url (https pública)" },
+        { status: 400 }
+      );
+    }
+    if (localPath && typeof localPath === "string" && !localPath.startsWith("http") && !fileId) {
+      return NextResponse.json(
+        { ok: false, error: "URL de mídia precisa começar com https://" },
         { status: 400 }
       );
     }
@@ -82,7 +95,7 @@ export async function POST(req: NextRequest) {
       specialistKey,
       type,
       fileId,
-      localPath: body.localPath,
+      localPath,
       priority: Number(priority),
       caption,
       label,
