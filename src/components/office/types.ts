@@ -6,7 +6,8 @@ export type OfficeEvent = {
   at: string;
   botId: string;
   leadId: string;
-  alias: string;
+  alias: string; // nome de exibição do lead (primeiro nome)
+  text: string | null; // trecho saneado da mensagem real
   isNew: boolean;
 };
 
@@ -21,6 +22,7 @@ export type OfficeBot = {
   id: string;
   name: string;
   username: string | null;
+  persona: string;
   isActive: boolean;
   busyLeads: number;
   completed: number;
@@ -62,6 +64,7 @@ export type AgentInfo = {
   id: string;
   name: string;
   username: string | null;
+  persona: string;
   state: AgentState;
   completed: number;
   recent: OfficeRecent[];

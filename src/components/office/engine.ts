@@ -22,6 +22,8 @@ import {
 
 type Pt = { x: number; y: number };
 type Bubble = { text: string; until: number; color: string };
+type SayItem = { text: string; head: string | null; leadId: string; dur: number };
+type Speech = { text: string; head: string | null; until: number; leadId: string };
 type Phase = "enter" | "identify" | "walk" | "desk" | "leave";
 
 const SPEED = 40; // px lógicos / s
@@ -31,8 +33,13 @@ const TYPING_S = 4;
 const QUIET_S = 18; // sem eventos reais deste lead => atendimento encerrado
 const FINISH_S = 2.2;
 const MAX_LEADS = 24;
-const CELL_H = 60;
-const SLOT_X = [0, -13, 13];
+const CELL_H = 92;
+const SPOT_Y = 70; // pés do visitante (coord. local da estação)
+const TOP_PAD = 36; // espaço para o balão do agente na primeira fileira
+const SLOT_X = [0, -16, 16];
+const SAY_QUEUE_MAX = 3; // mantém só as falas mais recentes (evita fila velha)
+const AGENT_COLOR = "#dff3ff";
+const LEAD_COLOR = "#ffffff";
 
 export const STATE_COLOR: Record<AgentState, string> = {
   waiting: "#4ade80",
@@ -47,6 +54,7 @@ type Agent = {
   id: string;
   name: string;
   username: string | null;
+  persona: string;
   isActive: boolean;
   completed: number;
   recent: OfficeRecent[];
@@ -58,6 +66,8 @@ type Agent = {
   finishUntil: number;
   paidUntil: number;
   bubble: Bubble | null;
+  say: Speech | null;
+  sayQ: SayItem[];
   state: AgentState;
 };
 
@@ -80,7 +90,40 @@ type Lead = {
   facing: Facing;
   dir: number;
   bubble: Bubble | null;
+  say: Speech | null;
+  sayQ: SayItem[];
 };
+
+/** Quebra por palavras em até maxLines linhas de maxChars; reticências se cortar. */
+function wrapText(text: string, maxChars: number, maxLines: number): string[] {
+  const words = text.split(" ");
+  const lines: string[] = [];
+  let cur = "";
+  for (let w of words) {
+    while (w.length > maxChars) {
+      if (cur) {
+        lines.push(cur);
+        cur = "";
+      }
+      lines.push(w.slice(0, maxChars));
+      w = w.slice(maxChars);
+    }
+    if (!cur) cur = w;
+    else if ((cur + " " + w).length <= maxChars) cur += " " + w;
+    else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) {
+    const cut = lines.slice(0, maxLines);
+    const last = cut[maxLines - 1];
+    cut[maxLines - 1] = (last.length >= maxChars ? last.slice(0, maxChars - 1) : last) + "…";
+    return cut;
+  }
+  return lines;
+}
 
 export class OfficeEngine {
   private canvas: HTMLCanvasElement;
@@ -144,10 +187,13 @@ export class OfficeEngine {
           finishUntil: 0,
           paidUntil: 0,
           bubble: null,
+          say: null,
+          sayQ: [],
           state: "waiting",
         } as unknown as Agent);
       a.name = b.name;
       a.username = b.username;
+      a.persona = b.persona;
       a.isActive = b.isActive;
       a.completed = b.completed;
       a.recent = b.recent;
@@ -178,7 +224,7 @@ export class OfficeEngine {
     const lx = (cssX / this.canvas.clientWidth) * LW;
     const ly = (cssY / this.canvas.clientHeight) * this.LH;
     for (const a of this.agents) {
-      if (Math.abs(lx - a.cx) <= 22 * this.S && ly >= a.top - 2 && ly <= a.top + 46 * this.S) return a.id;
+      if (Math.abs(lx - a.cx) <= 22 * this.S && ly >= a.top - 12 * this.S && ly <= a.top + 46 * this.S) return a.id;
     }
     return null;
   }
@@ -190,7 +236,7 @@ export class OfficeEngine {
   getAgentInfo(id: string): AgentInfo | null {
     const a = this.agents.find((x) => x.id === id);
     return a
-      ? { id: a.id, name: a.name, username: a.username, state: a.state, completed: a.completed, recent: a.recent }
+      ? { id: a.id, name: a.name, username: a.username, persona: a.persona, state: a.state, completed: a.completed, recent: a.recent }
       : null;
   }
 
@@ -224,17 +270,17 @@ export class OfficeEngine {
     const rows = Math.ceil(n / 2);
     this.floorTop = 40;
     this.floorBot = this.LH - 28;
-    const avail = this.floorBot - this.floorTop - 6;
-    const cellH = Math.min(72, avail / rows);
+    const avail = this.floorBot - this.floorTop - 6 - TOP_PAD;
+    const cellH = Math.min(100, avail / rows);
     this.S = cellH / CELL_H;
     const block = rows * cellH;
-    const y0 = this.floorTop + 4 + (avail - block) / 2;
+    const y0 = this.floorTop + 4 + TOP_PAD + (avail - block) / 2;
     this.agents.forEach((a, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
       a.cx = col === 0 ? 41 : 139;
       a.top = y0 + row * cellH;
-      a.spotY = a.top + 58 * this.S;
+      a.spotY = a.top + SPOT_Y * this.S;
     });
     this.buildBackground();
   }
@@ -300,6 +346,17 @@ export class OfficeEngine {
 
   /* ---------------- eventos reais -> simulação ---------------- */
 
+  private enqueue(q: SayItem[], item: SayItem) {
+    q.push(item);
+    if (q.length > SAY_QUEUE_MAX) q.splice(0, q.length - SAY_QUEUE_MAX);
+  }
+
+  private sayItem(ev: OfficeEvent, head: string | null): SayItem | null {
+    if (!ev.text) return null;
+    const dur = Math.min(6, Math.max(2.4, 1.8 + ev.text.length * 0.045));
+    return { text: ev.text, head, leadId: ev.leadId, dur };
+  }
+
   private apply(ev: OfficeEvent, age: number) {
     const agent = this.agents.find((a) => a.id === ev.botId);
     if (!agent) return;
@@ -307,9 +364,10 @@ export class OfficeEngine {
 
     if (ev.type === "agent_message") {
       agent.typingUntil = Math.max(agent.typingUntil, at + TYPING_S);
-      agent.bubble = { text: "...", until: at + 2.5, color: "#38bdf8" };
       const l = this.leads.get(ev.leadId);
       if (l && l.botId === agent.id) l.lastEventAt = Math.max(l.lastEventAt, at);
+      const it = this.sayItem(ev, `> ${ev.alias}`);
+      if (it) this.enqueue(agent.sayQ, it);
       return;
     }
 
@@ -336,7 +394,8 @@ export class OfficeEngine {
       this.routeToDesk(lead, agent);
     }
     lead.lastEventAt = Math.max(lead.lastEventAt, at);
-    lead.bubble = { text: "...", until: at + 2, color: "#e5e7eb" };
+    const it = this.sayItem(ev, null);
+    if (it) this.enqueue(lead.sayQ, it);
   }
 
   private freeSlot(botId: string, selfId: string): number {
@@ -367,6 +426,8 @@ export class OfficeEngine {
       facing: "up",
       dir: 1,
       bubble: ev.isNew ? { text: "!", until: this.t + 2, color: "#fbbf24" } : null,
+      say: null,
+      sayQ: [],
     };
     this.leads.set(lead.id, lead);
     return lead;
@@ -413,7 +474,7 @@ export class OfficeEngine {
       }
       if (l.phase === "desk") {
         l.facing = "up";
-        if (this.t - l.lastEventAt > QUIET_S) this.routeOut(l);
+        if (this.t - l.lastEventAt > QUIET_S && !l.say && l.sayQ.length === 0 && !this.pendingFor(ag, l.id)) this.routeOut(l);
         continue;
       }
       // enter | walk | leave: seguir caminho
@@ -436,8 +497,27 @@ export class OfficeEngine {
     for (const a of this.agents) {
       if (a.bubble && a.bubble.until < this.t) a.bubble = null;
       a.state = this.deriveState(a);
+      const arriving = [...this.leads.values()].some(
+        (l) => l.botId === a.id && (l.phase === "enter" || l.phase === "identify" || l.phase === "walk")
+      );
+      this.runSpeech(a, !arriving);
     }
+    for (const l of this.leads.values()) this.runSpeech(l, l.phase === "desk");
     this.emitStats();
+  }
+
+  /** Há fala do agente ainda não exibida para este lead? */
+  private pendingFor(a: Agent, leadId: string): boolean {
+    return a.sayQ.some((q) => q.leadId === leadId) || a.say?.leadId === leadId;
+  }
+
+  /** Fila de falas: uma por vez, em ordem real, só quando o falante pode falar. */
+  private runSpeech(who: Agent | Lead, canSpeak: boolean) {
+    if (who.say && who.say.until < this.t) who.say = null;
+    if (!who.say && canSpeak && who.sayQ.length) {
+      const it = who.sayQ.shift()!;
+      who.say = { text: it.text, head: it.head, until: this.t + it.dur, leadId: it.leadId };
+    }
   }
 
   private move(l: Lead, dt: number) {
@@ -522,11 +602,15 @@ export class OfficeEngine {
         p.at(l.x, 0, this.S);
         p.r(-8, sy / this.S, 16, 1, "#38e8c6", 0.8);
       }
-      if (l.phase === "desk" || l.phase === "identify") {
-        p.at(l.x, l.y + 4 * this.S, this.S);
-        p.text(l.alias.replace("Lead ", "#"), 0, 0, 4, "#9fb3cc");
-      }
-      if (l.bubble) this.drawBubble(p, l.x, l.y - 24 * this.S, l.bubble, this.S);
+      this.drawTag(p, l.x, l.y - 24 * this.S, l.alias, "#e5e7eb", this.S);
+      if (l.bubble) this.drawBubble(p, l.x, l.y - 33 * this.S, l.bubble, this.S);
+    }
+    // falas por cima de tudo (agente acima da cabeça, lead abaixo dos pés)
+    for (const a of this.agents) {
+      if (a.say) this.drawSpeech(p, a.cx, a.top - 13 * this.S, a.say, "above", AGENT_COLOR);
+    }
+    for (const l of sorted) {
+      if (l.say) this.drawSpeech(p, l.x, l.y + 4 * this.S, l.say, "below", LEAD_COLOR);
     }
   }
 
@@ -534,7 +618,7 @@ export class OfficeEngine {
     const S = this.S;
     p.at(a.cx, a.top, S);
     // tapete do visitante
-    p.r(-20, 42, 40, 16, "#233a58", 0.55);
+    p.r(-22, 50, 44, 26, "#233a58", 0.5);
     const attending = a.state === "attending" || a.state === "analyzing";
     const typing = a.typingUntil > this.t;
     if (a.state !== "unavailable") {
@@ -555,16 +639,15 @@ export class OfficeEngine {
     const ledOn = a.state === "unavailable" ? false : attending ? blink : true;
     const ledColor = a.state === "unavailable" ? "#ef4444" : attending ? "#38bdf8" : "#4ade80";
     drawDesk(p, a.name, ledColor, ledOn, attending && blink ? "#6cc8ff" : null);
-    // indicador de disponibilidade
-    p.r(-2, -6, 5, 5, "#0b111b");
-    p.r(-1, -5, 3, 3, STATE_COLOR[a.state]);
+    // nome da persona na cabeça, com indicador de disponibilidade
+    this.drawTag(p, a.cx, a.top - 1 * S, a.persona || a.name, STATE_COLOR[a.state], S, true);
+    p.at(a.cx, a.top, S);
     if (a.id === this.selected) {
-      p.r(-21, -9, 42, 1, "#38e8c6");
-      p.r(-21, 49, 42, 1, "#38e8c6");
+      p.r(-21, 46, 42, 1, "#38e8c6");
     }
     if (a.state === "unavailable") p.text("OFF", 0, 14, 5, "#ef4444");
-    const bub = a.bubble ?? this.stateBubble(a);
-    if (bub) this.drawBubble(p, a.cx, a.top - 10 * S, bub, S);
+    const bub = a.say ? null : (a.bubble ?? this.stateBubble(a));
+    if (bub) this.drawBubble(p, a.cx, a.top - 12 * S, bub, S);
   }
 
   private stateBubble(a: Agent): Bubble | null {
@@ -578,6 +661,46 @@ export class OfficeEngine {
       default:
         return null;
     }
+  }
+
+  /** Plaquinha de nome estilo jogo. (x, y) = base centralizada; dot opcional = cor do estado. */
+  private drawTag(p: Painter, x: number, y: number, label: string, color: string, s: number, dot = false) {
+    const txt = label.length > 12 ? label.slice(0, 11) + "…" : label;
+    const w = txt.length * 2.7 + 6 + (dot ? 5 : 0);
+    const sc = Math.max(0.85, s);
+    p.at(x, y, sc);
+    p.r(-w / 2, -8, w, 8, "#0b111b", 0.82);
+    p.r(-w / 2, -8, w, 1, "#2b4466");
+    if (dot) {
+      p.r(-w / 2 + 2, -6, 3, 4, color);
+      p.text(txt, 2.5, -3.8, 4.4, "#f1f5f9");
+    } else p.text(txt, 0, -3.8, 4.4, color);
+  }
+
+  /** Balão de fala com o texto real (já saneado no servidor), quebrado em até 3 linhas. */
+  private drawSpeech(p: Painter, x: number, edgeY: number, sp: Speech, dir: "above" | "below", bg: string) {
+    const CH = 2.7; // largura de um caractere (fonte monoespaçada 4.4)
+    const LINE = 5.6;
+    const MAXC = 22;
+    const lines = wrapText(sp.text, MAXC, dir === "below" ? 2 : 3);
+    const all = sp.head ? [sp.head, ...lines] : lines;
+    const w = Math.min(MAXC, Math.max(...all.map((l) => l.length))) * CH + 7;
+    const h = all.length * LINE + 4;
+    const sc = Math.max(0.85, this.S);
+    const bx = Math.min(LW - 2 - w * sc, Math.max(2, x - (w * sc) / 2)); // dentro da tela
+    const by = dir === "above" ? edgeY - 3 * sc - h * sc : edgeY + 3 * sc;
+    p.at(bx, by, sc);
+    p.r(0, 0, w, h, bg);
+    p.r(1, -1, w - 2, 1, bg);
+    p.r(1, h, w - 2, 1, bg);
+    // rabinho apontando ao falante
+    const tx = Math.min(w - 5, Math.max(2, (x - bx) / sc - 1.5));
+    if (dir === "above") p.r(tx, h + 1, 3, 2, bg);
+    else p.r(tx, -3, 3, 2, bg);
+    all.forEach((ln, i) => {
+      const isHead = sp.head !== null && i === 0;
+      p.text(ln, 3.5, 2 + LINE * i + LINE / 2, 4.4, isHead ? "#64748b" : "#1e293b", "left");
+    });
   }
 
   private drawBubble(p: Painter, x: number, y: number, b: Bubble, s: number) {

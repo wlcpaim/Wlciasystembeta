@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { listBots, listActiveBots } from "@/lib/bots";
+import { sanitizeOfficeText, officeLeadName } from "@/lib/office-text";
+import { listBots, listActiveBots, getPrimaryBotToken } from "@/lib/bots";
 import type { OfficeEvent, OfficePayload, OfficeBot } from "@/components/office/types";
 
 export const dynamic = "force-dynamic";
@@ -10,10 +11,7 @@ const MAX_BACK_MS = 120_000;
 const RECENT_PER_BOT = 5;
 const PRIMARY = "primary";
 
-const alias = (id: string) => `Lead ${id.slice(-4).toUpperCase()}`;
-
-/** Conversas legadas (botId null) pertencem ao bot "primary", e a nenhum outro. */
-const keyOf = (botId: string | null): string | null => botId ?? PRIMARY;
+const CONV_NAME = { id: true, botId: true, displayName: true, firstName: true, username: true } as const;
 
 export async function GET(req: Request) {
   try {
@@ -28,9 +26,16 @@ export async function GET(req: Request) {
     if (bots.length === 0) bots = await listActiveBots();
 
     const botIds = new Set(bots.map((b) => b.id));
-    const dbKey = (id: string) => (id === PRIMARY ? null : id);
 
-    const [messages, payments, recentConvs, paidCounts, busyConvs] = await Promise.all([
+    // O webhook legado (/api/telegram/webhook) grava conversas com botId null e usa o token
+    // de Setting("telegram_bot_token"). Essas conversas pertencem ao bot cujo token é esse.
+    const primaryToken = await getPrimaryBotToken();
+    const legacyId = bots.find((b) => b.id === PRIMARY || (!!primaryToken && b.token === primaryToken))?.id ?? null;
+    const keyOf = (botId: string | null): string | null => botId ?? legacyId;
+    const paidWhere = (id: string) =>
+      id === legacyId ? { OR: [{ botId: null }, { botId: id }] } : { botId: id };
+
+    const [messages, payments, recentConvs, paidCounts, busyConvs, personas] = await Promise.all([
       prisma.message.findMany({
         where: { createdAt: { gt: since }, role: { in: ["user", "assistant"] } },
         orderBy: { createdAt: "asc" },
@@ -38,30 +43,32 @@ export async function GET(req: Request) {
         select: {
           id: true,
           role: true,
+          content: true,
           createdAt: true,
-          conversation: { select: { id: true, botId: true, createdAt: true } },
+          conversation: { select: { ...CONV_NAME, createdAt: true } },
         },
       }),
       prisma.payment.findMany({
         where: { status: "paid", paidAt: { gt: since } },
         orderBy: { paidAt: "asc" },
         take: 50,
-        select: { id: true, paidAt: true, conversation: { select: { id: true, botId: true } } },
+        select: { id: true, paidAt: true, conversation: { select: CONV_NAME } },
       }),
       prisma.conversation.findMany({
         orderBy: { lastMessageAt: "desc" },
         take: 80,
-        select: { id: true, botId: true, stage: true, lastMessageAt: true },
+        select: { ...CONV_NAME, stage: true, lastMessageAt: true },
       }),
       Promise.all(
         bots.map((b) =>
-          prisma.payment.count({ where: { status: "paid", conversation: { botId: dbKey(b.id) } } })
+          prisma.payment.count({ where: { status: "paid", conversation: paidWhere(b.id) } })
         )
       ),
       prisma.conversation.findMany({
         where: { lastMessageAt: { gt: new Date(now - WINDOW_MS) } },
         select: { id: true, botId: true },
       }),
+      prisma.persona.findMany({ select: { specialistKey: true, name: true } }),
     ]);
 
     const events: OfficeEvent[] = [];
@@ -74,7 +81,8 @@ export async function GET(req: Request) {
         at: m.createdAt.toISOString(),
         botId,
         leadId: m.conversation.id,
-        alias: alias(m.conversation.id),
+        alias: officeLeadName(m.conversation, m.conversation.id),
+        text: sanitizeOfficeText(m.content),
         isNew: m.createdAt.getTime() - m.conversation.createdAt.getTime() < 20_000,
       });
     }
@@ -87,7 +95,8 @@ export async function GET(req: Request) {
         at: p.paidAt.toISOString(),
         botId,
         leadId: p.conversation.id,
-        alias: alias(p.conversation.id),
+        alias: officeLeadName(p.conversation, p.conversation.id),
+        text: null,
         isNew: false,
       });
     }
@@ -99,10 +108,12 @@ export async function GET(req: Request) {
       if (k) busy.set(k, (busy.get(k) || 0) + 1);
     }
 
+    const personaName = new Map(personas.map((p) => [p.specialistKey, p.name]));
     const officeBots: OfficeBot[] = bots.map((b, i) => ({
       id: b.id,
       name: b.name,
       username: b.username ?? null,
+      persona: personaName.get(b.defaultSpecialist) || b.name.replace(/^@/, ""),
       isActive: b.isActive,
       busyLeads: busy.get(b.id) || 0,
       completed: paidCounts[i],
@@ -111,7 +122,7 @@ export async function GET(req: Request) {
         .slice(0, RECENT_PER_BOT)
         .map((c) => ({
           leadId: c.id,
-          alias: alias(c.id),
+          alias: officeLeadName(c, c.id),
           stage: c.stage,
           lastMessageAt: c.lastMessageAt.toISOString(),
         })),
