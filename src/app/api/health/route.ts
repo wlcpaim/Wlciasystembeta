@@ -1,5 +1,15 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+
+function hasHyperdrive(): boolean {
+  try {
+    const { env } = getCloudflareContext();
+    return !!(env as unknown as { HYPERDRIVE?: unknown }).HYPERDRIVE;
+  } catch {
+    return false;
+  }
+}
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +39,7 @@ async function checkSupabaseApi(): Promise<Check> {
 
 function describeDb(): string {
   try {
+    if (hasHyperdrive()) return "Hyperdrive ativo";
     const u = new URL(process.env.DATABASE_URL || "");
     return `${u.username}@${u.hostname}:${u.port} (senha ${(process.env.DB_PASSWORD || decodeURIComponent(u.password)).length} caracteres, origem: ${process.env.DB_PASSWORD ? "DB_PASSWORD" : "URL"})`;
   } catch {

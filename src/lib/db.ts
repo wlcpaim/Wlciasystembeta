@@ -1,17 +1,34 @@
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
 };
 
-function createPrismaClient() {
+// Cache por requisição no Cloudflare (sockets não podem ser reaproveitados entre requisições)
+const perRequest = new WeakMap<object, PrismaClient>();
+
+function getHyperdrive(): { url: string; ctx: object } | null {
+  try {
+    const { env, ctx } = getCloudflareContext();
+    const url = (env as unknown as { HYPERDRIVE?: { connectionString?: string } })?.HYPERDRIVE
+      ?.connectionString;
+    return url ? { url, ctx: ctx as object } : null;
+  } catch {
+    return null; // fora do Cloudflare (ex.: bot local)
+  }
+}
+
+const logLevels = process.env.NODE_ENV === "development" ? (["error", "warn"] as const) : (["error"] as const);
+
+function createDirectClient() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
     throw new Error("DATABASE_URL não configurada. Defina a conexão PostgreSQL do Supabase.");
   }
 
-  // Host/usuário vêm da DATABASE_URL; a senha vem do segredo DB_PASSWORD
+  // Host/usuário vêm da DATABASE_URL; a senha vem de DB_PASSWORD
   // (se não existir, usa a senha que estiver dentro da própria URL).
   const u = new URL(connectionString);
   const password = process.env.DB_PASSWORD || decodeURIComponent(u.password);
@@ -28,15 +45,27 @@ function createPrismaClient() {
     connectionTimeoutMillis: 10000,
     idleTimeoutMillis: 5000,
   });
-  return new PrismaClient({
-    adapter,
-    log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
-  });
+  return new PrismaClient({ adapter, log: [...logLevels] });
+}
+
+function createHyperdriveClient(url: string) {
+  // Hyperdrive cuida do SSL e do pool até o Supabase
+  const adapter = new PrismaPg({ connectionString: url, max: 1 });
+  return new PrismaClient({ adapter, log: [...logLevels] });
 }
 
 function getPrisma(): PrismaClient {
+  const hd = getHyperdrive();
+  if (hd) {
+    let client = perRequest.get(hd.ctx);
+    if (!client) {
+      client = createHyperdriveClient(hd.url);
+      perRequest.set(hd.ctx, client);
+    }
+    return client;
+  }
   if (!globalForPrisma.prisma) {
-    globalForPrisma.prisma = createPrismaClient();
+    globalForPrisma.prisma = createDirectClient();
   }
   return globalForPrisma.prisma;
 }
