@@ -14,11 +14,16 @@
     "enabled": true
   },
   "vars": {
-    "DB_PASSWORD": "vQ9#rT7!mZ2@Kp8$Lx4^Nc6&Wa1*Hy5?vhdh",
     "DATABASE_URL": "postgresql://postgres.bnjvahstqxvsixagovyd:SENHA_NO_CLOUDFLARE@aws-1-us-east-1.pooler.supabase.com:5432/postgres",
     "DIRECT_URL": "postgresql://postgres.bnjvahstqxvsixagovyd:SENHA_NO_CLOUDFLARE@aws-1-us-east-1.pooler.supabase.com:5432/postgres",
     "NEXT_PUBLIC_SUPABASE_URL": "https://bnjvahstqxvsixagovyd.supabase.co",
     "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_fV-uq9YnEB7GO6usu9rBFg_3RiWIx46",
     "SUPABASE_STORAGE_BUCKET": "wlc-media"
-  }
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "45d56c81977c4850a1c8f1375b0681b5"
+    }
+  ]
 }
