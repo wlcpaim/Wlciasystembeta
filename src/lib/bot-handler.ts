@@ -12,14 +12,28 @@ export function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Detecta ambiente serverless (Cloudflare Workers / OpenNext) */
+function isServerless(): boolean {
+  try {
+    if (process.env.WLC_SERVERLESS === "1") return true;
+    if (process.env.CF_PAGES || process.env.CF_WORKER || process.env.OPEN_NEXT) return true;
+    if (typeof (globalThis as any).Cloudflare !== "undefined") return true;
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 export function typingDelay(text: string, isFirst = false): number {
+  // No Worker os delays longos estouram o limite de CPU/tempo → bot “não responde”
+  if (isServerless()) {
+    return isFirst ? 200 + Math.random() * 300 : 80 + Math.random() * 150;
+  }
   const chars = text.length;
   const base = isFirst ? 1400 : 750;
   const perChar = 28 + Math.random() * 32;
   const thinking = 700 + Math.random() * 1300;
-  // On Workers, keep delays shorter to stay under CPU/time limits
-  const max = typeof process !== "undefined" && process.env.CF_PAGES ? 3500 : 7000;
-  return Math.min(max, base + chars * perChar + thinking);
+  return Math.min(7000, base + chars * perChar + thinking);
 }
 
 export function splitMessage(text: string): string[] {
@@ -53,40 +67,54 @@ export async function sendHumanized(
   } | null
 ) {
   const parts = splitMessage(text);
+  const serverless = isServerless();
 
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
-    await ctx.sendChatAction("typing");
+    try {
+      await ctx.sendChatAction("typing");
+    } catch {}
     await sleep(typingDelay(part, i === 0));
     await ctx.reply(part, { parse_mode: undefined });
 
     if (i < parts.length - 1) {
-      await sleep(450 + Math.random() * 750);
+      await sleep(serverless ? 100 + Math.random() * 150 : 450 + Math.random() * 750);
     }
   }
 
   if (media && (media.fileId || media.localPath)) {
-    await sleep(800 + Math.random() * 1000);
-    await ctx.sendChatAction(media.type === "video" ? "upload_video" : "upload_photo");
-    await sleep(900 + Math.random() * 900);
+    if (!serverless) {
+      await sleep(800 + Math.random() * 1000);
+    }
+    try {
+      await ctx.sendChatAction(media.type === "video" ? "upload_video" : "upload_photo");
+    } catch {}
+    if (!serverless) {
+      await sleep(900 + Math.random() * 900);
+    }
 
     try {
-      if (media.localPath) {
-        const input = media.localPath.startsWith("http")
-          ? media.localPath
-          : Input.fromLocalFile(
-              path.join(process.cwd(), "public", media.localPath.replace(/^\//, ""))
-            );
+      // No Worker só envia URL pública ou fileId — nunca arquivo local
+      if (media.localPath && media.localPath.startsWith("http")) {
         if (media.type === "video") {
-          await ctx.replyWithVideo(input, { caption: media.caption || undefined });
+          await ctx.replyWithVideo(media.localPath, { caption: media.caption || undefined });
         } else {
-          await ctx.replyWithPhoto(input, { caption: media.caption || undefined });
+          await ctx.replyWithPhoto(media.localPath, { caption: media.caption || undefined });
         }
       } else if (media.fileId) {
         if (media.type === "video") {
           await ctx.replyWithVideo(media.fileId, { caption: media.caption || undefined });
         } else {
           await ctx.replyWithPhoto(media.fileId, { caption: media.caption || undefined });
+        }
+      } else if (media.localPath && !serverless) {
+        const input = Input.fromLocalFile(
+          path.join(process.cwd(), "public", media.localPath.replace(/^\//, ""))
+        );
+        if (media.type === "video") {
+          await ctx.replyWithVideo(input, { caption: media.caption || undefined });
+        } else {
+          await ctx.replyWithPhoto(input, { caption: media.caption || undefined });
         }
       }
     } catch (err) {
