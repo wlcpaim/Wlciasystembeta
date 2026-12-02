@@ -42,3 +42,39 @@ body {
   border: 1px solid #1f1f1f !important;
   border-radius: 8px !important;
 }
+
+/* Configurar: compact, mobile-first workspace */
+.configurar-shell {
+  width: 100%;
+  max-width: 100vw;
+  min-width: 0;
+  overscroll-behavior: none;
+}
+.configurar-shell * {
+  min-width: 0;
+}
+.configurar-content {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #34343b transparent;
+  -webkit-overflow-scrolling: touch;
+}
+.configurar-content input,
+.configurar-content textarea,
+.configurar-content select {
+  max-width: 100%;
+  min-width: 0;
+}
+.configurar-content textarea {
+  resize: vertical;
+}
+@media (max-width: 420px) {
+  .configurar-shell header nav a {
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  .configurar-content {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
