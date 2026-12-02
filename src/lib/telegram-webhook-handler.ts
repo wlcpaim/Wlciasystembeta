@@ -14,8 +14,8 @@ import { plansKeyboard, sendPixBlock, processCallback, type PlanView } from "@/l
 
 export const dynamic = "force-dynamic";
 
-// DIAGNÓSTICO TEMPORÁRIO: mostra o erro real no chat. Depois de corrigir, mude para false.
-const SHOW_ERR = true;
+// Diagnóstico: só mostra o erro real no chat se a variável SHOW_ERR=1 estiver definida no Worker.
+const SHOW_ERR = process.env.SHOW_ERR === "1";
 const errTag = (m: string) => (SHOW_ERR ? `\n\n[erro: ${m.replace(/\s+/g, " ").slice(0, 300)}]` : "");
 
 async function tgApi(token: string, method: string, body: Record<string, unknown>) {
