@@ -70,14 +70,36 @@ async function sendReply(
     });
   }
 
-  // Código Pix em mensagem isolada (1 bloco, fácil de copiar/segurar)
+  // Código Pix em mensagem isolada (HTML <code> = bloco copiável, sem virar link quebrado)
   if (pixCode) {
-    await new Promise((r) => setTimeout(r, 150));
-    await tgApi(token, "sendMessage", {
-      chat_id: chatId,
-      text: pixCode.replace(/\s+/g, "").trim(),
-      disable_web_page_preview: true,
-    });
+    let code = String(pixCode).trim();
+    code = code.replace(/^https?:\/\//i, "");
+    code = code.replace(/[`\s]/g, "");
+    const emv = code.match(/000201[0-9A-Za-z.\-*]+/);
+    if (emv) code = emv[0];
+
+    await new Promise((r) => setTimeout(r, 200));
+    try {
+      // parse_mode HTML: usuário segura/copia o bloco inteiro no Telegram
+      const escaped = code
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+      await tgApi(token, "sendMessage", {
+        chat_id: chatId,
+        text: `<code>${escaped}</code>`,
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+      });
+    } catch (e) {
+      // fallback texto puro
+      await systemLog("warn", "webhook.pix", String(e));
+      await tgApi(token, "sendMessage", {
+        chat_id: chatId,
+        text: code,
+        disable_web_page_preview: true,
+      });
+    }
   }
 
   if (media) {

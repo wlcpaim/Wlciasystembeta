@@ -404,7 +404,8 @@ Não repita estrutura nem frases.
     }
   }
 
-  await appendMessage(conv.id, "assistant", finalReply);
+  const assistantLog = pixOut ? `${finalReply}\n\n${pixOut}` : finalReply;
+  await appendMessage(conv.id, "assistant", assistantLog);
 
   let media = null;
   if (cog.shouldSendMedia || (newHeat >= 4 && Math.random() < newHeat * 0.07)) {

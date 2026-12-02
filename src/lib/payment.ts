@@ -253,14 +253,19 @@ export function buildPixParts(opts: {
     style: "currency",
     currency: "BRL",
   });
-  // código limpo, sem espaços/quebras
-  const code = String(opts.pixCode || "").replace(/\s+/g, "").trim();
+  // código limpo: sem espaços, sem http(s)://, sem backticks
+  let code = String(opts.pixCode || "").trim();
+  code = code.replace(/^https?:\/\//i, "");
+  code = code.replace(/[`\s]/g, "");
+  // se veio URL de QR no meio, tenta manter só o EMV (começa com 000201)
+  const emv = code.match(/000201[0-9A-Za-z\.\-\*]+/);
+  if (emv) code = emv[0];
 
   if (opts.specialistKey === "hot" || opts.specialistKey === "linkhot") {
     const intros = [
-      `Pronto${name}... ${opts.planLabel} por ${value} 🔥\nCopia o Pix e cola no banco. Liberação na hora (${opts.timeoutMinutes} min):`,
-      `Olha${name}... liberado pra você: ${opts.planLabel} — ${value} 😈\nCopia e cola no app do banco:`,
-      `Fecha comigo${name}: ${opts.planLabel} ${value}\nPix copia e cola (vale ${opts.timeoutMinutes} min):`,
+      `Pronto${name} 🔥 ${opts.planLabel} — ${value}\nCopia o Pix e cola no banco (libero na hora, ${opts.timeoutMinutes} min):`,
+      `Liberei pra você${name} 😈 ${opts.planLabel} — ${value}\nPix copia e cola:`,
+      `Fecha comigo${name}: ${opts.planLabel} ${value}\nManda o Pix abaixo 👇`,
     ];
     return { intro: intros[Math.floor(Math.random() * intros.length)], pixCode: code };
   }
