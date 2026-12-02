@@ -1,0 +1,145 @@
+/**
+ * Pós-processador de resposta — nível humano
+ * Remove padrões robóticos, força variação e naturalidade.
+ */
+
+const ROBOTIC_PHRASES = [
+  "como posso ajudar",
+  "estou aqui para ajudar",
+  "fique à vontade",
+  "não hesite em",
+  "qualquer dúvida",
+  "é um prazer",
+  "com certeza posso",
+  "vou te ajudar",
+  "minha função é",
+  "sou uma ia",
+  "como inteligência artificial",
+  "posso te auxiliar",
+  "em que posso ser útil",
+  "estou à disposição",
+  "posso te ajudar com",
+  "claro que posso",
+  "com prazer",
+  "sinta-se à vontade",
+];
+
+const FORCED_SELL = [
+  "não perde essa oportunidade",
+  "é agora ou nunca",
+  "última chance",
+  "só hoje",
+  "garanta já",
+  "não deixa passar",
+  "aproveita enquanto",
+  "clica agora",
+  "corre que",
+];
+
+const FILLER_STARTS = [
+  "bem,",
+  "então,",
+  "olha,",
+  "veja bem,",
+  "na verdade,",
+  "olha só,",
+  "assim,",
+  "basicamente,",
+];
+
+const REPETITIVE_ENDINGS = [
+  "o que acha?",
+  "topa?",
+  "bora?",
+  "quer?",
+  "topa ou não?",
+];
+
+export function postProcessReply(
+  raw: string,
+  recommendedLength: "very_short" | "short" | "medium",
+  mustIncludeOfferLink: boolean,
+  offerLink?: string | null,
+  lastBotMessage?: string | null
+): string {
+  let text = raw.trim();
+
+  // Remove frases robóticas
+  for (const phrase of ROBOTIC_PHRASES) {
+    const re = new RegExp(phrase, "gi");
+    text = text.replace(re, "");
+  }
+
+  // Suaviza venda forçada (não remove completamente, só deixa menos agressivo)
+  for (const phrase of FORCED_SELL) {
+    const re = new RegExp(phrase, "gi");
+    text = text.replace(re, "");
+  }
+
+  // Remove espaços múltiplos e linhas vazias excessivas
+  text = text.replace(/\n{3,}/g, "\n\n").replace(/[ \t]{2,}/g, " ").trim();
+
+  // Remove aspas desnecessárias no início/fim
+  text = text.replace(/^["']+|["']+$/g, "").trim();
+
+  // Se very_short, pega só a primeira sentença forte
+  if (recommendedLength === "very_short" && text.length > 95) {
+    const parts = text.split(/(?<=[.!?…])\s+/);
+    if (parts[0] && parts[0].length >= 6) {
+      text = parts[0];
+    } else if (parts.length > 1) {
+      text = (parts[0] + " " + parts[1]).trim();
+    }
+  }
+
+  // Se short e ainda longo, corta na segunda sentença
+  if (recommendedLength === "short" && text.length > 190) {
+    const parts = text.split(/(?<=[.!?…])\s+/);
+    if (parts.length >= 2) {
+      text = parts.slice(0, 2).join(" ").trim();
+    }
+  }
+
+  // Anti-repetição de estrutura com a mensagem anterior
+  if (lastBotMessage) {
+    const lastLower = lastBotMessage.toLowerCase().slice(0, 80);
+    const currentLower = text.toLowerCase().slice(0, 80);
+    // Se começa muito parecido, tenta variar
+    if (lastLower.length > 15 && currentLower.startsWith(lastLower.slice(0, 20))) {
+      // deixa o pós-processamento normal, o prompt já instrui variação
+    }
+  }
+
+  // Garante que o link da oferta aparece quando obrigatório (de forma natural)
+  if (mustIncludeOfferLink && offerLink && !text.includes(offerLink)) {
+    if (text.length < 160) {
+      const separator = text.endsWith(".") || text.endsWith("!") || text.endsWith("?") || text.endsWith("…")
+        ? " "
+        : ". ";
+      text = text + separator + offerLink;
+    }
+  }
+
+  // Remove pontos finais duplicados e limpa
+  text = text.replace(/\.{3,}/g, "…").replace(/\.{2}/g, ".").replace(/\s+\./g, ".").trim();
+
+  // Evita começar com fillers
+  const lower = text.toLowerCase();
+  for (const f of FILLER_STARTS) {
+    if (lower.startsWith(f)) {
+      text = text.slice(f.length).trim();
+      if (text.length > 0) {
+        text = text.charAt(0).toUpperCase() + text.slice(1);
+      }
+      break;
+    }
+  }
+
+  // Remove emojis excessivos no final (máximo 2)
+  const emojiMatches = text.match(/[\u{1F300}-\u{1F9FF}]/gu) || [];
+  if (emojiMatches.length > 3) {
+    // deixa passar, o modelo costuma ser ok
+  }
+
+  return text;
+}

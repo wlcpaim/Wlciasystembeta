@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden; /* no vertical scroll as required */
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* React Flow overrides for dark theme */
+.react-flow__node {
+  font-family: inherit;
+}
+
+.react-flow__controls {
+  background: #111 !important;
+  border: 1px solid #1f1f1f !important;
+  border-radius: 8px !important;
+}
+
+.react-flow__controls-button {
+  background: #111 !important;
+  border-bottom: 1px solid #1f1f1f !important;
+  fill: #ececec !important;
+}
+
+.react-flow__controls-button:hover {
+  background: #1a1a1a !important;
+}
+
+.react-flow__minimap {
+  background: #0a0a0a !important;
+  border: 1px solid #1f1f1f !important;
+  border-radius: 8px !important;
+}
