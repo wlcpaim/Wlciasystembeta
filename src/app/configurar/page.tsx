@@ -69,6 +69,7 @@ export default function ConfigurarPage() {
   const [geminiKeysText, setGeminiKeysText] = useState("");
   const [geminiKeyCount, setGeminiKeyCount] = useState(0);
   const [tgStatus, setTgStatus] = useState<{ status: Status; message?: string }>({ status: "idle" });
+  const [webhookStatus, setWebhookStatus] = useState<{ status: Status; message?: string }>({ status: "idle" });
   const [gmStatus, setGmStatus] = useState<{ status: Status; message?: string }>({ status: "idle" });
 
   const [activeSpecialist, setActiveSpecialist] = useState<SpecialistKey>("hot");
@@ -242,6 +243,28 @@ export default function ConfigurarPage() {
       }
     } catch {
       setTgStatus({ status: "error", message: "Erro de rede" });
+    }
+  }
+
+  async function activateWebhook() {
+    setWebhookStatus({ status: "loading" });
+    try {
+      const res = await fetch("/api/telegram/set-webhook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        setWebhookStatus({
+          status: "success",
+          message: `Webhook ativo: ${data.webhookUrl || data.info?.url || "ok"}`,
+        });
+      } else {
+        setWebhookStatus({ status: "error", message: data.error || "Falha ao ativar webhook" });
+      }
+    } catch {
+      setWebhookStatus({ status: "error", message: "Erro de rede" });
     }
   }
 
@@ -504,6 +527,29 @@ export default function ConfigurarPage() {
                   {tgStatus.message}
                 </p>
               )}
+
+              <div className="mt-4 border-t border-grok-border pt-3">
+                <p className="mb-2 text-xs text-grok-muted">
+                  No Cloudflare o bot usa <strong>webhook</strong> (sem processo separado).
+                  Depois de conectar o token, ative o webhook uma vez:
+                </p>
+                <button
+                  onClick={activateWebhook}
+                  disabled={webhookStatus.status === "loading"}
+                  className="rounded-lg border border-grok-accent bg-transparent px-4 py-2 text-sm font-medium text-grok-accent hover:bg-grok-accent/10 disabled:opacity-50"
+                >
+                  {webhookStatus.status === "loading" ? "Ativando..." : "Ativar Webhook"}
+                </button>
+                {webhookStatus.message && (
+                  <p
+                    className={`mt-2 text-xs ${
+                      webhookStatus.status === "success" ? "text-grok-accent" : "text-red-400"
+                    }`}
+                  >
+                    {webhookStatus.message}
+                  </p>
+                )}
+              </div>
             </section>
 
             {/* Gemini Multi-Keys */}

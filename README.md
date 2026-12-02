@@ -67,15 +67,33 @@ npx wrangler secret put DATABASE_URL
 npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 ```
 
-## Runner do Telegram
+## Bot do Telegram (duas formas)
 
-`src/bot/runner.ts` executa polling contínuo e tarefas de acompanhamento. Ele não deve ser iniciado dentro de uma requisição do Worker/Pages. Execute-o em uma VPS ou serviço persistente com as mesmas variáveis de ambiente e acesso ao mesmo PostgreSQL:
+### 1. Webhook no Cloudflare (recomendado para deploy)
+
+Após o deploy:
+
+1. Vá em `/configurar` → cole e **Conecte** o token do BotFather.
+2. Clique em **Ativar Webhook**.
+
+Isso registra `https://SEU_DOMINIO/api/telegram/webhook` no Telegram.
+Mensagens (`/start`, texto, mídia) passam a ser processadas pelo Worker.
+
+Endpoint manual:
+```bash
+curl -X POST https://SEU_DOMINIO/api/telegram/set-webhook
+```
+
+### 2. Runner com polling (VPS / serviço persistente)
+
+Necessário se você quiser **follow-ups automáticos** e expiração periódica de PIX em background.
 
 ```bash
 npm run bot
 ```
 
-A API web e o runner compartilham o banco, mas são processos implantados separadamente.
+O runner remove o webhook automaticamente e usa long-polling.
+A API web e o runner compartilham o mesmo PostgreSQL.
 
 ## Armazenamento de mídia
 
