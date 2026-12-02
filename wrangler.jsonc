@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "wlcbot-official",
+  "name": "wlciasystembeta",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": [
@@ -14,8 +14,10 @@
     "enabled": true
   },
   "vars": {
-    "NEXT_PUBLIC_SUPABASE_URL": "https://dafaaqwlaqvwntevhjhp.supabase.co",
-    "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_DMOyRnCwiLzIhBJbeKZH4g_9GIHWrWs",
+    "DATABASE_URL": "postgresql://postgres.bnjvahstqxvsixagovyd:vQ9%23rT7%21mZ2%40Kp8%24Lx4%5ENc6%26Wa1%2AHy5%3FvQ9%23rT7%21mZ2%40Kp8%24Lx4%5ENc6%26Wa1%2AHy5%3FvQ9%23rT7%21mZ2%40Kp8%24Lx4%5ENc6%26Wa1%2AHy5%3F@aws-1-us-east-1.pooler.supabase.com:6543/postgres?pgbouncer=true",
+    "DIRECT_URL": "postgresql://postgres.bnjvahstqxvsixagovyd:vQ9%23rT7%21mZ2%40Kp8%24Lx4%5ENc6%26Wa1%2AHy5%3FvQ9%23rT7%21mZ2%40Kp8%24Lx4%5ENc6%26Wa1%2AHy5%3FvQ9%23rT7%21mZ2%40Kp8%24Lx4%5ENc6%26Wa1%2AHy5%3F@aws-1-us-east-1.pooler.supabase.com:5432/postgres",
+    "NEXT_PUBLIC_SUPABASE_URL": "https://bnjvahstqxvsixagovyd.supabase.co",
+    "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_fV-uq9YnEB7GO6usu9rBFg_3RiWIx46",
     "SUPABASE_STORAGE_BUCKET": "wlc-media"
   }
 }
