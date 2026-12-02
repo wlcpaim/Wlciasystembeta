@@ -160,8 +160,8 @@ export default function LeadsPage() {
             </div>
           </div>
           <div className="flex gap-3 text-sm">
-            <Link href="/" className="text-grok-muted hover:text-grok-text transition">
-              Início
+            <Link href="/dashboard" className="text-grok-muted hover:text-grok-text transition">
+              Dashboard
             </Link>
             <Link href="/configurar" className="text-grok-muted hover:text-grok-text transition">
               Configurar

@@ -9,6 +9,13 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        ink: {
+          950: "#06080c",
+          900: "#0b0f15",
+          800: "#111721",
+          700: "#1a212c",
+          600: "#252e3b",
+        },
         grok: {
           bg: "#0a0a0a",
           surface: "#111111",
@@ -17,6 +24,9 @@ const config: Config = {
           text: "#ececec",
           muted: "#8e8e8e",
         },
+      },
+      fontFamily: {
+        sans: ["ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", "sans-serif"],
       },
       animation: {
         "spin-slow": "spin 3s linear infinite",

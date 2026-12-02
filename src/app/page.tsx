@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { Preload } from "@/components/Preload";
 
@@ -22,7 +23,7 @@ export default function LandingPage() {
         <h1 className="text-2xl font-medium leading-relaxed tracking-tight text-grok-text sm:text-3xl">
           Suas vendas no Telegram automatizadas por agentes especializados.
         </h1>
-        <p className="text-sm text-grok-muted">WlcBot</p>
+        <Link href="/dashboard" className="rounded-xl bg-grok-accent px-6 py-3 text-sm font-medium text-white transition hover:opacity-90">Abrir dashboard</Link>
       </div>
     </main>
   );
