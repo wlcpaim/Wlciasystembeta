@@ -549,6 +549,11 @@ export default function ConfigurarPage() {
                     {webhookStatus.message}
                   </p>
                 )}
+                <p className="mt-3 text-[11px] leading-relaxed text-grok-muted">
+                  Para manter 24h: configure um cron a cada 1 min apontando para{" "}
+                  <code className="mx-1 rounded bg-grok-bg px-1">/api/telegram/keepalive</code>
+                  (ex: cron-job.org). Ele verifica se o bot está online e reconecta sozinho.
+                </p>
               </div>
             </section>
 

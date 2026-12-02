@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "bot": "tsx src/bot/runner.ts",
+    "bot:keepalive": "node scripts/keep-bot-alive.mjs",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:studio": "prisma studio",

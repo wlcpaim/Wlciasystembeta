@@ -1,12 +1,14 @@
 /**
  * Registers the Telegram webhook pointing to this deployment.
  * Call once after deploy (or from /configurar).
+ * Also saves app_public_url in Setting so PIX webhooks use the correct domain.
  *
  * Body (optional): { "url": "https://seu-dominio.com" }
  * If omitted, uses NEXT_PUBLIC_APP_URL or the request host.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { getBotToken } from "@/lib/telegram";
+import { setSetting } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +36,9 @@ export async function POST(req: NextRequest) {
 
     const webhookUrl = `${base}/api/telegram/webhook`;
 
-    // Optional secret for extra safety (Telegram supports secret_token)
+    // Salva a URL pública para o SyncPay (webhook de pagamento) e outros usos
+    await setSetting("app_public_url", base);
+
     const secret = process.env.TELEGRAM_WEBHOOK_SECRET || undefined;
 
     const setRes = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
@@ -43,7 +47,7 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({
         url: webhookUrl,
         allowed_updates: ["message", "callback_query"],
-        drop_pending_updates: true,
+        drop_pending_updates: false, // keepalive não descarta mensagens
         ...(secret ? { secret_token: secret } : {}),
       }),
     });
@@ -57,13 +61,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Confirm
     const infoRes = await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`);
     const info = await infoRes.json();
 
     return NextResponse.json({
       ok: true,
       webhookUrl,
+      appPublicUrl: base,
       telegram: data,
       info: info.result,
     });

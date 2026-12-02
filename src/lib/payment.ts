@@ -175,14 +175,17 @@ export async function createPaymentForLead(params: {
     ? `${params.webhookBaseUrl.replace(/\/$/, "")}/api/webhook/syncpay`
     : undefined;
 
+  // Dados fictícios completos (SyncPay exige name + document + email + phone)
+  // O que importa é gerar o PIX; os dados do "cliente" são só preenchimento obrigatório.
   const charge = await createPixCharge({
     amount: plan.amount,
     description: `${plan.label} — ${params.specialistKey.toUpperCase()}`,
     webhookUrl,
     client: {
-      name: params.displayName || "Cliente Telegram",
+      name: params.displayName || `Cliente ${params.telegramUserId.slice(-6)}`,
       email: `tg${params.telegramUserId}@telegram.local`,
       phone: "11999999999",
+      document: undefined, // syncpay.ts preenche CPF válido automaticamente
     },
   });
 

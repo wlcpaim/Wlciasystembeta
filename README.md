@@ -84,6 +84,22 @@ Endpoint manual:
 curl -X POST https://SEU_DOMINIO/api/telegram/set-webhook
 ```
 
+#### Keepalive 24h (reconecta sozinho a cada 1 min)
+
+O endpoint `/api/telegram/keepalive` verifica se o webhook está online e reconecta se necessário.
+
+**Opção mais fácil (sem servidor):**  
+Crie um job em [cron-job.org](https://cron-job.org) (grátis) apontando:
+
+- URL: `https://SEU_DOMINIO/api/telegram/keepalive`
+- Intervalo: a cada 1 minuto
+- Método: GET
+
+**Ou script local/VPS:**
+```bash
+* * * * * node /caminho/scripts/keep-bot-alive.mjs https://SEU_DOMINIO
+```
+
 ### 2. Runner com polling (VPS / serviço persistente)
 
 Necessário se você quiser **follow-ups automáticos** e expiração periódica de PIX em background.
@@ -94,6 +110,13 @@ npm run bot
 
 O runner remove o webhook automaticamente e usa long-polling.
 A API web e o runner compartilham o mesmo PostgreSQL.
+
+### SyncPay (PIX)
+
+Campos obrigatórios da API (`name`, `document/CPF`, `email`, `phone`) são preenchidos automaticamente com dados fictícios válidos.  
+Não é necessário pedir CPF/e-mail/telefone ao lead. Basta ter `client_id` + `client_secret` salvos no painel.
+
+O webhook de pagamento fica em `/api/webhook/syncpay` e usa a URL pública salva ao ativar o webhook do Telegram.
 
 ## Armazenamento de mídia
 

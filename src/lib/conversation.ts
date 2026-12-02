@@ -338,7 +338,11 @@ Não repita estrutura nem frases.
   if (shouldCreatePix) {
     const existing = await getPendingPayment(conv.id);
     if (!existing) {
+      // Prioridade: URL salva no painel (set-webhook) > env > localhost
+      const { getSetting } = await import("./db");
+      const storedUrl = await getSetting("app_public_url");
       const webhookBase =
+        storedUrl ||
         process.env.NEXT_PUBLIC_APP_URL ||
         process.env.APP_URL ||
         "http://localhost:3000";
