@@ -30,7 +30,7 @@ async function checkSupabaseApi(): Promise<Check> {
 function describeDb(): string {
   try {
     const u = new URL(process.env.DATABASE_URL || "");
-    return `${u.username}@${u.hostname}:${u.port} (senha ${decodeURIComponent(u.password).length} caracteres)`;
+    return `${u.username}@${u.hostname}:${u.port} (senha ${(process.env.DB_PASSWORD || decodeURIComponent(u.password)).length} caracteres, origem: ${process.env.DB_PASSWORD ? "DB_PASSWORD" : "URL"})`;
   } catch {
     return "DATABASE_URL inválida";
   }

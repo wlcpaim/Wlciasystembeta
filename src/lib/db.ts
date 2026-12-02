@@ -11,9 +11,18 @@ function createPrismaClient() {
     throw new Error("DATABASE_URL não configurada. Defina a conexão PostgreSQL do Supabase.");
   }
 
+  // Host/usuário vêm da DATABASE_URL; a senha vem do segredo DB_PASSWORD
+  // (se não existir, usa a senha que estiver dentro da própria URL).
+  const u = new URL(connectionString);
+  const password = process.env.DB_PASSWORD || decodeURIComponent(u.password);
+
   // Supabase exige SSL; sem isso dá "ESSLREQUIRED"
   const adapter = new PrismaPg({
-    connectionString,
+    host: u.hostname,
+    port: Number(u.port || 5432),
+    user: decodeURIComponent(u.username),
+    password,
+    database: u.pathname.replace(/^\//, "") || "postgres",
     ssl: { rejectUnauthorized: false },
     max: 1,
     connectionTimeoutMillis: 10000,
