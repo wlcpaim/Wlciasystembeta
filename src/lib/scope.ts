@@ -3,7 +3,7 @@
  * com a chave "<especialista>@<botId>". Sem bot (legado/principal) = chave pura.
  */
 import type { NextRequest } from "next/server";
-import { prisma, getSetting } from "./db";
+import { prisma, getSetting, setSetting } from "./db";
 import { systemLog } from "./system-log";
 
 export const SPECS = ["hot", "mkt", "linkhot", "freefire"];
@@ -19,38 +19,64 @@ export function botFromReq(req: NextRequest): string | null {
 
 const seen = new Set<string>();
 
-/** Clona a config base para o bot UMA vez (marcador persistente). Depois disso, cada bot edita só o seu. */
+/**
+ * Clona a config base para o bot, tabela por tabela (cada uma com seu marcador/trava).
+ * Uma tabela com problema não impede as outras; nunca lança. O que faltar é refeito na próxima chamada.
+ */
 export async function ensureBotConfig(botId?: string | null) {
   if (!botId || seen.has(botId)) return;
-  const marker = `botcfg:${botId}`;
-  try {
-    await prisma.setting.create({ data: { key: marker, value: "1" } });
-  } catch (e) {
-    if (await getSetting(marker)) seen.add(botId); // já clonado de fato
-    else throw e; // erro real (ex.: banco) — quem chamou decide
-    return;
-  }
+  if (await getSetting(`botcfg:${botId}`).catch(() => null)) { seen.add(botId); return; }
   const sfx = `@${botId}`;
   const where = { specialistKey: { in: SPECS } };
-  try {
-    const [pe, of, pc, me, pb] = await Promise.all([
-      prisma.persona.findMany({ where }),
-      prisma.offer.findMany({ where }),
-      prisma.planConfig.findMany({ where }),
-      prisma.media.findMany({ where }),
-      prisma.planButton.findMany({ where }),
-    ]);
-    const k = (r: { specialistKey: string }) => r.specialistKey + sfx;
-    // sequencial (uma conexão por requisição no Worker)
-    if (pe.length) await prisma.persona.createMany({ data: pe.map(({ id, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })), skipDuplicates: true });
-    if (of.length) await prisma.offer.createMany({ data: of.map(({ id, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })), skipDuplicates: true });
-    if (pc.length) await prisma.planConfig.createMany({ data: pc.map(({ id, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })), skipDuplicates: true });
-    if (me.length) await prisma.media.createMany({ data: me.map(({ id, createdAt, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })) });
-    if (pb.length) await prisma.planButton.createMany({ data: pb.map(({ id, createdAt, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })) });
+  const k = (r: { specialistKey: string }) => r.specialistKey + sfx;
+
+  const steps: Record<string, () => Promise<void>> = {
+    persona: async () => {
+      const rows = await prisma.persona.findMany({ where });
+      if (rows.length) await prisma.persona.createMany({ data: rows.map(({ id, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })), skipDuplicates: true });
+      // espécie sem persona na base: grava o treino padrão do código no contêiner do bot
+      const [hot, mkt, linkhot, freefire] = await Promise.all([import("./agents/hot"), import("./agents/mkt"), import("./agents/linkhot"), import("./agents/freefire")]);
+      for (const m of [hot, mkt, linkhot, freefire]) await m.getOrCreatePersona(`${m.SPECIALIST_KEY}${sfx}`);
+    },
+    offer: async () => {
+      const rows = await prisma.offer.findMany({ where });
+      if (rows.length) await prisma.offer.createMany({ data: rows.map(({ id, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })), skipDuplicates: true });
+    },
+    plan: async () => {
+      const rows = await prisma.planConfig.findMany({ where });
+      if (rows.length) await prisma.planConfig.createMany({ data: rows.map(({ id, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })), skipDuplicates: true });
+    },
+    media: async () => {
+      const rows = await prisma.media.findMany({ where });
+      if (rows.length) await prisma.media.createMany({ data: rows.map(({ id, createdAt, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })) });
+    },
+    buttons: async () => {
+      const rows = await prisma.planButton.findMany({ where });
+      if (rows.length) await prisma.planButton.createMany({ data: rows.map(({ id, createdAt, updatedAt, ...r }) => ({ ...r, specialistKey: k(r) })) });
+    },
+  };
+
+  let allOk = true;
+  for (const [name, run] of Object.entries(steps)) {
+    const marker = `botcfg:${botId}:${name}`;
+    try {
+      await prisma.setting.create({ data: { key: marker, value: "1" } }); // trava + marcador
+    } catch {
+      if (await getSetting(marker).catch(() => null)) continue; // já clonado/em andamento
+      allOk = false;
+      continue;
+    }
+    try {
+      await run();
+    } catch (e) {
+      allOk = false;
+      await prisma.setting.deleteMany({ where: { key: marker } }).catch(() => {});
+      await systemLog("error", "scope.clone", `${name}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 400), { botId }).catch(() => {});
+    }
+  }
+  if (allOk) {
+    await setSetting(`botcfg:${botId}`, "1").catch(() => {});
     seen.add(botId);
-  } catch (e) {
-    await prisma.setting.deleteMany({ where: { key: marker } }).catch(() => {});
-    throw e;
   }
 }
 

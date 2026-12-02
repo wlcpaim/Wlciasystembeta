@@ -63,6 +63,12 @@ export default function LogPage() {
     a.href = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
     a.download = name; a.click(); URL.revokeObjectURL(a.href);
   }
+  async function fixDb() {
+    const r = await fetch("/api/admin/migrate", { method: "POST" });
+    const j = await r.json().catch(() => null);
+    flash(j?.ok ? "Banco corrigido" : `Falhou: ${j?.results?.find((x: { ok: boolean }) => !x.ok)?.error || r.status}`);
+    load();
+  }
   async function clearLogs() {
     if (!confirm("Limpar todos os logs?")) return;
     await fetch("/api/system-log", { method: "DELETE" });
@@ -86,6 +92,9 @@ export default function LogPage() {
         <button className={btn} disabled={!d} onClick={() => copy(json(), "JSON")}>Copiar JSON</button>
         <button className={btn} disabled={!d} onClick={() => download(md(), `relatorio-${stamp}.md`, "text/markdown")}>Baixar .md</button>
         <button className={btn} disabled={!d} onClick={() => download(json(), `relatorio-${stamp}.json`, "application/json")}>Baixar .json</button>
+        {d?.checks.some((c) => c.area === "Banco" && c.status === "error") && (
+          <button className={`${btn} border-amber-500/50 text-amber-300`} onClick={fixDb}>Corrigir banco</button>
+        )}
         <button className={`${btn} ml-auto text-red-300`} onClick={clearLogs}>Limpar</button>
       </div>
       {note && <p className="text-sm text-grok-accent">{note}</p>}

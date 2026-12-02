@@ -268,7 +268,16 @@ export async function generateWithPersona(
         });
         return Promise.race([
           (async () => {
-            const chat = model.startChat({ history });
+            // Gemini exige que o histórico comece com "user" e alterne os papéis
+            const clean: typeof history = [];
+            for (const h of history) {
+              if (!clean.length && h.role !== "user") continue;
+              if (clean.length && clean[clean.length - 1].role === h.role) {
+                clean[clean.length - 1] = { role: h.role, parts: [{ text: `${clean[clean.length - 1].parts[0]?.text ?? ""}\n${h.parts[0]?.text ?? ""}` }] };
+              } else clean.push(h);
+            }
+            if (clean.length && clean[clean.length - 1].role === "user") clean.pop();
+            const chat = model.startChat({ history: clean });
             return chat.sendMessage(userMessage);
           })(),
           new Promise<never>((_, reject) =>
