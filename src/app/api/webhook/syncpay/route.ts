@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import { getBotToken } from "@/lib/telegram";
 import { Telegraf } from "telegraf";
 
+export const dynamic = "force-dynamic";
+
 /**
  * Webhook SyncPay — confirma pagamento e entrega
  * Configure a URL pública: https://SEU_DOMINIO/api/webhook/syncpay

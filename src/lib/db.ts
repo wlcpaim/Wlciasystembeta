@@ -18,9 +18,21 @@ function createPrismaClient() {
   });
 }
 
-export const prisma = globalForPrisma.prisma ?? createPrismaClient();
+function getPrisma(): PrismaClient {
+  if (!globalForPrisma.prisma) {
+    globalForPrisma.prisma = createPrismaClient();
+  }
+  return globalForPrisma.prisma;
+}
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+// Lazy: o cliente só é criado na primeira query (não no build).
+export const prisma = new Proxy({} as PrismaClient, {
+  get(_t, prop) {
+    const client = getPrisma() as any;
+    const v = client[prop];
+    return typeof v === "function" ? v.bind(client) : v;
+  },
+});
 
 export async function getSetting(key: string): Promise<string | null> {
   const row = await prisma.setting.findUnique({ where: { key } });

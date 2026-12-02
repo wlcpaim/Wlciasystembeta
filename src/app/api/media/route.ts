@@ -3,6 +3,8 @@ import { listMedia, addMedia, deleteMedia, toggleMedia } from "@/lib/media";
 import { randomUUID } from "crypto";
 import { getMediaBucket, getSupabaseAdmin } from "@/lib/supabase/admin";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req: NextRequest) {
   try {
     const specialist = req.nextUrl.searchParams.get("specialist") || undefined;

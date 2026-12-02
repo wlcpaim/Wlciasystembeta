@@ -3,6 +3,8 @@ import { getSetting } from "@/lib/db";
 import { getPersona, getActiveSpecialistKey, listSpecialists, SpecialistKey } from "@/lib/agents";
 import { getGeminiKeys } from "@/lib/gemini";
 
+export const dynamic = "force-dynamic";
+
 function personaPayload(p: Awaited<ReturnType<typeof getPersona>>) {
   return {
     name: p.name,

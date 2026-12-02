@@ -5,6 +5,8 @@ import {
   validateSyncPayCredentials,
 } from "@/lib/syncpay";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     const { clientId, clientSecret } = await getSyncPayCredentials();
