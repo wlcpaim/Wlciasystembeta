@@ -109,16 +109,18 @@ export async function getOrCreatePersona(): Promise<PersonaConfig> {
     });
   }
 
-  return {
-    name: persona.name,
-    personality: persona.personality,
-    languageStyle: persona.languageStyle,
-    communicationStyle: persona.communicationStyle,
-    attendanceBehavior: persona.attendanceBehavior,
-    commercialInstructions: persona.commercialInstructions,
-    contextRules: persona.contextRules,
-    systemPrompt: persona.systemPrompt,
+  const merged: PersonaConfig = {
+    name: persona.name || DEFAULT_PERSONA.name,
+    personality: persona.personality || DEFAULT_PERSONA.personality,
+    languageStyle: persona.languageStyle || DEFAULT_PERSONA.languageStyle,
+    communicationStyle: persona.communicationStyle || DEFAULT_PERSONA.communicationStyle,
+    attendanceBehavior: persona.attendanceBehavior || DEFAULT_PERSONA.attendanceBehavior,
+    commercialInstructions: persona.commercialInstructions || DEFAULT_PERSONA.commercialInstructions,
+    contextRules: persona.contextRules || DEFAULT_PERSONA.contextRules,
+    systemPrompt: "",
   };
+  // O prompt vem sempre do código atual (buildSystemPrompt), nunca de um texto antigo salvo no banco
+  return { ...merged, systemPrompt: buildSystemPrompt(merged) };
 }
 
 export async function updatePersona(
@@ -144,4 +146,25 @@ export async function updatePersona(
     contextRules: persona.contextRules,
     systemPrompt: persona.systemPrompt,
   };
+}
+
+/** Regrava no banco o treino padrão que está no código (sobrescreve a persona salva). */
+export async function resetPersonaToDefault(): Promise<PersonaConfig> {
+  const systemPrompt = buildSystemPrompt(DEFAULT_PERSONA);
+  const data = {
+    name: DEFAULT_PERSONA.name,
+    personality: DEFAULT_PERSONA.personality,
+    languageStyle: DEFAULT_PERSONA.languageStyle,
+    communicationStyle: DEFAULT_PERSONA.communicationStyle,
+    attendanceBehavior: DEFAULT_PERSONA.attendanceBehavior,
+    commercialInstructions: DEFAULT_PERSONA.commercialInstructions,
+    contextRules: DEFAULT_PERSONA.contextRules,
+    systemPrompt,
+  };
+  await prisma.persona.upsert({
+    where: { specialistKey: SPECIALIST_KEY },
+    update: data,
+    create: { specialistKey: SPECIALIST_KEY, ...data },
+  });
+  return { ...DEFAULT_PERSONA, systemPrompt };
 }

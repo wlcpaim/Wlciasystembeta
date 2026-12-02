@@ -12,7 +12,16 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { getSetting, setSetting } from "./db";
 
-export const GEMINI_MODEL = "gemini-2.0-flash";
+// Modelos em ordem de preferência. Se um for desligado (404), o próximo é usado automaticamente.
+export const GEMINI_MODELS = ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"];
+let modelIdx = 0;
+export const GEMINI_MODEL = GEMINI_MODELS[0];
+function currentModel() {
+  return GEMINI_MODELS[Math.min(modelIdx, GEMINI_MODELS.length - 1)];
+}
+function isModelGone(msg: string) {
+  return /404|not found|no longer|not supported for generatecontent/i.test(msg);
+}
 
 type KeyHealth = {
   uses: number;
@@ -152,14 +161,25 @@ export async function validateGeminiKey(apiKey: string): Promise<{
 }> {
   try {
     const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: GEMINI_MODEL });
-    const result = await model.generateContent("Responda apenas: OK");
-    const text = result.response.text();
-    if (!text) return { ok: false, error: "Resposta vazia da API" };
-    // não conta como "use" de conversa — só valida
-    getHealth(apiKey).lastSuccessAt = Date.now();
-    getHealth(apiKey).cooldownUntil = 0;
-    return { ok: true, models: [GEMINI_MODEL] };
+    let lastErr: unknown = null;
+    for (let i = modelIdx; i < GEMINI_MODELS.length; i++) {
+      try {
+        const model = genAI.getGenerativeModel({ model: GEMINI_MODELS[i] });
+        const result = await model.generateContent("Responda apenas: OK");
+        const text = result.response.text();
+        if (!text) return { ok: false, error: "Resposta vazia da API" };
+        modelIdx = i;
+        // não conta como "use" de conversa — só valida
+        getHealth(apiKey).lastSuccessAt = Date.now();
+        getHealth(apiKey).cooldownUntil = 0;
+        return { ok: true, models: [GEMINI_MODELS[i]] };
+      } catch (e) {
+        lastErr = e;
+        const m = e instanceof Error ? e.message : String(e);
+        if (!isModelGone(m)) throw e;
+      }
+    }
+    throw lastErr;
   } catch (err: unknown) {
     const message =
       err instanceof Error ? err.message : "Chave inválida ou falha de conexão com Gemini";
@@ -223,7 +243,7 @@ export async function generateWithPersona(
     try {
       const client = new GoogleGenerativeAI(key);
       const model = client.getGenerativeModel({
-        model: GEMINI_MODEL,
+        model: currentModel(),
         systemInstruction: systemPrompt,
       });
 
@@ -248,6 +268,13 @@ export async function generateWithPersona(
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err));
       const msg = lastError.message.toLowerCase();
+
+      // Modelo desligado/inexistente: passa para o próximo modelo e repete a mesma key
+      if (isModelGone(msg) && modelIdx < GEMINI_MODELS.length - 1) {
+        modelIdx += 1;
+        attempt -= 1;
+        continue;
+      }
       const isQuota =
         msg.includes("429") ||
         msg.includes("quota") ||

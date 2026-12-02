@@ -288,6 +288,29 @@ export default function ConfigurarPage() {
     }
   }
 
+  async function resetTraining() {
+    if (!window.confirm("Isso substitui as 4 personas salvas no banco pelo treino que está no código. Continuar?")) return;
+    setPersonaStatus("loading");
+    try {
+      const res = await fetch("/api/agents/reset", { method: "POST" });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setPersonas({
+          hot: { ...emptyPersona, ...(data.personas?.hot || {}) },
+          mkt: { ...emptyPersona, ...(data.personas?.mkt || {}) },
+          linkhot: { ...emptyPersona, ...(data.personas?.linkhot || {}) },
+          freefire: { ...emptyPersona, ...(data.personas?.freefire || {}) },
+        });
+        setPersonaStatus("success");
+        setTimeout(() => setPersonaStatus("idle"), 2000);
+      } else {
+        setPersonaStatus("error");
+      }
+    } catch {
+      setPersonaStatus("error");
+    }
+  }
+
   function updatePersonaField(field: keyof PersonaForm, value: string) {
     setPersonas((prev) => ({
       ...prev,
@@ -619,6 +642,13 @@ export default function ConfigurarPage() {
                     Salvar e ativar
                   </button>
                 )}
+                <button
+                  onClick={resetTraining}
+                  disabled={personaStatus === "loading"}
+                  className="rounded-lg border border-grok-border bg-grok-bg px-4 py-2 text-sm font-medium text-grok-text disabled:opacity-50"
+                >
+                  Preencher treino do código
+                </button>
               </div>
             </section>
           </div>
