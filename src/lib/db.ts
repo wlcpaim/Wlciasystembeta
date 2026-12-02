@@ -11,7 +11,11 @@ function createPrismaClient() {
     throw new Error("DATABASE_URL não configurada. Defina a conexão PostgreSQL do Supabase.");
   }
 
-  const adapter = new PrismaPg({ connectionString });
+  // Supabase exige SSL; sem isso dá "ESSLREQUIRED"
+  const adapter = new PrismaPg({
+    connectionString,
+    ssl: { rejectUnauthorized: false },
+  });
   return new PrismaClient({
     adapter,
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
