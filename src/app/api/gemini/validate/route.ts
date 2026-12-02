@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { botFromReq } from "@/lib/scope";
 import {
   validateAndFilterKeys,
   setGeminiKeys,
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+    const bot = botFromReq(req); // robô selecionado no painel (vazio = pool geral)
 
     let keys: string[] = [];
     if (typeof body.apiKey === "string") {
@@ -47,15 +49,17 @@ export async function POST(req: NextRequest) {
     if (body.replace === true) {
       finalKeys = valid;
     } else {
-      const existing = await getGeminiKeys();
+      const existing = await getGeminiKeys(bot);
       finalKeys = [...new Set([...existing, ...valid])];
     }
 
-    await setGeminiKeys(finalKeys);
+    await setGeminiKeys(finalKeys, bot);
 
     return NextResponse.json({
       ok: true,
-      message: `${valid.length} key(s) válida(s). Total no pool: ${finalKeys.length}`,
+      message: bot
+        ? `${valid.length} key(s) válida(s). Exclusivas deste robô: ${finalKeys.length}`
+        : `${valid.length} key(s) válida(s). Total no pool: ${finalKeys.length}`,
       validCount: valid.length,
       totalKeys: finalKeys.length,
       invalid,
@@ -67,15 +71,17 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const keys = await getGeminiKeys();
+    const bot = botFromReq(req);
+    const keys = await getGeminiKeys(bot);
     const health = getGeminiHealthStatus();
     return NextResponse.json({
       count: keys.length,
       keys: keys.map((k) => k.slice(0, 8) + "…" + k.slice(-4)),
       health,
-      strategy: "least-used + failover",
+      scope: bot ? "bot" : "geral",
+      strategy: "por robô + afinidade por lead + failover",
     });
   } catch {
     return NextResponse.json({ count: 0, keys: [], health: [] });

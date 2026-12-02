@@ -68,17 +68,20 @@ export async function getOrCreateConversation(
     try {
       conv = await prisma.conversation.create({ data, include: { messages: true } });
     } catch (e) {
-      // Índice antigo (1 conversa por usuário) ou corrida entre webhooks:
-      // corrige o banco sozinho, reaproveita a conversa deste robô ou recria.
+      // Corrida entre webhooks (retentativa do Telegram / outra instância): a conversa
+      // deste robô já foi criada por outra requisição, então só reaproveita.
       if (!isSchemaError(e)) throw e;
-      await ensureSchemaOnce();
       const again = await prisma.conversation.findFirst({
         where: { telegramUserId, chatId, botId: meta?.botId ?? null },
         include: { messages: recentMessages },
       });
-      conv = again
-        ? chronological(again)
-        : await prisma.conversation.create({ data, include: { messages: true } });
+      if (again) {
+        conv = chronological(again);
+      } else {
+        // Não existe de fato: é índice antigo/tabela faltando. Corrige o banco e recria.
+        await ensureSchemaOnce();
+        conv = await prisma.conversation.create({ data, include: { messages: true } });
+      }
     }
   } else {
     // Atualiza nome/gênero se ainda não tinha
@@ -388,7 +391,8 @@ Não repita estrutura nem frases.
   const rawReply = await generateWithPersona(
     persona.systemPrompt + dynamicContext,
     history,
-    params.text
+    params.text,
+    { botId: conv.botId ?? params.botId ?? null, leadKey: conv.id }
   );
 
   const mustIncludeLink =

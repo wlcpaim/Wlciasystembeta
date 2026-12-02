@@ -1,12 +1,13 @@
 /**
- * Gemini Multi-API — Funil inteligente de keys
+ * Gemini Multi-API — Funil de keys pensado em escala
  *
- * - Aceita N keys
- * - Escolhe a MENOS usada entre as saudáveis (load balance real)
- * - Failover automático em quota/429/timeout
- * - Cooldown por key
- * - Timeout por tentativa (não deixa lead esperando)
- * - Contadores de uso em memória + snapshot em Setting
+ * - Keys EXCLUSIVAS por robô (gemini_api_keys@<botId>) + pool geral como reserva
+ * - Afinidade por lead: a mesma conversa sempre começa pela mesma key (hash do lead),
+ *   e leads diferentes se espalham entre as keys (sem depender de contador em memória,
+ *   que no Worker reinicia a cada instância e fazia TODO mundo cair na 1ª key)
+ * - Cada chamada monta um chat novo só com o histórico daquele lead (a API Gemini é sem sessão)
+ * - Failover limitado (MAX_ATTEMPTS) em quota/429/timeout; key inválida fica de fora por mais tempo
+ * - Leitura das keys em cache curto (menos consultas ao banco por mensagem)
  */
 
 import { GoogleGenerativeAI } from "@google/generative-ai";
@@ -57,6 +58,9 @@ type KeyHealth = {
 
 const healthMap = new Map<string, KeyHealth>();
 const COOLDOWN_MS = 40_000;
+const INVALID_COOLDOWN_MS = 10 * 60_000; // key recusada (403/401/inválida): não insistir
+const MAX_ATTEMPTS = 4; // tentativas por mensagem (evita fila de timeouts com muitas keys)
+const POOL_TTL_MS = 30_000;
 const MAX_FAILURES_BEFORE_COOLDOWN = 2;
 const PER_ATTEMPT_TIMEOUT_MS = 11_000;
 
@@ -84,7 +88,7 @@ function markSuccess(key: string) {
   h.lastUsedAt = Date.now();
   h.cooldownUntil = 0;
   // snapshot leve a cada 5 usos
-  if (h.uses % 5 === 0) {
+  if (h.uses % 25 === 0) {
     void persistHealthSnapshot();
   }
 }
@@ -112,11 +116,13 @@ export async function loadHealthSnapshot() {
   } catch {}
 }
 
-function markFailure(key: string, isQuota: boolean) {
+function markFailure(key: string, isQuota: boolean, isInvalid = false) {
   const h = getHealth(key);
   h.failures += 1;
   h.lastFailAt = Date.now();
-  if (isQuota || h.failures >= MAX_FAILURES_BEFORE_COOLDOWN) {
+  if (isInvalid) {
+    h.cooldownUntil = Date.now() + INVALID_COOLDOWN_MS;
+  } else if (isQuota || h.failures >= MAX_FAILURES_BEFORE_COOLDOWN) {
     h.cooldownUntil = Date.now() + COOLDOWN_MS;
   }
 }
@@ -125,55 +131,97 @@ function isAvailable(key: string): boolean {
   return Date.now() >= getHealth(key).cooldownUntil;
 }
 
-export async function getGeminiKeys(): Promise<string[]> {
-  const raw = await getSetting("gemini_api_keys");
-  if (!raw) {
-    const single = await getSetting("gemini_api_key");
-    if (single) return [single];
-    return [];
-  }
+function parseKeys(raw: string | null): string[] {
+  if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return parsed.filter((k) => typeof k === "string" && k.trim().length > 10);
-    }
+    if (Array.isArray(parsed)) return parsed.filter((k) => typeof k === "string" && k.trim().length > 10);
   } catch {}
   return [];
 }
 
-export async function setGeminiKeys(keys: string[]): Promise<void> {
-  const cleaned = [...new Set(keys.map((k) => k.trim()).filter((k) => k.length > 10))];
-  await setSetting("gemini_api_keys", JSON.stringify(cleaned));
-  if (cleaned.length > 0) {
-    await setSetting("gemini_api_key", cleaned[0]);
-  } else {
-    await setSetting("gemini_api_key", "");
+const botKeyName = (botId: string) => `gemini_api_keys@${botId}`;
+
+/**
+ * Keys salvas. Sem botId = pool geral; com botId = só as keys EXCLUSIVAS desse robô.
+ * (sem cache: usado pelo painel, que precisa ver o que acabou de salvar)
+ */
+export async function getGeminiKeys(botId?: string | null): Promise<string[]> {
+  if (botId) return parseKeys(await getSetting(botKeyName(botId)));
+  const raw = await getSetting("gemini_api_keys");
+  if (!raw) {
+    const single = await getSetting("gemini_api_key");
+    return single ? [single] : [];
   }
+  return parseKeys(raw);
+}
+
+const clean = (keys: string[]) => [...new Set(keys.map((k) => k.trim()).filter((k) => k.length > 10))];
+const poolCache = new Map<string, { at: number; keys: string[] }>();
+
+export async function setGeminiKeys(keys: string[], botId?: string | null): Promise<void> {
+  const cleaned = clean(keys);
+  if (botId) {
+    await setSetting(botKeyName(botId), JSON.stringify(cleaned));
+    poolCache.delete(botId);
+    return;
+  }
+  await setSetting("gemini_api_keys", JSON.stringify(cleaned));
+  await setSetting("gemini_api_key", cleaned[0] || "");
+  poolCache.delete("");
+}
+
+/** Leitura com cache curto (hot path do atendimento) */
+async function getKeysCached(botId?: string | null): Promise<string[]> {
+  const id = botId || "";
+  const hit = poolCache.get(id);
+  if (hit && Date.now() - hit.at < POOL_TTL_MS) return hit.keys;
+  const keys = await getGeminiKeys(botId || null).catch(() => hit?.keys || []);
+  poolCache.set(id, { at: Date.now(), keys });
+  return keys;
+}
+
+// Hash estável (FNV-1a) para espalhar leads entre as keys
+function hash(str: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/** Gira a lista a partir da posição do lead: mesmo lead → mesma key primeiro; leads diferentes → keys diferentes */
+function rotateByLead(keys: string[], leadKey?: string): string[] {
+  if (keys.length < 2) return keys;
+  const start = (leadKey ? hash(leadKey) : Math.floor(Math.random() * keys.length)) % keys.length;
+  return [...keys.slice(start), ...keys.slice(0, start)];
 }
 
 /**
- * Ordena keys por: disponíveis primeiro → menos usadas → usada há mais tempo
- * = funil inteligente: a mensagem passa pela key menos carregada
+ * Ordem de tentativa: keys do robô (saudáveis) → pool geral (saudável) → as que estão esfriando.
+ * Cada grupo é girado pela afinidade do lead.
  */
+export async function getKeyOrder(botId?: string | null, leadKey?: string): Promise<string[]> {
+  const own = botId ? await getKeysCached(botId) : [];
+  const shared = (await getKeysCached(null)).filter((k) => !own.includes(k));
+  const split = (list: string[]) => {
+    const rot = rotateByLead(list, leadKey);
+    return { ok: rot.filter(isAvailable), cool: rot.filter((k) => !isAvailable(k)) };
+  };
+  const a = split(own);
+  const b = split(shared);
+  const cooling = [...a.cool, ...b.cool].sort((x, y) => getHealth(x).cooldownUntil - getHealth(y).cooldownUntil);
+  return [...a.ok, ...b.ok, ...cooling];
+}
+
+/** Compat: ordem global (sem robô/lead) */
 export async function getAvailableKeysSorted(): Promise<string[]> {
-  const all = await getGeminiKeys();
-  if (all.length === 0) return [];
-
-  const available = all.filter(isAvailable);
-  const pool = available.length > 0 ? available : all; // se todas em cooldown, usa a que esfria primeiro
-
-  return pool.sort((a, b) => {
-    const ha = getHealth(a);
-    const hb = getHealth(b);
-    // 1) menos usos
-    if (ha.uses !== hb.uses) return ha.uses - hb.uses;
-    // 2) usada há mais tempo
-    return ha.lastUsedAt - hb.lastUsedAt;
-  });
+  return getKeyOrder(null);
 }
 
 export async function getGeminiApiKey(): Promise<string | null> {
-  const keys = await getAvailableKeysSorted();
+  const keys = await getKeyOrder(null);
   return keys[0] || null;
 }
 
@@ -242,21 +290,24 @@ export async function createGeminiClient(): Promise<GoogleGenerativeAI | null> {
 }
 
 /**
- * Gera resposta com funil de keys (menos usada primeiro) + failover total
+ * Gera resposta num chat novo e isolado (histórico só deste lead).
+ * opts.botId  → usa primeiro as keys exclusivas do robô
+ * opts.leadKey → afinidade: o mesmo lead começa sempre pela mesma key
  */
 export async function generateWithPersona(
   systemPrompt: string,
   history: { role: "user" | "model"; parts: { text: string }[] }[],
-  userMessage: string
+  userMessage: string,
+  opts?: { botId?: string | null; leadKey?: string }
 ): Promise<string> {
-  const keys = await getAvailableKeysSorted();
+  const keys = await getKeyOrder(opts?.botId, opts?.leadKey ? `${opts.botId || ""}:${opts.leadKey}` : undefined);
   if (keys.length === 0) {
     throw new Error("Nenhuma Gemini API Key disponível");
   }
 
   let lastError: Error | null = null;
 
-  for (let attempt = 0; attempt < keys.length; attempt++) {
+  for (let attempt = 0; attempt < Math.min(keys.length, MAX_ATTEMPTS); attempt++) {
     const key = keys[attempt];
     try {
       const client = new GoogleGenerativeAI(key);
@@ -269,15 +320,15 @@ export async function generateWithPersona(
         return Promise.race([
           (async () => {
             // Gemini exige que o histórico comece com "user" e alterne os papéis
-            const clean: typeof history = [];
+            const turns: typeof history = [];
             for (const h of history) {
-              if (!clean.length && h.role !== "user") continue;
-              if (clean.length && clean[clean.length - 1].role === h.role) {
-                clean[clean.length - 1] = { role: h.role, parts: [{ text: `${clean[clean.length - 1].parts[0]?.text ?? ""}\n${h.parts[0]?.text ?? ""}` }] };
-              } else clean.push(h);
+              if (!turns.length && h.role !== "user") continue;
+              if (turns.length && turns[turns.length - 1].role === h.role) {
+                turns[turns.length - 1] = { role: h.role, parts: [{ text: `${turns[turns.length - 1].parts[0]?.text ?? ""}\n${h.parts[0]?.text ?? ""}` }] };
+              } else turns.push(h);
             }
-            if (clean.length && clean[clean.length - 1].role === "user") clean.pop();
-            const chat = model.startChat({ history: clean });
+            if (turns.length && turns[turns.length - 1].role === "user") turns.pop();
+            const chat = model.startChat({ history: turns });
             return chat.sendMessage(userMessage);
           })(),
           new Promise<never>((_, reject) =>
@@ -305,7 +356,8 @@ export async function generateWithPersona(
         msg.includes("resource") ||
         msg.includes("timeout_gemini");
 
-      markFailure(key, isQuota);
+      const isInvalid = /403|401|api key not valid|api_key_invalid|permission|blocked|dormant/i.test(msg);
+      markFailure(key, isQuota, isInvalid);
       continue;
     }
   }

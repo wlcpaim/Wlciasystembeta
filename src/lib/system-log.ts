@@ -15,7 +15,26 @@ export type SystemLogEntry = {
   meta?: Record<string, unknown>;
 };
 
+// ID do build (definido no next.config). Muda a cada atualização do projeto.
+const BUILD = process.env.WLC_BUILD_ID || "";
+let freshChecked = false;
+
+/** Primeira leitura/escrita após um novo deploy: apaga os logs antigos. */
+async function ensureFreshLogs() {
+  if (freshChecked || !BUILD) return;
+  freshChecked = true;
+  try {
+    if ((await getSetting("log_build")) !== BUILD) {
+      await setSetting("log_build", BUILD);
+      await setSetting(KEY, "[]");
+    }
+  } catch {
+    freshChecked = false; // tenta de novo na próxima chamada
+  }
+}
+
 async function readAll(): Promise<SystemLogEntry[]> {
+  await ensureFreshLogs();
   try {
     const raw = await getSetting(KEY);
     if (!raw) return [];

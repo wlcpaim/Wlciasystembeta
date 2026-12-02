@@ -50,7 +50,8 @@ Tom: ${specialistKey === "hot" ? "provocativo e leve" : "humano e profissional"}
     return await generateWithPersona(
       followUpPrompt,
       history,
-      "[Lead sumiu. Mensagem curta de reengajamento]"
+      "[Lead sumiu. Mensagem curta de reengajamento]",
+      { botId: conversation.botId ?? null, leadKey: conversation.id }
     );
   } catch {
     if (specialistKey === "hot") {

@@ -73,6 +73,7 @@ function ConfigurarInner() {
     if (t === "conexoes" || t === "agentes" || t === "oferta" || t === "planos" || t === "midia") setMainTab(t);
   }, []);
   const [geminiKeysText, setGeminiKeysText] = useState("");
+  const [geminiScope, setGeminiScope] = useState<"geral" | "bot">("geral");
   const [geminiKeyCount, setGeminiKeyCount] = useState(0);
   const [gmStatus, setGmStatus] = useState<{ status: Status; message?: string }>({ status: "idle" });
 
@@ -195,6 +196,7 @@ function ConfigurarInner() {
         const res = await fetch("/api/config");
         if (res.ok) {
           const data = await res.json();
+          if (data.geminiScope === "bot") setGeminiScope("bot");
           if (Array.isArray(data.geminiKeys) && data.geminiKeys.length > 0) {
             setGeminiKeysText(data.geminiKeys.join("\n"));
             setGeminiKeyCount(data.geminiKeys.length);
@@ -478,7 +480,7 @@ function ConfigurarInner() {
             {/* Gemini Multi-Keys */}
             <section className="rounded-2xl border border-ink-700 bg-ink-900 p-4">
               <div className="mb-1 flex items-center justify-between">
-                <h2 className="text-sm font-medium text-grok-text">Google Gemini</h2>
+                <h2 className="text-sm font-medium text-grok-text">Google Gemini{geminiScope === "bot" ? " · deste robô" : ""}</h2>
                 {geminiKeyCount > 0 && (
                   <span className="rounded-full bg-grok-accent/20 px-2 py-0.5 text-xs text-grok-accent">
                     {geminiKeyCount} key{geminiKeyCount > 1 ? "s" : ""} ativa{geminiKeyCount > 1 ? "s" : ""}
@@ -486,7 +488,9 @@ function ConfigurarInner() {
                 )}
               </div>
               <p className="mb-3 text-xs text-grok-muted">
-                Cole uma ou várias keys (uma por linha). O bot rotaciona automaticamente e faz failover se uma cair.
+                {geminiScope === "bot"
+                  ? "Keys exclusivas deste robô (uma por linha). Se faltar ou cair, ele usa o pool geral como reserva."
+                  : "Pool geral (uma key por linha), usado por todos os robôs sem keys próprias. Os leads são distribuídos entre as keys, com failover se uma cair."}
               </p>
               <textarea
                 value={geminiKeysText}

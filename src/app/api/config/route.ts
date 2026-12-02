@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   try {
     const bot = botFromReq(req);
     await ensureBotConfig(bot);
-    const geminiKeys = await getGeminiKeys();
+    const geminiKeys = await getGeminiKeys(bot); // com robô selecionado: só as keys exclusivas dele
     const activeSpecialist = await getActiveSpecialistKey();
     const specialists = listSpecialists();
 
@@ -41,6 +41,7 @@ export async function GET(req: NextRequest) {
       geminiKey: geminiKeys[0] || "",
       geminiKeys,
       geminiKeyCount: geminiKeys.length,
+      geminiScope: bot ? "bot" : "geral",
       activeSpecialist,
       specialists,
       personas,

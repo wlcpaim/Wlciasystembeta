@@ -70,8 +70,9 @@ export default function LogPage() {
     load();
   }
   async function clearLogs() {
-    if (!confirm("Limpar todos os logs?")) return;
-    await fetch("/api/system-log", { method: "DELETE" });
+    if (!confirm("Limpar todos os logs e erros antigos?")) return;
+    const r = await fetch("/api/system-log", { method: "DELETE" });
+    flash(r.ok ? "Logs limpos" : "Não foi possível limpar");
     load();
   }
 
@@ -88,6 +89,7 @@ export default function LogPage() {
 
       <div className="flex flex-wrap items-center gap-2">
         <button className={btn} onClick={load} disabled={loading}>{loading ? "Verificando…" : "↻ Atualizar"}</button>
+        <button className={`${btn} border-red-500/50 text-red-300 hover:border-red-400`} onClick={clearLogs}>🗑 Limpar logs</button>
         <button className={btn} disabled={!d} onClick={() => copy(md(), "Markdown")}>Copiar MD</button>
         <button className={btn} disabled={!d} onClick={() => copy(json(), "JSON")}>Copiar JSON</button>
         <button className={btn} disabled={!d} onClick={() => download(md(), `relatorio-${stamp}.md`, "text/markdown")}>Baixar .md</button>
@@ -95,7 +97,6 @@ export default function LogPage() {
         {d?.checks.some((c) => c.area === "Banco" && c.status === "error") && (
           <button className={`${btn} border-amber-500/50 text-amber-300`} onClick={fixDb}>Corrigir banco</button>
         )}
-        <button className={`${btn} ml-auto text-red-300`} onClick={clearLogs}>Limpar</button>
       </div>
       {note && <p className="text-sm text-grok-accent">{note}</p>}
       {err && <p className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">Falha ao carregar o diagnóstico: {err}</p>}
