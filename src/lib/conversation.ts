@@ -1,0 +1,529 @@
+import { prisma } from "./db";
+import { generateWithPersona } from "./gemini";
+import { getPersona, getActiveSpecialistKey, SpecialistKey } from "./agents";
+import { getBestMediaForHeat } from "./media";
+import {
+  analyzeMessage,
+  buildCognitiveInstruction,
+  parseTechniquesUsed,
+  appendTechnique,
+  Technique,
+} from "./cognitive";
+import { postProcessReply } from "./postprocess";
+import { createPaymentForLead, buildPixMessage, buildPixParts, getPendingPayment } from "./payment";
+import { inferGender, buildDisplayName, genderLabel } from "./identity";
+
+export type ConversationStage =
+  | "opener"
+  | "teasing"
+  | "desire"
+  | "objection"
+  | "closing"
+  | "won"
+  | "cold";
+
+// As 50 mensagens MAIS RECENTES (desc + take) devolvidas em ordem cronológica.
+// Antes era "asc + take 50", que congelava o contexto nas 50 primeiras mensagens.
+const recentMessages = { orderBy: { createdAt: "desc" as const }, take: 50 };
+function chronological<T extends { messages: unknown[] }>(conv: T): T {
+  return { ...conv, messages: [...conv.messages].reverse() };
+}
+
+export async function getOrCreateConversation(
+  telegramUserId: string,
+  chatId: string,
+  meta?: { username?: string; firstName?: string; lastName?: string; botId?: string | null; defaultSpecialist?: string }
+) {
+  const found = await prisma.conversation.findFirst({
+    where: { telegramUserId, chatId, botId: meta?.botId ?? null },
+    include: { messages: recentMessages },
+  });
+  let conv = found ? chronological(found) : null;
+
+  const displayName = buildDisplayName(meta?.firstName, meta?.username);
+  const gender = inferGender(meta?.firstName);
+
+  if (!conv) {
+    const defaultSpecialist = await getActiveSpecialistKey();
+    conv = await prisma.conversation.create({
+      data: {
+        telegramUserId,
+        chatId,
+        botId: meta?.botId ?? null,
+        username: meta?.username,
+        firstName: meta?.firstName,
+        lastName: meta?.lastName,
+        displayName: displayName || null,
+        gender,
+        specialistKey: meta?.defaultSpecialist || defaultSpecialist,
+        heatLevel: 1,
+        stage: "opener",
+        techniquesUsed: "[]",
+        pixExpireCount: 0,
+        lastMessageAt: new Date(),
+      },
+      include: { messages: true },
+    });
+  } else {
+    // Atualiza nome/gênero se ainda não tinha
+    const updates: any = {};
+    if (!conv.displayName && displayName) updates.displayName = displayName;
+    if ((!conv.gender || conv.gender === "unknown") && gender !== "unknown") {
+      updates.gender = gender;
+    }
+    if (meta?.firstName && !conv.firstName) updates.firstName = meta.firstName;
+    if (meta?.username && !conv.username) updates.username = meta.username;
+
+    if (Object.keys(updates).length > 0) {
+      conv = chronological(
+        await prisma.conversation.update({
+          where: { id: conv.id },
+          data: updates,
+          include: { messages: recentMessages },
+        })
+      );
+    }
+  }
+
+  return conv;
+}
+
+export async function appendMessage(
+  conversationId: string,
+  role: "user" | "assistant" | "system",
+  content: string
+) {
+  return prisma.message.create({
+    data: { conversationId, role, content },
+  });
+}
+
+export async function appendMediaEvent(
+  conversationId: string,
+  direction: "received" | "sent",
+  type: string,
+  details?: { label?: string | null; caption?: string | null; mediaId?: string | null; status?: "sent" | "failed" }
+) {
+  const status = details?.status || "sent";
+  const label = details?.label ? ` · ${details.label}` : "";
+  const caption = details?.caption ? ` · legenda: ${details.caption.slice(0, 180)}` : "";
+  const mediaId = details?.mediaId ? ` · id: ${details.mediaId}` : "";
+  return appendMessage(
+    conversationId,
+    "system",
+    `[MÍDIA ${direction === "sent" ? "ENVIADA" : "RECEBIDA"} · ${type.toUpperCase()} · ${status.toUpperCase()}${mediaId}${label}${caption}]`
+  );
+}
+
+function mapStrategyToStage(strategy: string, current: string): ConversationStage {
+  const map: Record<string, ConversationStage> = {
+    warm_up: "opener",
+    tease: "teasing",
+    build_desire: "desire",
+    present_offer: "desire",
+    handle_objection: "objection",
+    close: "closing",
+    create_urgency: "closing",
+    reengage: "teasing",
+    qualify: "teasing",
+  };
+  return map[strategy] || (current as ConversationStage) || "opener";
+}
+
+async function getOffer(specialistKey: string) {
+  return prisma.offer.findUnique({
+    where: { specialistKey },
+  });
+}
+
+/** Abertura curta e personalizada por seletor */
+function buildStartReply(
+  specialistKey: string,
+  displayName: string,
+  gender: string,
+  personaName: string
+): string {
+  const name = displayName || "";
+  const namePart = name ? `, ${name}` : "";
+
+  if (specialistKey === "hot") {
+    if (gender === "female") {
+      const opts = [
+        `Oi${namePart}... não esperava uma mulher por aqui 😏 O que te trouxe?`,
+        `E aí${namePart} 🔥 Curiosa ou já veio com segunda intenção?`,
+        `Oi${namePart}. Gosto de mulher direta. Me conta o que você quer.`,
+      ];
+      return opts[Math.floor(Math.random() * opts.length)];
+    }
+    // homem ou unknown
+    const opts = [
+      `Oi${namePart}... Sou a ${personaName} 😈 O que te trouxe até mim?`,
+      `E aí${namePart} 🔥 Curiosidade ou já veio com segundas intenções?`,
+      `Oi gostoso${namePart ? namePart : ""}... Sou a ${personaName}. Me diz o que você quer.`,
+    ];
+    return opts[Math.floor(Math.random() * opts.length)];
+  }
+
+  // MKT
+  const opts = [
+    `Oi${namePart}! Sou o ${personaName}. Me conta o que você está buscando.`,
+    `E aí${namePart}, tudo bem? Sou o ${personaName}. Como posso te ajudar a resolver o que você precisa?`,
+    `Oi${namePart}. Sou o ${personaName}. Qual é o seu objetivo agora?`,
+  ];
+  return opts[Math.floor(Math.random() * opts.length)];
+}
+
+export async function handleIncomingMessage(params: {
+  telegramUserId: string;
+  chatId: string;
+  text: string;
+  username?: string;
+  firstName?: string;
+  lastName?: string;
+  isStart?: boolean;
+  botId?: string | null;
+  defaultSpecialist?: string;
+}): Promise<{
+  text: string;
+  heatLevel: number;
+  stage: string;
+  purchaseIntent: number;
+  media?: {
+    type: string;
+    fileId?: string | null;
+    localPath?: string | null;
+    caption?: string | null;
+    mediaId?: string | null;
+  } | null;
+  /** Se presente, enviar como 2ª mensagem pura (sem quebra) para copiar o Pix */
+  pixCode?: string | null;
+}> {
+  const conv = await getOrCreateConversation(
+    params.telegramUserId,
+    params.chatId,
+    {
+      username: params.username,
+      firstName: params.firstName,
+      lastName: params.lastName,
+      botId: params.botId,
+      defaultSpecialist: params.defaultSpecialist,
+    }
+  );
+
+  const displayName = conv.displayName || buildDisplayName(params.firstName, params.username);
+  const gender = conv.gender || inferGender(params.firstName);
+  // Specialist POR LEAD — fixo na conversa (não muda se painel trocar o global)
+  const specialistKey = (conv.specialistKey || (await getActiveSpecialistKey())) as SpecialistKey;
+  const persona = await getPersona(specialistKey);
+  const techniquesUsed = parseTechniquesUsed((conv as any).techniquesUsed);
+  const pixExpireCount = (conv as any).pixExpireCount || 0;
+
+  // ===== /start — recepção curta e personalizada =====
+  if (params.isStart || params.text.trim() === "/start") {
+    await appendMessage(conv.id, "user", "/start");
+
+    const startText = buildStartReply(
+      specialistKey,
+      displayName,
+      gender,
+      persona.name
+    );
+
+    await appendMessage(conv.id, "assistant", startText);
+
+    await prisma.conversation.update({
+      where: { id: conv.id },
+      data: {
+        stage: "opener",
+        heatLevel: 1,
+        techniquesUsed: "[]",
+        pixExpireCount: 0,
+        lastMessageAt: new Date(),
+        followUpCount: 0,
+        displayName: displayName || conv.displayName,
+        gender: gender !== "unknown" ? gender : conv.gender,
+      },
+    });
+
+    return {
+      text: startText,
+      heatLevel: 1,
+      stage: "opener",
+      purchaseIntent: 1,
+      media: null,
+      pixCode: null,
+    };
+  }
+
+  await appendMessage(conv.id, "user", params.text);
+
+  // Cada /start abre uma sessão lógica nova. O histórico anterior permanece
+  // visível no painel, mas não contamina contexto, calor ou técnicas da sessão atual.
+  const lastStartIndex = conv.messages.reduce(
+    (last, message, index) =>
+      message.role === "user" && /^\/start(?:\s|$)/.test(message.content.trim()) ? index : last,
+    -1
+  );
+  const sessionMessages = conv.messages.slice(lastStartIndex + 1);
+  const allMessages = [
+    ...sessionMessages.map((m) => ({ role: m.role, content: m.content })),
+    { role: "user", content: params.text },
+  ];
+
+  const cog = analyzeMessage(
+    params.text,
+    allMessages,
+    conv.heatLevel,
+    conv.stage,
+    techniquesUsed,
+    { forceDownsell: pixExpireCount > 0 && pixExpireCount <= 2, pixExpireCount }
+  );
+
+  const newHeat = Math.min(10, Math.max(1, Math.round(conv.heatLevel + cog.heatDelta)));
+  const newStage = mapStrategyToStage(cog.strategy, conv.stage);
+  const newTechniques = appendTechnique((conv as any).techniquesUsed, cog.technique as Technique);
+
+  await prisma.conversation.update({
+    where: { id: conv.id },
+    data: {
+      heatLevel: newHeat,
+      stage: newStage,
+      lastMessageAt: new Date(),
+      followUpCount: 0,
+      techniquesUsed: newTechniques,
+      specialistKey, // garante persistência
+    },
+  });
+
+  const history = sessionMessages
+    .filter((m) => m.role === "user" || m.role === "assistant")
+    .map((m) => ({
+      role: (m.role === "user" ? "user" : "model") as "user" | "model",
+      parts: [{ text: m.content }],
+    }));
+  // O Gemini rejeita histórico que não começa com "user". Após o /start (que fica
+  // fora da sessão) o primeiro item é a saudação do bot (model) — reinsere o /start.
+  if (history.length > 0 && history[0].role !== "user") {
+    history.unshift({ role: "user", parts: [{ text: "/start" }] });
+  }
+
+  const offer = await getOffer(specialistKey);
+
+  let dynamicContext = `
+[IDENTIDADE DO LEAD]
+Nome: ${displayName || "não informado"}
+Gênero: ${genderLabel(gender)}
+Lead ID: ${params.telegramUserId}
+
+[ESTADO]
+Heat: ${newHeat}/10
+Stage: ${newStage}
+Purchase Intent: ${cog.purchaseIntent}/10
+Especialista: ${specialistKey.toUpperCase()}
+`;
+
+  if (displayName) {
+    dynamicContext += `
+[USO DO NOME]
+Use o nome "${displayName}" de forma natural e esparsa (não em toda mensagem). 
+Trate de acordo com o gênero (${genderLabel(gender)}).
+`;
+  }
+
+  if (offer && offer.isActive) {
+    dynamicContext += `
+[OFERTA]
+Título: ${offer.title}
+Preço: ${offer.price}
+Link: ${offer.link}
+Recebe: ${offer.description}
+${offer.scarcityText ? `Escassez: ${offer.scarcityText}` : ""}
+`;
+  } else {
+    dynamicContext += `\n[OFERTA] Nenhuma oferta cadastrada. Não invente preço/link.\n`;
+  }
+
+  const lastAssistant = [...conv.messages].reverse().find((m) => m.role === "assistant");
+  if (lastAssistant) {
+    dynamicContext += `\n[ANTI-REPETIÇÃO]
+Última resposta sua: "${lastAssistant.content.slice(0, 150)}"
+Não repita estrutura nem frases.
+`;
+  }
+
+  dynamicContext += buildCognitiveInstruction(cog, specialistKey);
+
+  const rawReply = await generateWithPersona(
+    persona.systemPrompt + dynamicContext,
+    history,
+    params.text
+  );
+
+  const mustIncludeLink =
+    cog.mustSell &&
+    (cog.strategy === "close" || cog.strategy === "present_offer" || cog.purchaseIntent >= 7);
+
+  const lastAssistantMsg = [...conv.messages].reverse().find((m) => m.role === "assistant");
+  let pixOut: string | null = null;
+  let finalReply = postProcessReply(
+    rawReply,
+    cog.recommendedLength,
+    mustIncludeLink,
+    offer?.link,
+    lastAssistantMsg?.content
+  );
+
+  // ===== GERAÇÃO DE PIX INTELIGENTE =====
+  // LINK HOT prioriza o link do evento; PIX só se o lead pedir preço/pagamento
+  // FREE FIRE / HOT / MKT usam PIX normalmente no fechamento
+  const isLinkOnlyMode = specialistKey === "linkhot";
+  // Contagem de mensagens do lead — evita PIX no 2º turn
+  const userMsgCount = (conv.messages || []).filter((m) => m.role === "user").length + 1;
+  const explicitBuy =
+    cog.intent === "ready_to_buy" ||
+    cog.intent === "ask_price" ||
+    /\b(quanto|preço|preco|valor|pix|pagar|comprar|assinar)\b/i.test(params.text);
+  // Só gera PIX se: pediu preço/compra OU (já conversou o bastante + heat alto + mustSell)
+  const shouldCreatePix =
+    !isLinkOnlyMode &&
+    (explicitBuy ||
+      (cog.mustSell &&
+        userMsgCount >= 5 &&
+        newHeat >= 6 &&
+        (cog.strategy === "close" || cog.purchaseIntent >= 8)));
+
+  if (shouldCreatePix) {
+    const existing = await getPendingPayment(conv.id);
+    if (!existing) {
+      // Prioridade: URL salva no painel (set-webhook) > env > localhost
+      const { getSetting } = await import("./db");
+      const storedUrl = await getSetting("app_public_url");
+      const webhookBase =
+        storedUrl ||
+        process.env.NEXT_PUBLIC_APP_URL ||
+        process.env.APP_URL ||
+        "http://localhost:3000";
+
+      const pay = await createPaymentForLead({
+        conversationId: conv.id,
+        telegramUserId: params.telegramUserId,
+        chatId: params.chatId,
+        specialistKey,
+        displayName,
+        heatLevel: newHeat,
+        purchaseIntent: cog.purchaseIntent,
+        stage: newStage,
+        isObjectionMoney: cog.intent === "objection_money" || !!cog.forceDownsell,
+        forceType: cog.forceDownsell ? "downsell" : undefined,
+        webhookBaseUrl: webhookBase,
+      });
+
+      if (pay.ok) {
+        await prisma.conversation.update({
+          where: { id: conv.id },
+          data: { lastPlanType: pay.planLabel || "base" },
+        });
+        const parts = buildPixParts({
+          displayName,
+          amount: pay.amount,
+          planLabel: pay.planLabel,
+          pixCode: pay.pixCode,
+          timeoutMinutes: pay.timeoutMinutes,
+          specialistKey,
+        });
+        finalReply = parts.intro;
+        pixOut = parts.pixCode;
+      }
+    } else if (existing.pixCode) {
+      const remainingMin = existing.expiresAt
+        ? Math.max(1, Math.round((existing.expiresAt.getTime() - Date.now()) / 60000))
+        : 15;
+      const parts = buildPixParts({
+        displayName,
+        amount: existing.amount,
+        planLabel: existing.planLabel || "Acesso",
+        pixCode: existing.pixCode,
+        timeoutMinutes: remainingMin,
+        specialistKey,
+      });
+      finalReply = parts.intro;
+      pixOut = parts.pixCode;
+    }
+  }
+
+  const assistantLog = pixOut ? `${finalReply}\n\n${pixOut}` : finalReply;
+  await appendMessage(conv.id, "assistant", assistantLog);
+
+  let media = null;
+  if (cog.shouldSendMedia || (newHeat >= 4 && Math.random() < newHeat * 0.07)) {
+    const alreadySentIds = sessionMessages
+      .filter((message) => message.role === "system" && message.content.includes("[MÍDIA ENVIADA"))
+      .map((message) => message.content.match(/· id: ([^ ·\]]+)/)?.[1])
+      .filter((id): id is string => Boolean(id));
+    media = await getBestMediaForHeat(specialistKey, newHeat, alreadySentIds);
+  }
+
+  return {
+    text: finalReply,
+    heatLevel: newHeat,
+    stage: newStage,
+    purchaseIntent: cog.purchaseIntent,
+    media: media
+      ? {
+          type: media.type,
+          fileId: media.fileId,
+          localPath: media.localPath,
+          caption: media.caption,
+          mediaId: media.id,
+        }
+      : null,
+    pixCode: pixOut,
+  };
+}
+
+export async function getInactiveConversations(minutesInactive = 45, maxFollowUps = 2) {
+  const cutoff = new Date(Date.now() - minutesInactive * 60 * 1000);
+  return prisma.conversation.findMany({
+    where: {
+      lastMessageAt: { lt: cutoff },
+      followUpCount: { lt: maxFollowUps },
+      stage: { notIn: ["won", "cold"] },
+      messages: { some: {} },
+    },
+    include: {
+      messages: { orderBy: { createdAt: "desc" }, take: 8 },
+    },
+    take: 15,
+  });
+}
+
+export async function markFollowUpSent(conversationId: string) {
+  await prisma.conversation.update({
+    where: { id: conversationId },
+    data: {
+      followUpCount: { increment: 1 },
+      lastFollowUpAt: new Date(),
+      lastMessageAt: new Date(),
+    },
+  });
+}
+
+export async function listConversations(limit = 50) {
+  return prisma.conversation.findMany({
+    orderBy: { lastMessageAt: "desc" },
+    take: limit,
+    include: {
+      messages: { orderBy: { createdAt: "asc" } },
+      _count: { select: { messages: true } },
+    },
+  });
+}
+
+export async function getConversationById(id: string) {
+  return prisma.conversation.findUnique({
+    where: { id },
+    include: {
+      messages: { orderBy: { createdAt: "asc" } },
+    },
+  });
+}
