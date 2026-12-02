@@ -10,14 +10,25 @@ export async function validateTelegramToken(token: string): Promise<{
   error?: string;
 }> {
   try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/getMe`);
+    const normalized = token.trim();
+    if (!/^\d{5,}:[A-Za-z0-9_-]+$/.test(normalized)) {
+      return { ok: false, error: "Formato do token inválido. Confira o token copiado do BotFather." };
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    let res: Response;
+    try {
+      res = await fetch(`https://api.telegram.org/bot${normalized}/getMe`, { signal: controller.signal, cache: "no-store" });
+    } finally {
+      clearTimeout(timeout);
+    }
     const data = (await res.json()) as {
       ok: boolean;
       description?: string;
       result?: { id: number; username?: string; first_name: string };
     };
-    if (!data.ok || !data.result) {
-      return { ok: false, error: data.description || "Token inválido" };
+    if (!res.ok || !data.ok || !data.result) {
+      return { ok: false, error: data.description || `Telegram recusou o token (HTTP ${res.status})` };
     }
     return {
       ok: true,
@@ -28,7 +39,9 @@ export async function validateTelegramToken(token: string): Promise<{
       },
     };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Token inválido ou falha de conexão";
+    const message = err instanceof Error && err.name === "AbortError"
+      ? "Tempo esgotado ao validar com o Telegram. Tente novamente."
+      : err instanceof Error ? err.message : "Falha de conexão com o Telegram";
     return { ok: false, error: message };
   }
 }

@@ -19,7 +19,6 @@ function personaPayload(p: Awaited<ReturnType<typeof getPersona>>) {
 
 export async function GET() {
   try {
-    const telegramToken = await getSetting("telegram_bot_token");
     const geminiKeys = await getGeminiKeys();
     const activeSpecialist = await getActiveSpecialistKey();
     const specialists = listSpecialists();
@@ -33,7 +32,7 @@ export async function GET() {
     }
 
     return NextResponse.json({
-      telegramToken: telegramToken || "",
+      telegramConfigured: Boolean(await getSetting("telegram_bot_token")),
       // compat + multi
       geminiKey: geminiKeys[0] || "",
       geminiKeys,

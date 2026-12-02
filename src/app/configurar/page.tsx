@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { Logo } from "@/components/Logo";
 import Link from "next/link";
+import { TelegramBotsPanel } from "@/components/TelegramBotsPanel";
 
 type Status = "idle" | "loading" | "success" | "error";
 type SpecialistKey = "hot" | "mkt" | "linkhot" | "freefire";
@@ -65,11 +66,8 @@ const SPECIALIST_META: Record<SpecialistKey, { label: string; color: string; des
 
 export default function ConfigurarPage() {
   const [mainTab, setMainTab] = useState<MainTab>("conexoes");
-  const [telegramToken, setTelegramToken] = useState("");
   const [geminiKeysText, setGeminiKeysText] = useState("");
   const [geminiKeyCount, setGeminiKeyCount] = useState(0);
-  const [tgStatus, setTgStatus] = useState<{ status: Status; message?: string }>({ status: "idle" });
-  const [webhookStatus, setWebhookStatus] = useState<{ status: Status; message?: string }>({ status: "idle" });
   const [gmStatus, setGmStatus] = useState<{ status: Status; message?: string }>({ status: "idle" });
 
   const [activeSpecialist, setActiveSpecialist] = useState<SpecialistKey>("hot");
@@ -189,7 +187,6 @@ export default function ConfigurarPage() {
         const res = await fetch("/api/config");
         if (res.ok) {
           const data = await res.json();
-          if (data.telegramToken) setTelegramToken(data.telegramToken);
           if (Array.isArray(data.geminiKeys) && data.geminiKeys.length > 0) {
             setGeminiKeysText(data.geminiKeys.join("\n"));
             setGeminiKeyCount(data.geminiKeys.length);
@@ -226,47 +223,6 @@ export default function ConfigurarPage() {
     loadPlan(selectedTab);
     loadSyncPay();
   }, [selectedTab, loadMedia, loadOffer]);
-
-  async function saveTelegram() {
-    setTgStatus({ status: "loading" });
-    try {
-      const res = await fetch("/api/telegram/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: telegramToken }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        setTgStatus({ status: "success", message: `Conectado @${data.bot?.username || data.bot?.first_name}` });
-      } else {
-        setTgStatus({ status: "error", message: data.error || "Falha" });
-      }
-    } catch {
-      setTgStatus({ status: "error", message: "Erro de rede" });
-    }
-  }
-
-  async function activateWebhook() {
-    setWebhookStatus({ status: "loading" });
-    try {
-      const res = await fetch("/api/telegram/set-webhook", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        setWebhookStatus({
-          status: "success",
-          message: `Webhook ativo: ${data.webhookUrl || data.info?.url || "ok"}`,
-        });
-      } else {
-        setWebhookStatus({ status: "error", message: data.error || "Falha ao ativar webhook" });
-      }
-    } catch {
-      setWebhookStatus({ status: "error", message: "Erro de rede" });
-    }
-  }
 
   async function saveGemini() {
     setGmStatus({ status: "loading" });
@@ -502,60 +458,7 @@ export default function ConfigurarPage() {
         {/* ========== CONEXÕES ========== */}
         {mainTab === "conexoes" && (
           <div className="space-y-4">
-            {/* Telegram */}
-            <section className="rounded-xl border border-grok-border bg-grok-surface p-4">
-              <h2 className="mb-1 text-sm font-medium text-grok-text">Telegram Bot</h2>
-              <p className="mb-3 text-xs text-grok-muted">Token do BotFather</p>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="password"
-                  value={telegramToken}
-                  onChange={(e) => setTelegramToken(e.target.value)}
-                  placeholder="123456:ABC-DEF..."
-                  className="flex-1 rounded-lg border border-grok-border bg-grok-bg px-3 py-2 text-sm text-grok-text focus:border-grok-accent focus:outline-none"
-                />
-                <button
-                  onClick={saveTelegram}
-                  disabled={tgStatus.status === "loading" || !telegramToken}
-                  className="rounded-lg bg-grok-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-                >
-                  {tgStatus.status === "loading" ? "..." : "Conectar"}
-                </button>
-              </div>
-              {tgStatus.message && (
-                <p className={`mt-2 text-xs ${tgStatus.status === "success" ? "text-grok-accent" : "text-red-400"}`}>
-                  {tgStatus.message}
-                </p>
-              )}
-
-              <div className="mt-4 border-t border-grok-border pt-3">
-                <p className="mb-2 text-xs text-grok-muted">
-                  No Cloudflare o bot usa <strong>webhook</strong> (sem processo separado).
-                  Depois de conectar o token, ative o webhook uma vez:
-                </p>
-                <button
-                  onClick={activateWebhook}
-                  disabled={webhookStatus.status === "loading"}
-                  className="rounded-lg border border-grok-accent bg-transparent px-4 py-2 text-sm font-medium text-grok-accent hover:bg-grok-accent/10 disabled:opacity-50"
-                >
-                  {webhookStatus.status === "loading" ? "Ativando..." : "Ativar Webhook"}
-                </button>
-                {webhookStatus.message && (
-                  <p
-                    className={`mt-2 text-xs ${
-                      webhookStatus.status === "success" ? "text-grok-accent" : "text-red-400"
-                    }`}
-                  >
-                    {webhookStatus.message}
-                  </p>
-                )}
-                <p className="mt-3 text-[11px] leading-relaxed text-grok-muted">
-                  Para manter 24h: configure um cron a cada 1 min apontando para{" "}
-                  <code className="mx-1 rounded bg-grok-bg px-1">/api/telegram/keepalive</code>
-                  (ex: cron-job.org). Ele verifica se o bot está online e reconecta sozinho.
-                </p>
-              </div>
-            </section>
+            <TelegramBotsPanel />
 
             {/* Gemini Multi-Keys */}
             <section className="rounded-xl border border-grok-border bg-grok-surface p-4">

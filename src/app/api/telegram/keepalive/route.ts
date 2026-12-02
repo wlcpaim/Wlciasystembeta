@@ -8,13 +8,90 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { getBotToken } from "@/lib/telegram";
-import { getSetting, setSetting } from "@/lib/db";
+import { getSetting, setSetting, prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
+type Target = {
+  label: string;
+  token: string;
+  /** URLs que já consideramos "online" para este bot */
+  accepted: string[];
+  /** URL usada ao reconectar */
+  reconnectTo: string;
+};
+
+/** Verifica/reconecta o webhook de UM bot. */
+async function ensureOne(t: Target) {
+  const infoRes = await fetch(`https://api.telegram.org/bot${t.token}/getWebhookInfo`);
+  const infoData = await infoRes.json();
+  const info = infoData.result || {};
+
+  const currentUrl = info.url || "";
+  const hasError = !!info.last_error_message;
+  const pending = info.pending_update_count || 0;
+
+  if (t.accepted.includes(currentUrl) && !hasError) {
+    return {
+      ok: true,
+      bot: t.label,
+      status: "online",
+      message: "Webhook OK",
+      url: currentUrl,
+      pending_update_count: pending,
+      last_error: info.last_error_message || null,
+    };
+  }
+
+  // O secret_token precisa ser reenviado, senão o Telegram deixa de mandá-lo
+  // e o handler passa a recusar todos os updates (401).
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET || undefined;
+  const setRes = await fetch(`https://api.telegram.org/bot${t.token}/setWebhook`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      url: t.reconnectTo,
+      allowed_updates: ["message", "callback_query"],
+      drop_pending_updates: false,
+      ...(secret ? { secret_token: secret } : {}),
+    }),
+  });
+  const setData = await setRes.json();
+
+  if (!setData.ok) {
+    return {
+      ok: false,
+      bot: t.label,
+      status: "reconnect_failed",
+      message: setData.description || "Falha ao reconectar webhook",
+      expectedUrl: t.reconnectTo,
+      previousUrl: currentUrl,
+      telegram: setData,
+    };
+  }
+
+  return {
+    ok: true,
+    bot: t.label,
+    status: "reconnected",
+    message: "Webhook reconectado com sucesso",
+    url: t.reconnectTo,
+    previousUrl: currentUrl,
+    previousError: info.last_error_message || null,
+  };
+}
+
 async function ensureWebhook(req: NextRequest) {
-  const token = await getBotToken();
-  if (!token) {
+  const primaryToken = await getBotToken();
+
+  let bots: Awaited<ReturnType<typeof prisma.bot.findMany>> = [];
+  try {
+    bots = await prisma.bot.findMany({ where: { isActive: true }, orderBy: { createdAt: "asc" } });
+  } catch {
+    bots = [];
+  }
+
+  if (!primaryToken && bots.length === 0) {
     return {
       ok: false,
       status: "no_token",
@@ -24,66 +101,57 @@ async function ensureWebhook(req: NextRequest) {
 
   // URL pública preferida
   const stored = await getSetting("app_public_url");
-  const base =
+  const base = (
     stored ||
-    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
-    req.nextUrl.origin;
+    process.env.NEXT_PUBLIC_APP_URL ||
+    req.nextUrl.origin
+  ).replace(/\/$/, "");
+  const legacyUrl = `${base}/api/telegram/webhook`;
 
-  const expectedUrl = `${base.replace(/\/$/, "")}/api/telegram/webhook`;
-
-  // Estado atual no Telegram
-  const infoRes = await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`);
-  const infoData = await infoRes.json();
-  const info = infoData.result || {};
-
-  const currentUrl = info.url || "";
-  const hasError = !!info.last_error_message;
-  const pending = info.pending_update_count || 0;
-
-  // Já está ok?
-  if (currentUrl === expectedUrl && !hasError) {
+  // Cada bot do pool tem a sua própria URL (/api/telegram/webhook/<id>).
+  // O token principal pode usar a URL legada OU a do bot — aceitar as duas evita
+  // que o keepalive fique trocando o webhook (e a sessão) a cada minuto.
+  const targets: Target[] = bots.map((b) => {
+    const botUrl = `${legacyUrl}/${b.id}`;
+    const isPrimary = b.token === primaryToken;
     return {
-      ok: true,
-      status: "online",
-      message: "Webhook OK",
-      url: currentUrl,
-      pending_update_count: pending,
-      last_error: info.last_error_message || null,
+      label: b.username ? `@${b.username}` : b.name,
+      token: b.token,
+      accepted: isPrimary ? [botUrl, legacyUrl] : [botUrl],
+      reconnectTo: isPrimary ? legacyUrl : botUrl,
     };
-  }
-
-  // Precisa reconectar
-  await setSetting("app_public_url", base.replace(/\/$/, ""));
-
-  const setRes = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      url: expectedUrl,
-      allowed_updates: ["message", "callback_query"],
-      drop_pending_updates: false,
-    }),
   });
-  const setData = await setRes.json();
-
-  if (!setData.ok) {
-    return {
-      ok: false,
-      status: "reconnect_failed",
-      message: setData.description || "Falha ao reconectar webhook",
-      expectedUrl,
-      previousUrl: currentUrl,
-      telegram: setData,
-    };
+  if (primaryToken && !bots.some((b) => b.token === primaryToken)) {
+    targets.unshift({ label: "principal", token: primaryToken, accepted: [legacyUrl], reconnectTo: legacyUrl });
   }
 
+  if (stored !== base) await setSetting("app_public_url", base);
+
+  const results: Array<{ ok: boolean; bot: string; status: string; message: string } & Record<string, unknown>> = [];
+  for (const t of targets) {
+    try {
+      results.push(await ensureOne(t));
+    } catch (err) {
+      results.push({
+        ok: false,
+        bot: t.label,
+        status: "error",
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  const failed = results.filter((r) => !r.ok);
+  const changed = results.filter((r) => r.status === "reconnected");
   return {
-    ok: true,
-    status: "reconnected",
-    message: "Webhook reconectado com sucesso",
-    url: expectedUrl,
-    previousUrl: currentUrl,
-    previousError: info.last_error_message || null,
+    ok: failed.length === 0,
+    status: failed.length ? failed[0].status : changed.length ? "reconnected" : "online",
+    message: failed.length
+      ? failed[0].message
+      : changed.length
+        ? "Webhook reconectado com sucesso"
+        : "Webhook OK",
+    bots: results,
   };
 }
 
