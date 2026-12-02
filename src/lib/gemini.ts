@@ -13,7 +13,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { getSetting, setSetting } from "./db";
 
 // Modelos em ordem de preferência. Se um for desligado (404), o próximo é usado automaticamente.
-export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite"];
+export const GEMINI_MODELS = ["gemini-3.5-flash", "gemini-3.1-flash-lite"];
 let modelIdx = 0;
 export const GEMINI_MODEL = GEMINI_MODELS[0];
 function currentModel() {
@@ -21,6 +21,29 @@ function currentModel() {
 }
 function isModelGone(msg: string) {
   return /404|not found|no longer|not supported for generatecontent/i.test(msg);
+}
+// Modelo sobrecarregado/instável (503, "high demand", timeout): tenta o próximo modelo só nesta chamada
+function isOverloaded(msg: string) {
+  return /503|500|overload|high demand|unavailable|experiencing|internal error|timeout_gemini/i.test(msg);
+}
+
+/** Roda a chamada no modelo atual; se estiver desligado (404) ou sobrecarregado (503), tenta o próximo. */
+async function withModelFallback<T>(run: (model: string) => Promise<T>): Promise<T> {
+  let lastErr: unknown = null;
+  for (let i = Math.min(modelIdx, GEMINI_MODELS.length - 1); i < GEMINI_MODELS.length; i++) {
+    try {
+      return await run(GEMINI_MODELS[i]);
+    } catch (e) {
+      lastErr = e;
+      const m = e instanceof Error ? e.message : String(e);
+      if (isModelGone(m)) {
+        modelIdx = Math.min(i + 1, GEMINI_MODELS.length - 1); // permanente: modelo não existe mais
+      } else if (!isOverloaded(m)) {
+        throw e; // erro de key/quota/etc: não é problema de modelo
+      }
+    }
+  }
+  throw lastErr;
 }
 
 type KeyHealth = {
@@ -161,28 +184,23 @@ export async function validateGeminiKey(apiKey: string): Promise<{
 }> {
   try {
     const genAI = new GoogleGenerativeAI(apiKey);
-    let lastErr: unknown = null;
-    for (let i = modelIdx; i < GEMINI_MODELS.length; i++) {
-      try {
-        const model = genAI.getGenerativeModel({ model: GEMINI_MODELS[i] });
-        const result = await model.generateContent("Responda apenas: OK");
-        const text = result.response.text();
-        if (!text) return { ok: false, error: "Resposta vazia da API" };
-        modelIdx = i;
-        // não conta como "use" de conversa — só valida
-        getHealth(apiKey).lastSuccessAt = Date.now();
-        getHealth(apiKey).cooldownUntil = 0;
-        return { ok: true, models: [GEMINI_MODELS[i]] };
-      } catch (e) {
-        lastErr = e;
-        const m = e instanceof Error ? e.message : String(e);
-        if (!isModelGone(m)) throw e;
-      }
-    }
-    throw lastErr;
+    const usedModel = await withModelFallback(async (name) => {
+      const model = genAI.getGenerativeModel({ model: name });
+      const result = await model.generateContent("Responda apenas: OK");
+      if (!result.response.text()) throw new Error("Resposta vazia da API");
+      return name;
+    });
+    // não conta como "use" de conversa — só valida
+    getHealth(apiKey).lastSuccessAt = Date.now();
+    getHealth(apiKey).cooldownUntil = 0;
+    return { ok: true, models: [usedModel] };
   } catch (err: unknown) {
     const message =
       err instanceof Error ? err.message : "Chave inválida ou falha de conexão com Gemini";
+    // 503/alta demanda em todos os modelos: o Google aceitou a key, só está sobrecarregado
+    if (isOverloaded(message) && !isModelGone(message)) {
+      return { ok: true, models: [] };
+    }
     markFailure(apiKey, /429|quota|rate|resource/i.test(message));
     return { ok: false, error: message };
   }
@@ -242,20 +260,22 @@ export async function generateWithPersona(
     const key = keys[attempt];
     try {
       const client = new GoogleGenerativeAI(key);
-      const model = client.getGenerativeModel({
-        model: currentModel(),
-        systemInstruction: systemPrompt,
-      });
 
-      const result = await Promise.race([
-        (async () => {
-          const chat = model.startChat({ history });
-          return chat.sendMessage(userMessage);
-        })(),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("timeout_gemini")), PER_ATTEMPT_TIMEOUT_MS)
-        ),
-      ]);
+      const result = await withModelFallback((modelName) => {
+        const model = client.getGenerativeModel({
+          model: modelName,
+          systemInstruction: systemPrompt,
+        });
+        return Promise.race([
+          (async () => {
+            const chat = model.startChat({ history });
+            return chat.sendMessage(userMessage);
+          })(),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("timeout_gemini")), PER_ATTEMPT_TIMEOUT_MS)
+          ),
+        ]);
+      });
 
       const text = result.response.text();
       if (!text || !text.trim()) {
@@ -269,12 +289,6 @@ export async function generateWithPersona(
       lastError = err instanceof Error ? err : new Error(String(err));
       const msg = lastError.message.toLowerCase();
 
-      // Modelo desligado/inexistente: passa para o próximo modelo e repete a mesma key
-      if (isModelGone(msg) && modelIdx < GEMINI_MODELS.length - 1) {
-        modelIdx += 1;
-        attempt -= 1;
-        continue;
-      }
       const isQuota =
         msg.includes("429") ||
         msg.includes("quota") ||
