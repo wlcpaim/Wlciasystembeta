@@ -1,4 +1,5 @@
 import { FLOOR_VARIANTS, META, TILE_W, loadSprites, type LoadState, type Sprites } from "./assets";
+import { PROPS, ROOM, SLOT, templateFor, type Part } from "./layout";
 import type { AgentInfo, AgentState, OfficeBot, OfficeEvent, OfficeRecent, OfficeStats } from "./types";
 
 export const STATE_COLOR: Record<AgentState, string> = {
@@ -10,11 +11,6 @@ export const STATE_COLOR: Record<AgentState, string> = {
   unavailable: "#6b7280",
 };
 
-/* Geometria (unidades de piso). Mesa: kneehole para SW; cadeira no lado SW, voltada para NE. */
-const SLOT_X = 2.5; // largura da estação (eixo gx, ↘)
-const SLOT_Y = 2.3; // profundidade da estação (eixo gy, ↙)
-const DESK_OFF = { x: 1.25, y: 0.75 }; // centro da mesa dentro da estação
-const CHAIR_OFF = { x: -0.3, y: 0.4 }; // cadeira em relação à borda SW da mesa
 const MAX_BOTS = 12;
 const TOP_PAD = 96; // espaço do HUD (topo)
 const BOT_PAD = 28;
@@ -33,12 +29,15 @@ type Agent = {
   state: AgentState;
 };
 type Fx = { state: AgentState; until: number };
+type Placed = { sprite: string; x: number; y: number; w: number; h: number };
 type Station = {
   id: string;
   order: number;
   slot: { gx: number; gy: number };
+  parts: Placed[];
   hit: { x0: number; y0: number; x1: number; y1: number };
 };
+type Rect = { x0: number; y0: number; x1: number; y1: number };
 
 export class OfficeEngine {
   private ctx: CanvasRenderingContext2D;
@@ -60,6 +59,8 @@ export class OfficeEngine {
   private ox = 0;
   private oy = 0;
   private bg: HTMLCanvasElement | null = null;
+  private room: { x0: number; x1: number; y0: number; y1: number } | null = null;
+  private drawables: { order: number; parts: Placed[]; station?: Station }[] = [];
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -216,50 +217,59 @@ export class OfficeEngine {
     return { x: this.ox + ((gx - gy) * this.tw) / 2, y: this.oy + ((gx + gy) * this.tw) / 4 };
   }
 
+  /** Posiciona um sprite (âncora = centro da pegada no chão; `onTopOf` sobe a altura do apoio). */
+  private place(sprite: string, gx: number, gy: number, u: number, onTopOf?: string): Placed {
+    const m = META[sprite];
+    const lift = onTopOf ? META[onTopOf].body : 0;
+    const c = this.P(gx, gy);
+    return { sprite, x: c.x - m.ax * u, y: c.y - (m.ay + lift) * u, w: m.w * u, h: m.h * u };
+  }
+
   private layout() {
     if (!this.W || !this.H) return;
     const n = this.agents.length;
     const cols = Math.max(1, Math.ceil(Math.sqrt(n)));
     const rows = Math.max(1, Math.ceil(n / cols));
-    const gxE = cols * SLOT_X;
-    const gyE = rows * SLOT_Y;
+    const m = ROOM.margin;
+    const r = { x0: -m, x1: Math.ceil(cols * SLOT.w) + m, y0: -m, y1: Math.ceil(rows * SLOT.d) + m };
+    this.room = r;
+    const rw = r.x1 - r.x0;
+    const rd = r.y1 - r.y0;
     const availH = this.H - TOP_PAD - BOT_PAD;
-    const wUnits = (gxE + gyE) / 2 + 0.5;
-    const hUnits = (gxE + gyE) / 4 + 1.4;
-    this.tw = Math.max(36, Math.min(120, this.W / wUnits, availH / hUnits));
-    this.ox = this.W / 2 + ((gyE - gxE) * this.tw) / 4;
-    this.oy = TOP_PAD + (availH - hUnits * this.tw) / 2 + 0.85 * this.tw;
+    const wUnits = (rw + rd) / 2 + 0.2;
+    const hUnits = (rw + rd) / 4 + ROOM.wallH + 0.15;
+    this.tw = Math.max(ROOM.minTile, Math.min(ROOM.maxTile, this.W / wUnits, availH / hUnits));
+    const tw = this.tw;
+    this.ox = this.W / 2 - ((r.x0 + r.x1 - r.y0 - r.y1) * tw) / 4;
+    const total = ((rw + rd) * tw) / 4 + ROOM.wallH * tw + 0.15 * tw;
+    this.oy = TOP_PAD + (availH - total) / 2 - ((r.x0 + r.y0) * tw) / 4 + ROOM.wallH * tw;
 
-    const u = this.tw / TILE_W;
-    const d = META.desk_sw;
-    const c = META.chair_ne;
-    const dL = d.ax / (TILE_W / 2); // comprimento da mesa (tiles)
-    const dW = (d.w - d.ax) / (TILE_W / 2);
-    this.stations = this.agents
-      .map((a, i) => {
-        const gx = (i % cols) * SLOT_X;
-        const gy = Math.floor(i / cols) * SLOT_Y;
-        const cx = gx + DESK_OFF.x;
-        const cy = gy + DESK_OFF.y;
-        const db = this.P(cx + dL / 2, cy + dW / 2);
-        const cp = this.P(cx + CHAIR_OFF.x, cy + dW / 2 + CHAIR_OFF.y);
-        const dr = { x0: db.x - d.ax * u, y0: db.y - d.ay * u, x1: db.x + (d.w - d.ax) * u, y1: db.y + (d.h - d.ay) * u };
-        const cr = { x0: cp.x - c.ax * u, y0: cp.y - c.ay * u, x1: cp.x + (c.w - c.ax) * u, y1: cp.y + (c.h - c.ay) * u };
-        return {
-          id: a.id,
-          order: gx + gy,
-          slot: { gx, gy },
-          hit: { x0: Math.min(dr.x0, cr.x0), y0: Math.min(dr.y0, cr.y0), x1: Math.max(dr.x1, cr.x1), y1: Math.max(dr.y1, cr.y1) },
-        };
-      })
-      .sort((a, b) => a.order - b.order);
+    const u = tw / TILE_W;
+    this.stations = this.agents.map((a, i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const sx = col * SLOT.w;
+      const sy = row * SLOT.d;
+      const parts = templateFor(col, row).parts.map((p: Part) => this.place(p.sprite, sx + p.gx, sy + p.gy, u, p.onTopOf));
+      const hit: Rect = {
+        x0: Math.min(...parts.map((q) => q.x)),
+        y0: Math.min(...parts.map((q) => q.y)),
+        x1: Math.max(...parts.map((q) => q.x + q.w)),
+        y1: Math.max(...parts.map((q) => q.y + q.h)),
+      };
+      return { id: a.id, order: sx + sy + (SLOT.w + SLOT.d) / 2, slot: { gx: sx, gy: sy }, parts, hit };
+    });
+    const props = PROPS.map((p) => ({ order: p.gx + p.gy, parts: [this.place(p.sprite, p.gx, p.gy, u)] }));
+    this.drawables = [...this.stations.map((s) => ({ order: s.order, parts: s.parts, station: s })), ...props].sort(
+      (a, b) => a.order - b.order
+    );
     this.buildBackground();
     this.dirty = true;
   }
 
-  /** Piso isométrico cobrindo a tela inteira (pré-renderizado). */
+  /** Sala pré-renderizada: piso de carpete + duas paredes de fundo com janelas. */
   private buildBackground() {
-    if (!this.sprites) return;
+    if (!this.sprites || !this.room) return;
     const bg = document.createElement("canvas");
     bg.width = this.canvas.width;
     bg.height = this.canvas.height;
@@ -269,28 +279,60 @@ export class OfficeEngine {
     g.imageSmoothingQuality = "high";
     g.fillStyle = "#05080d";
     g.fillRect(0, 0, this.W, this.H);
+    const { x0, x1, y0, y1 } = this.room;
     const tw = this.tw;
     const u = tw / TILE_W;
-    const inv = (x: number, y: number) => {
-      const a = (x - this.ox) / (tw / 2);
-      const b = (y - this.oy) / (tw / 4);
-      return { gx: (a + b) / 2, gy: (b - a) / 2 };
-    };
-    const pts = [inv(-tw, -tw), inv(this.W + tw, -tw), inv(-tw, this.H + tw), inv(this.W + tw, this.H + tw)];
-    const gx0 = Math.floor(Math.min(...pts.map((p) => p.gx))) - 1;
-    const gx1 = Math.ceil(Math.max(...pts.map((p) => p.gx))) + 1;
-    const gy0 = Math.floor(Math.min(...pts.map((p) => p.gy))) - 1;
-    const gy1 = Math.ceil(Math.max(...pts.map((p) => p.gy))) + 1;
-    for (let gx = gx0; gx <= gx1; gx++) {
-      for (let gy = gy0; gy <= gy1; gy++) {
+    for (let gx = x0; gx < x1; gx++) {
+      for (let gy = y0; gy < y1; gy++) {
         const p = this.P(gx, gy);
-        if (p.x < -tw || p.x > this.W + tw || p.y < -tw || p.y > this.H + tw) continue;
-        const v = ((gx * 7 + gy * 13) % FLOOR_VARIANTS + FLOOR_VARIANTS) % FLOOR_VARIANTS;
-        const m = META[`floor${v}`];
-        g.drawImage(this.sprites[`floor${v}`], p.x - tw / 2, p.y, m.w * u, m.h * u);
+        const v = (((Math.imul(gx, 73856093) ^ Math.imul(gy, 19349663)) >>> 0) % FLOOR_VARIANTS);
+        const mt = META[`floor${v}`];
+        g.drawImage(this.sprites[`floor${v}`], p.x - tw / 2, p.y, mt.w * u, mt.h * u);
       }
     }
+    // paredes de fundo: NW (esquerda, ao longo de gy) e NE (direita, ao longo de gx)
+    this.drawWall(g, { gx: x0, gy: y0 }, { gx: x0, gy: y1 }, "#31465f", "#23344a");
+    this.drawWall(g, { gx: x0, gy: y0 }, { gx: x1, gy: y0 }, "#263a52", "#1b2a3d");
     this.bg = bg;
+  }
+
+  private drawWall(
+    g: CanvasRenderingContext2D,
+    a: { gx: number; gy: number },
+    b: { gx: number; gy: number },
+    fill: string,
+    base: string
+  ) {
+    const pa = this.P(a.gx, a.gy);
+    const pb = this.P(b.gx, b.gy);
+    const h = ROOM.wallH * this.tw;
+    // ponto na parede: t (0..1) ao longo, z (0..1) em altura
+    const at = (t: number, z: number): [number, number] => [pa.x + (pb.x - pa.x) * t, pa.y + (pb.y - pa.y) * t - h * z];
+    const quad = (t0: number, t1: number, z0: number, z1: number, style: string | CanvasGradient) => {
+      g.beginPath();
+      g.moveTo(...at(t0, z0));
+      g.lineTo(...at(t1, z0));
+      g.lineTo(...at(t1, z1));
+      g.lineTo(...at(t0, z1));
+      g.closePath();
+      g.fillStyle = style;
+      g.fill();
+    };
+    quad(0, 1, 0, 1, fill);
+    quad(0, 1, 0, 0.1, base); // rodapé
+    quad(0, 1, 0.97, 1, "#38e8c6"); // friso no topo
+    const len = Math.hypot(b.gx - a.gx, b.gy - a.gy); // comprimento em pisos
+    for (let k = 0.5; k + 1.5 <= len; k += 2) {
+      // janela de 1 piso a cada 2 pisos
+      const t0 = k / len;
+      const t1 = (k + 1) / len;
+      const [wx, wy] = at(t0, 0.72);
+      const gr = g.createLinearGradient(wx, wy, wx, wy + h * 0.4);
+      gr.addColorStop(0, "#8fd0ff");
+      gr.addColorStop(1, "#4a86c4");
+      quad(t0 - 0.012, t1 + 0.012, 0.3, 0.76, "#0f1b2b"); // moldura
+      quad(t0, t1, 0.33, 0.73, gr);
+    }
   }
 
   /* ---------------- render ---------------- */
@@ -304,11 +346,6 @@ export class OfficeEngine {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = "high";
-    const u = this.tw / TILE_W;
-    const d = META.desk_sw;
-    const c = META.chair_ne;
-    const dL = d.ax / (TILE_W / 2);
-    const dW = (d.w - d.ax) / (TILE_W / 2);
 
     // marcação da estação selecionada (no chão, antes dos objetos)
     const sel = this.stations.find((s) => s.id === this.selected);
@@ -316,9 +353,9 @@ export class OfficeEngine {
     if (sel && selAgent) {
       const { gx, gy } = sel.slot;
       const a = this.P(gx, gy);
-      const b = this.P(gx + SLOT_X, gy);
-      const e = this.P(gx + SLOT_X, gy + SLOT_Y);
-      const f = this.P(gx, gy + SLOT_Y);
+      const b = this.P(gx + SLOT.w, gy);
+      const e = this.P(gx + SLOT.w, gy + SLOT.d);
+      const f = this.P(gx, gy + SLOT.d);
       g.beginPath();
       g.moveTo(a.x, a.y);
       g.lineTo(b.x, b.y);
@@ -332,16 +369,12 @@ export class OfficeEngine {
       g.stroke();
     }
 
-    for (const s of this.stations) {
-      const a = this.agents.find((x) => x.id === s.id);
-      if (!a) continue;
-      const cx = s.slot.gx + DESK_OFF.x;
-      const cy = s.slot.gy + DESK_OFF.y;
-      const db = this.P(cx + dL / 2, cy + dW / 2);
-      const cp = this.P(cx + CHAIR_OFF.x, cy + dW / 2 + CHAIR_OFF.y);
-      g.drawImage(this.sprites.desk_sw, db.x - d.ax * u, db.y - d.ay * u, d.w * u, d.h * u);
-      g.drawImage(this.sprites.chair_ne, cp.x - c.ax * u, cp.y - c.ay * u, c.w * u, c.h * u);
-      this.drawTag(a, (db.x + cp.x) / 2, s.hit.y0 - 4);
+    for (const d of this.drawables) {
+      for (const p of d.parts) g.drawImage(this.sprites[p.sprite], p.x, p.y, p.w, p.h);
+      if (d.station) {
+        const a = this.agents.find((x) => x.id === d.station!.id);
+        if (a) this.drawTag(a, (d.station.hit.x0 + d.station.hit.x1) / 2, d.station.hit.y0 - 4);
+      }
     }
   }
 
