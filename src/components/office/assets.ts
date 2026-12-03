@@ -36,7 +36,7 @@ export function loadSprites(): Promise<Sprites> {
         new Promise<[string, HTMLImageElement]>((res, rej) => {
           const im = new Image();
           im.onload = () => res([n, im]);
-          im.onerror = () => rej(new Error(`sprite ${n}`));
+          im.onerror = () => rej(new Error(im.src));
           im.src = `${SPRITE_BASE}${n}.png`;
         })
     )

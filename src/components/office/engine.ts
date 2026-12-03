@@ -60,6 +60,7 @@ export class OfficeEngine {
   private ox = 0;
   private oy = 0;
   private bg: HTMLCanvasElement | null = null;
+  private err = "";
 
   constructor(private canvas: HTMLCanvasElement, private onStats: (s: OfficeStats) => void) {
     this.ctx = canvas.getContext("2d")!;
@@ -69,8 +70,10 @@ export class OfficeEngine {
         this.sprites = s;
         this.layout();
       })
-      .catch(() => {
-        /* sem sprites: mantém o fundo escuro */
+      .catch((e: unknown) => {
+        this.err = e instanceof Error ? e.message : String(e);
+        console.error("[office] falha ao carregar sprites:", this.err);
+        this.dirty = true;
       });
   }
 
@@ -282,7 +285,16 @@ export class OfficeEngine {
     const g = this.ctx;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    if (!this.sprites || !this.bg) return;
+    if (!this.sprites || !this.bg) {
+      g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      g.font = "12px ui-monospace, Menlo, monospace";
+      g.textAlign = "center";
+      g.fillStyle = this.err ? "#f87171" : "#9fb3cc";
+      const msg = this.err ? `Falha ao carregar: ${this.err}` : "Carregando escritório…";
+      msg.match(/.{1,36}/g)?.forEach((ln, i) => g.fillText(ln, this.W / 2, this.H / 2 + i * 16));
+      g.textAlign = "start";
+      return;
+    }
     g.drawImage(this.bg, 0, 0);
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.imageSmoothingEnabled = true;
