@@ -1,4 +1,4 @@
-import { FLOOR_VARIANTS, META, TILE_W, loadSprites, type Sprites } from "./assets";
+import { FLOOR_VARIANTS, META, TILE_W, loadSprites, type LoadState, type Sprites } from "./assets";
 import type { AgentInfo, AgentState, OfficeBot, OfficeEvent, OfficeRecent, OfficeStats } from "./types";
 
 export const STATE_COLOR: Record<AgentState, string> = {
@@ -60,21 +60,35 @@ export class OfficeEngine {
   private ox = 0;
   private oy = 0;
   private bg: HTMLCanvasElement | null = null;
-  private err = "";
 
-  constructor(private canvas: HTMLCanvasElement, private onStats: (s: OfficeStats) => void) {
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private onStats: (s: OfficeStats) => void,
+    private onLoad?: (s: LoadState) => void
+  ) {
     this.ctx = canvas.getContext("2d")!;
-    loadSprites()
+    this.load();
+  }
+
+  /** Carrega os sprites; o progresso/erro vai para onLoad (tela de preload). */
+  private load() {
+    this.sprites = null;
+    this.bg = null;
+    loadSprites((s) => {
+      if (!this.disposed) this.onLoad?.(s);
+    })
       .then((s) => {
         if (this.disposed) return;
         this.sprites = s;
         this.layout();
       })
-      .catch((e: unknown) => {
-        this.err = e instanceof Error ? e.message : String(e);
-        console.error("[office] falha ao carregar sprites:", this.err);
-        this.dirty = true;
+      .catch(() => {
+        /* o erro detalhado já foi enviado ao onLoad */
       });
+  }
+
+  retry() {
+    this.load();
   }
 
   resize(cssW: number, cssH: number, dpr: number) {
@@ -285,16 +299,7 @@ export class OfficeEngine {
     const g = this.ctx;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    if (!this.sprites || !this.bg) {
-      g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      g.font = "12px ui-monospace, Menlo, monospace";
-      g.textAlign = "center";
-      g.fillStyle = this.err ? "#f87171" : "#9fb3cc";
-      const msg = this.err ? `Falha ao carregar: ${this.err}` : "Carregando escritório…";
-      msg.match(/.{1,36}/g)?.forEach((ln, i) => g.fillText(ln, this.W / 2, this.H / 2 + i * 16));
-      g.textAlign = "start";
-      return;
-    }
+    if (!this.sprites || !this.bg) return;
     g.drawImage(this.bg, 0, 0);
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.imageSmoothingEnabled = true;

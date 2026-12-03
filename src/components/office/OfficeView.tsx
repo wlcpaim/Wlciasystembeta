@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { OfficeEngine } from "./engine";
 import { OfficeHud } from "./OfficeHud";
+import { OfficeLoader } from "./OfficeLoader";
+import type { LoadState } from "./assets";
 import { useOfficeFeed } from "./useOfficeFeed";
 import type { AgentInfo, OfficeStats } from "./types";
 
@@ -15,13 +17,14 @@ export function OfficeView() {
   const [stats, setStats] = useState<OfficeStats>(EMPTY);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [info, setInfo] = useState<AgentInfo | null>(null);
+  const [load, setLoad] = useState<LoadState | null>(null);
   const { status, botCount } = useOfficeFeed(engine);
 
   useEffect(() => {
     const cv = canvas.current;
     const box = wrap.current;
     if (!cv || !box) return;
-    const eng = new OfficeEngine(cv, setStats);
+    const eng = new OfficeEngine(cv, setStats, setLoad);
     engine.current = eng;
     const fit = () => eng.resize(box.clientWidth, box.clientHeight, Math.min(window.devicePixelRatio || 1, 3));
     fit();
@@ -71,6 +74,7 @@ export function OfficeView() {
           aria-label="Escritório virtual de agentes de IA"
         />
         <OfficeHud stats={stats} status={status} botCount={botCount} selected={info} onClose={() => setSelectedId(null)} />
+        <OfficeLoader load={load} ready={load?.phase === "ready" && status !== "loading"} onRetry={() => engine.current?.retry()} />
       </div>
     </main>
   );

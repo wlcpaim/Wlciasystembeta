@@ -1,5 +1,6 @@
 /** Sprites isométricos do escritório (gerados dos assets 3x3; âncoras em px do PNG). */
 export const SPRITE_BASE = "/office/";
+const SPRITE_VER = "1"; // mude para forçar o navegador a rebaixar os sprites
 export const TILE_W = 192; // largura do piso no PNG (losango 2:1)
 
 export type SpriteMeta = { w: number; h: number; ax: number; ay: number };
@@ -23,22 +24,52 @@ export const META: Record<string, SpriteMeta> = {
 
 export const FLOOR_VARIANTS = 6;
 
-/** Sprites carregados agora (os demais ângulos ficam em /public/office para uso futuro). */
-const LOAD = ["desk_sw", "chair_ne", ...Array.from({ length: FLOOR_VARIANTS }, (_, i) => `floor${i}`)];
-
 export type Sprites = Record<string, HTMLImageElement>;
+export type LoadItem = { name: string; label: string; url: string; status: "pending" | "ok" | "error"; error?: string };
+export type LoadState = { phase: "loading" | "ready" | "error"; done: number; total: number; items: LoadItem[] };
 
-export function loadSprites(): Promise<Sprites> {
-  const names = LOAD;
-  return Promise.all(
-    names.map(
-      (n) =>
-        new Promise<[string, HTMLImageElement]>((res, rej) => {
-          const im = new Image();
-          im.onload = () => res([n, im]);
-          im.onerror = () => rej(new Error(im.src));
-          im.src = `${SPRITE_BASE}${n}.png`;
-        })
-    )
-  ).then((e) => Object.fromEntries(e));
+/** Sprites carregados agora (os demais ângulos ficam em /public/office para uso futuro). */
+const LOAD: { name: string; label: string }[] = [
+  ...Array.from({ length: FLOOR_VARIANTS }, (_, i) => ({ name: `floor${i}`, label: `Piso ${i + 1}` })),
+  { name: "desk_sw", label: "Mesa" },
+  { name: "chair_ne", label: "Cadeira" },
+];
+
+async function loadOne(it: LoadItem): Promise<HTMLImageElement> {
+  const res = await fetch(it.url, { cache: "no-cache" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const type = res.headers.get("content-type") ?? "";
+  if (!type.startsWith("image/")) throw new Error(`resposta não é imagem (${type || "sem tipo"})`);
+  const obj = URL.createObjectURL(await res.blob());
+  return new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => reject(new Error("imagem corrompida"));
+    im.src = obj;
+  });
+}
+
+/** Carrega tudo e só resolve se TODOS os sprites estiverem ok; reporta o progresso de cada item. */
+export async function loadSprites(onState: (s: LoadState) => void): Promise<Sprites> {
+  const items: LoadItem[] = LOAD.map((a) => ({ ...a, url: `${SPRITE_BASE}${a.name}.png?v=${SPRITE_VER}`, status: "pending" }));
+  const emit = (phase: LoadState["phase"]) =>
+    onState({ phase, done: items.filter((i) => i.status !== "pending").length, total: items.length, items: items.map((i) => ({ ...i })) });
+  emit("loading");
+  const out: Sprites = {};
+  await Promise.all(
+    items.map(async (it) => {
+      try {
+        out[it.name] = await loadOne(it);
+        it.status = "ok";
+      } catch (e) {
+        it.status = "error";
+        it.error = e instanceof Error ? e.message : String(e);
+      }
+      emit("loading");
+    })
+  );
+  const failed = items.some((i) => i.status === "error");
+  emit(failed ? "error" : "ready");
+  if (failed) throw new Error("sprites");
+  return out;
 }
