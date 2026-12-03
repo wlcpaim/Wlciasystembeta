@@ -67,7 +67,7 @@ export function OfficeView() {
           ref={canvas}
           onPointerUp={onTap}
           className="absolute inset-0 h-full w-full touch-manipulation"
-          style={{ imageRendering: "pixelated" }}
+         
           aria-label="Escritório virtual de agentes de IA"
         />
         <OfficeHud stats={stats} status={status} botCount={botCount} selected={info} onClose={() => setSelectedId(null)} />
