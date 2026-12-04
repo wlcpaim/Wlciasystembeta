@@ -1,15 +1,30 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Cenario, type CenarioData, type Scene } from "./engine";
+import { Cenario, resolveConnection, type CenarioData, type Scene } from "./engine";
 
-const POLL_MS = 3000;
+type Status = "loading" | "live" | "retry" | "off" | "error";
+const STATUS_TEXT: Record<Status, string> = {
+  loading: "Carregando cenário…",
+  live: "Ao vivo",
+  retry: "Reconectando…",
+  off: "Modo demonstração",
+  error: "Cenário indisponível",
+};
+const STATUS_DOT: Record<Status, string> = {
+  loading: "bg-white/50",
+  live: "bg-emerald-400 animate-pulse",
+  retry: "bg-amber-400 animate-pulse",
+  off: "bg-white/50",
+  error: "bg-red-400",
+};
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 export function CenarioView() {
   const box = useRef<HTMLDivElement>(null);
   const [revenue, setRevenue] = useState<number | null>(null);
   const [shown, setShown] = useState(0);
+  const [status, setStatus] = useState<Status>("loading");
   const from = useRef(0);
 
   // cena + dados reais (pausa com a aba oculta)
@@ -20,20 +35,24 @@ export function CenarioView() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let eng: Cenario | null = null;
     let ctrl: AbortController | null = null;
+    let conn = resolveConnection({} as Scene);
+    let watching = false;
 
     const poll = async () => {
       if (stopped) return;
-      let next = POLL_MS;
+      let next = conn.pollMs;
       try {
         ctrl = new AbortController();
-        const res = await fetch("/api/cenario", { cache: "no-store", signal: ctrl.signal });
+        const res = await fetch(conn.endpoint, { cache: "no-store", signal: ctrl.signal });
         if (!res.ok) throw new Error(String(res.status));
         const data = (await res.json()) as CenarioData;
         eng?.update(data);
         setRevenue(data.revenue);
+        setStatus("live");
       } catch (e) {
         if (stopped || (e instanceof DOMException && e.name === "AbortError")) return;
-        next = 8000;
+        setStatus("retry");
+        next = conn.retryMs;
       }
       if (!stopped) timer = setTimeout(poll, next);
     };
@@ -46,14 +65,24 @@ export function CenarioView() {
 
     (async () => {
       try {
-        const res = await fetch("/cenario/scene-data.json");
+        const res = await fetch("/cenario/scene-data.json", { cache: "no-cache" });
+        if (!res.ok) throw new Error(`scene-data.json: HTTP ${res.status}`);
         const scene = (await res.json()) as Scene;
         if (stopped) return;
+        conn = resolveConnection(scene);
         eng = new Cenario(el, scene);
-        document.addEventListener("visibilitychange", onVis);
+        if (!conn.enabled) {
+          setStatus("off");
+          return;
+        }
+        if (conn.pauseWhenHidden) {
+          document.addEventListener("visibilitychange", onVis);
+          watching = true;
+        }
         poll();
       } catch (e) {
         console.error("cenario:", e);
+        if (!stopped) setStatus("error");
       }
     })();
 
@@ -61,7 +90,7 @@ export function CenarioView() {
       stopped = true;
       clearTimeout(timer);
       ctrl?.abort();
-      document.removeEventListener("visibilitychange", onVis);
+      if (watching) document.removeEventListener("visibilitychange", onVis);
       eng?.destroy();
     };
   }, []);
@@ -109,6 +138,17 @@ export function CenarioView() {
           </div>
         </div>
       </header>
+      <div
+        className="pointer-events-none absolute inset-x-0 flex justify-center"
+        style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 14px)" }}
+        role="status"
+        aria-live="polite"
+      >
+        <span className="flex items-center gap-2 rounded-full border border-white/15 bg-black/45 px-3 py-1.5 text-[11px] font-semibold text-white/80 backdrop-blur-xl">
+          <i className={`inline-block h-2 w-2 rounded-full ${STATUS_DOT[status]}`} />
+          {STATUS_TEXT[status]}
+        </span>
+      </div>
     </main>
   );
 }

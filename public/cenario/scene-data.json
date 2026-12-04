@@ -1,5 +1,5 @@
 {
- "formatVersion": 1,
+ "formatVersion": 2,
  "name": "Cenário 1",
  "world": {
   "width": 1000,
@@ -20,7 +20,16 @@
   "path": "assets/piso/floor.jpg",
   "source": "assets/piso/piso_se.png",
   "width": 140,
-  "height": 84.95145631067962
+  "height": 84.95145631067962,
+  "type": "bitmap"
+ },
+ "connection": {
+  "enabled": true,
+  "schema": "wlc-cenario/1",
+  "endpoint": "/api/cenario",
+  "pollMs": 3000,
+  "retryMs": 8000,
+  "pauseWhenHidden": true
  },
  "layers": [
   {
@@ -45,7 +54,8 @@
    ],
    "zIndex": 1,
    "groupId": "326f9ae1-4dd4-4f65-b139-b6e0f7961a26",
-   "groupName": "Timeout"
+   "groupName": "Timeout",
+   "role": "asset"
   },
   {
    "id": "81c783f3-6ade-4dfb-9294-b4c04fde271e",
@@ -69,7 +79,8 @@
    ],
    "zIndex": 2,
    "groupId": null,
-   "groupName": null
+   "groupName": null,
+   "role": "agent"
   },
   {
    "id": "165220ce-0491-4fc5-8e71-a40fdd8fb181",
@@ -93,7 +104,8 @@
    ],
    "zIndex": 3,
    "groupId": "cc03e080-49ae-4617-ae73-614b2e404102",
-   "groupName": "Lead Timeout"
+   "groupName": "Lead Timeout",
+   "role": "lead"
   },
   {
    "id": "91c6e4b7-2a0e-4564-b0b3-f684a396c1df",
@@ -117,7 +129,8 @@
    ],
    "zIndex": 4,
    "groupId": "cc03e080-49ae-4617-ae73-614b2e404102",
-   "groupName": "Lead Timeout"
+   "groupName": "Lead Timeout",
+   "role": "lead"
   },
   {
    "id": "36246eb1-f16e-436b-9889-2de19216e057",
@@ -141,7 +154,8 @@
    ],
    "zIndex": 5,
    "groupId": "7ac0f050-46bb-4368-9fe3-b326c54d99d5",
-   "groupName": "/start"
+   "groupName": "/start",
+   "role": "asset"
   },
   {
    "id": "6c95c386-a003-4b4f-9b19-cdaf13bb9d74",
@@ -165,7 +179,8 @@
    ],
    "zIndex": 6,
    "groupId": "cc03e080-49ae-4617-ae73-614b2e404102",
-   "groupName": "Lead Timeout"
+   "groupName": "Lead Timeout",
+   "role": "lead"
   },
   {
    "id": "1c119d4e-4709-4524-a189-c95736d93e1d",
@@ -189,7 +204,8 @@
    ],
    "zIndex": 7,
    "groupId": null,
-   "groupName": null
+   "groupName": null,
+   "role": "asset"
   },
   {
    "id": "638b6381-1781-4941-8d56-31d19947c780",
@@ -213,7 +229,8 @@
    ],
    "zIndex": 8,
    "groupId": "f72dcbbe-5f48-425d-9b9f-fa6758c04742",
-   "groupName": "Bots"
+   "groupName": "Bots",
+   "role": "asset"
   },
   {
    "id": "b4baa267-35dd-451c-a152-9699d1540d94",
@@ -237,7 +254,8 @@
    ],
    "zIndex": 9,
    "groupId": "326f9ae1-4dd4-4f65-b139-b6e0f7961a26",
-   "groupName": "Timeout"
+   "groupName": "Timeout",
+   "role": "asset"
   },
   {
    "id": "4a62b62f-2ac6-46b2-b6d9-c2667e74c4ef",
@@ -261,7 +279,8 @@
    ],
    "zIndex": 10,
    "groupId": "326f9ae1-4dd4-4f65-b139-b6e0f7961a26",
-   "groupName": "Timeout"
+   "groupName": "Timeout",
+   "role": "asset"
   },
   {
    "id": "d61cd29f-489e-487e-845f-74f616dbbe50",
@@ -285,7 +304,8 @@
    ],
    "zIndex": 11,
    "groupId": "f72dcbbe-5f48-425d-9b9f-fa6758c04742",
-   "groupName": "Bots"
+   "groupName": "Bots",
+   "role": "asset"
   },
   {
    "id": "fa946c9f-7373-48f9-89b0-71e132e7e33b",
@@ -309,7 +329,8 @@
    ],
    "zIndex": 12,
    "groupId": "f72dcbbe-5f48-425d-9b9f-fa6758c04742",
-   "groupName": "Bots"
+   "groupName": "Bots",
+   "role": "agent"
   },
   {
    "id": "9db5986a-440e-4def-9f49-b345802567a8",
@@ -333,7 +354,8 @@
    ],
    "zIndex": 13,
    "groupId": "f72dcbbe-5f48-425d-9b9f-fa6758c04742",
-   "groupName": "Bots"
+   "groupName": "Bots",
+   "role": "agent"
   },
   {
    "id": "545ed598-7e03-43b5-895d-7e574924efe8",
@@ -357,7 +379,8 @@
    ],
    "zIndex": 14,
    "groupId": "f72dcbbe-5f48-425d-9b9f-fa6758c04742",
-   "groupName": "Bots"
+   "groupName": "Bots",
+   "role": "asset"
   },
   {
    "id": "c00075dd-17e1-4d41-bb5b-63e3036a4535",
@@ -381,7 +404,8 @@
    ],
    "zIndex": 15,
    "groupId": "f72dcbbe-5f48-425d-9b9f-fa6758c04742",
-   "groupName": "Bots"
+   "groupName": "Bots",
+   "role": "asset"
   },
   {
    "id": "cc0dcca5-96f6-4233-b4e6-3652d4005287",
@@ -405,7 +429,8 @@
    ],
    "zIndex": 16,
    "groupId": "7ac0f050-46bb-4368-9fe3-b326c54d99d5",
-   "groupName": "/start"
+   "groupName": "/start",
+   "role": "lead"
   },
   {
    "id": "8dc24e8f-3a13-4a33-aad1-3357c37b3cc3",
@@ -429,7 +454,8 @@
    ],
    "zIndex": 17,
    "groupId": "326f9ae1-4dd4-4f65-b139-b6e0f7961a26",
-   "groupName": "Timeout"
+   "groupName": "Timeout",
+   "role": "asset"
   },
   {
    "id": "0988dfee-88c8-4000-8010-6f1c66269db4",
@@ -453,7 +479,8 @@
    ],
    "zIndex": 18,
    "groupId": "7ac0f050-46bb-4368-9fe3-b326c54d99d5",
-   "groupName": "/start"
+   "groupName": "/start",
+   "role": "lead"
   },
   {
    "id": "6eb05332-72f7-4721-85b6-b0f5343c176e",
@@ -477,7 +504,8 @@
    ],
    "zIndex": 19,
    "groupId": "f72dcbbe-5f48-425d-9b9f-fa6758c04742",
-   "groupName": "Bots"
+   "groupName": "Bots",
+   "role": "asset"
   },
   {
    "id": "317367dd-9311-428b-b2ab-c9f22b2c5580",
@@ -501,7 +529,8 @@
    ],
    "zIndex": 20,
    "groupId": null,
-   "groupName": null
+   "groupName": null,
+   "role": "lead"
   },
   {
    "id": "73ad0b5b-38d9-40db-a1a8-ab0b86aba204",
@@ -525,7 +554,8 @@
    ],
    "zIndex": 21,
    "groupId": "f72dcbbe-5f48-425d-9b9f-fa6758c04742",
-   "groupName": "Bots"
+   "groupName": "Bots",
+   "role": "asset"
   },
   {
    "id": "0a9d45cd-fb0d-4cf4-8c23-bdadd48aabb8",
@@ -549,7 +579,8 @@
    ],
    "zIndex": 22,
    "groupId": "1b3edc84-259a-4532-bdc4-fb0a762d5d56",
-   "groupName": "Grupo 5"
+   "groupName": "Grupo 5",
+   "role": "asset"
   },
   {
    "id": "247ae127-b2b3-482a-a3a9-82e21b7dadd9",
@@ -573,7 +604,8 @@
    ],
    "zIndex": 23,
    "groupId": "f72dcbbe-5f48-425d-9b9f-fa6758c04742",
-   "groupName": "Bots"
+   "groupName": "Bots",
+   "role": "asset"
   },
   {
    "id": "57b6e77e-97a7-47f9-b345-8e1962d58652",
@@ -597,7 +629,8 @@
    ],
    "zIndex": 24,
    "groupId": "1b3edc84-259a-4532-bdc4-fb0a762d5d56",
-   "groupName": "Grupo 5"
+   "groupName": "Grupo 5",
+   "role": "asset"
   },
   {
    "id": "f07a32c6-bb2c-4ea8-9985-3016a083599f",
@@ -621,7 +654,8 @@
    ],
    "zIndex": 25,
    "groupId": "f72dcbbe-5f48-425d-9b9f-fa6758c04742",
-   "groupName": "Bots"
+   "groupName": "Bots",
+   "role": "asset"
   },
   {
    "id": "c8e1f8ed-d5b1-46ee-a94b-aa554404b069",
@@ -645,7 +679,8 @@
    ],
    "zIndex": 26,
    "groupId": null,
-   "groupName": null
+   "groupName": null,
+   "role": "lead"
   },
   {
    "id": "afbf9b55-0b0e-42f7-8d92-a1a52a56a84c",
@@ -669,7 +704,8 @@
    ],
    "zIndex": 27,
    "groupId": "f72dcbbe-5f48-425d-9b9f-fa6758c04742",
-   "groupName": "Bots"
+   "groupName": "Bots",
+   "role": "asset"
   },
   {
    "id": "fa580ca2-c048-47aa-813a-389317c1a18a",
@@ -693,7 +729,8 @@
    ],
    "zIndex": 28,
    "groupId": "7ac0f050-46bb-4368-9fe3-b326c54d99d5",
-   "groupName": "/start"
+   "groupName": "/start",
+   "role": "lead"
   },
   {
    "id": "12779bc0-b213-42b5-b801-3cc01c623cc8",
@@ -717,7 +754,8 @@
    ],
    "zIndex": 29,
    "groupId": "f72dcbbe-5f48-425d-9b9f-fa6758c04742",
-   "groupName": "Bots"
+   "groupName": "Bots",
+   "role": "asset"
   },
   {
    "id": "b1870aa0-dc96-4b2e-8a31-0d281d699602",
@@ -741,7 +779,8 @@
    ],
    "zIndex": 30,
    "groupId": "f72dcbbe-5f48-425d-9b9f-fa6758c04742",
-   "groupName": "Bots"
+   "groupName": "Bots",
+   "role": "asset"
   },
   {
    "id": "e7e99202-d12b-45bd-8464-cd29e941babb",
@@ -765,7 +804,8 @@
    ],
    "zIndex": 31,
    "groupId": "f72dcbbe-5f48-425d-9b9f-fa6758c04742",
-   "groupName": "Bots"
+   "groupName": "Bots",
+   "role": "asset"
   },
   {
    "id": "578b1c74-7175-4c85-a321-0524b6d7d750",
@@ -789,7 +829,8 @@
    ],
    "zIndex": 32,
    "groupId": "3230569b-d410-4de0-87ff-bf6ea233ff9e",
-   "groupName": "Grupo 6"
+   "groupName": "Grupo 6",
+   "role": "asset"
   },
   {
    "id": "d89d1e14-183a-4e5f-b847-0ff22977dfa9",
@@ -813,7 +854,8 @@
    ],
    "zIndex": 33,
    "groupId": "3230569b-d410-4de0-87ff-bf6ea233ff9e",
-   "groupName": "Grupo 6"
+   "groupName": "Grupo 6",
+   "role": "asset"
   },
   {
    "id": "8550c5d9-f76a-444b-8c00-a175d470ab1a",
@@ -837,7 +879,8 @@
    ],
    "zIndex": 34,
    "groupId": "3230569b-d410-4de0-87ff-bf6ea233ff9e",
-   "groupName": "Grupo 6"
+   "groupName": "Grupo 6",
+   "role": "asset"
   },
   {
    "id": "3c3b8885-2ef0-48e4-8daf-57ad583e01c7",
@@ -861,7 +904,8 @@
    ],
    "zIndex": 35,
    "groupId": "3230569b-d410-4de0-87ff-bf6ea233ff9e",
-   "groupName": "Grupo 6"
+   "groupName": "Grupo 6",
+   "role": "asset"
   },
   {
    "id": "8d9ff314-3c58-40b9-b796-01ea8b652942",
@@ -885,7 +929,8 @@
    ],
    "zIndex": 36,
    "groupId": "3230569b-d410-4de0-87ff-bf6ea233ff9e",
-   "groupName": "Grupo 6"
+   "groupName": "Grupo 6",
+   "role": "asset"
   },
   {
    "id": "0ccd6c91-3ea3-4746-86e5-f824ea231861",
@@ -909,7 +954,8 @@
    ],
    "zIndex": 37,
    "groupId": null,
-   "groupName": null
+   "groupName": null,
+   "role": "asset"
   },
   {
    "id": "e624601e-28ac-4e22-acdc-036e00dcb319",
@@ -933,7 +979,8 @@
    ],
    "zIndex": 38,
    "groupId": null,
-   "groupName": null
+   "groupName": null,
+   "role": "asset"
   },
   {
    "id": "45ad5cd2-58ec-4058-886c-6fa771550538",
@@ -957,7 +1004,8 @@
    ],
    "zIndex": 39,
    "groupId": "35c373af-0f2e-4039-bcd0-0201d6c5612b",
-   "groupName": "Grupo 7"
+   "groupName": "Grupo 7",
+   "role": "asset"
   },
   {
    "id": "16d93a1d-2ced-4a6c-9f47-5bb59f6fe838",
@@ -981,7 +1029,8 @@
    ],
    "zIndex": 40,
    "groupId": "6960d5ee-68f3-4963-8548-02341104a602",
-   "groupName": "Grupo 8"
+   "groupName": "Grupo 8",
+   "role": "asset"
   },
   {
    "id": "0d39d445-52ae-403b-8fec-71cd9a5492db",
@@ -1005,7 +1054,8 @@
    ],
    "zIndex": 41,
    "groupId": null,
-   "groupName": null
+   "groupName": null,
+   "role": "asset"
   },
   {
    "id": "5312f5a7-6000-4bb9-a99f-79a5d56f6031",
@@ -1029,7 +1079,8 @@
    ],
    "zIndex": 42,
    "groupId": null,
-   "groupName": null
+   "groupName": null,
+   "role": "asset"
   },
   {
    "id": "78a0f530-c4ac-4920-958a-bcb5744f5b23",
@@ -1053,7 +1104,8 @@
    ],
    "zIndex": 43,
    "groupId": "35c373af-0f2e-4039-bcd0-0201d6c5612b",
-   "groupName": "Grupo 7"
+   "groupName": "Grupo 7",
+   "role": "asset"
   },
   {
    "id": "08769327-14d0-4cb1-b256-7c901a96f361",
@@ -1077,7 +1129,8 @@
    ],
    "zIndex": 44,
    "groupId": "6960d5ee-68f3-4963-8548-02341104a602",
-   "groupName": "Grupo 8"
+   "groupName": "Grupo 8",
+   "role": "asset"
   },
   {
    "id": "d1b80acc-7cbe-464a-a1dc-8eb46aa35fc3",
@@ -1101,7 +1154,8 @@
    ],
    "zIndex": 45,
    "groupId": "3230569b-d410-4de0-87ff-bf6ea233ff9e",
-   "groupName": "Grupo 6"
+   "groupName": "Grupo 6",
+   "role": "asset"
   },
   {
    "id": "73236a3b-3529-4e81-b4d1-4a35e9d5093d",
@@ -1125,7 +1179,8 @@
    ],
    "zIndex": 46,
    "groupId": "3230569b-d410-4de0-87ff-bf6ea233ff9e",
-   "groupName": "Grupo 6"
+   "groupName": "Grupo 6",
+   "role": "asset"
   },
   {
    "id": "e3079115-ee7a-401c-8801-c3d3c6e402f0",
@@ -1149,7 +1204,8 @@
    ],
    "zIndex": 47,
    "groupId": null,
-   "groupName": null
+   "groupName": null,
+   "role": "asset"
   },
   {
    "id": "51661b00-d5a4-41b9-ad2a-9c29e086dfdb",
@@ -1173,7 +1229,8 @@
    ],
    "zIndex": 48,
    "groupId": "326f9ae1-4dd4-4f65-b139-b6e0f7961a26",
-   "groupName": "Timeout"
+   "groupName": "Timeout",
+   "role": "asset"
   },
   {
    "id": "85d362a8-d549-4433-b5f6-d3cfe72ec145",
@@ -1197,7 +1254,8 @@
    ],
    "zIndex": 49,
    "groupId": "38abbe99-44d4-496a-b1c1-57029b4d024a",
-   "groupName": "Grupo 9"
+   "groupName": "Grupo 9",
+   "role": "asset"
   },
   {
    "id": "3cdc520b-18b4-4259-9374-24c3bcd26917",
@@ -1221,7 +1279,8 @@
    ],
    "zIndex": 50,
    "groupId": "3230569b-d410-4de0-87ff-bf6ea233ff9e",
-   "groupName": "Grupo 6"
+   "groupName": "Grupo 6",
+   "role": "asset"
   },
   {
    "id": "4f5d0386-ecd1-4149-867b-d6ed471e9697",
@@ -1245,7 +1304,8 @@
    ],
    "zIndex": 51,
    "groupId": "3230569b-d410-4de0-87ff-bf6ea233ff9e",
-   "groupName": "Grupo 6"
+   "groupName": "Grupo 6",
+   "role": "asset"
   },
   {
    "id": "11d9253d-f9b8-4ac3-8a0f-c70db4d88763",
@@ -1269,7 +1329,8 @@
    ],
    "zIndex": 52,
    "groupId": "38abbe99-44d4-496a-b1c1-57029b4d024a",
-   "groupName": "Grupo 9"
+   "groupName": "Grupo 9",
+   "role": "asset"
   },
   {
    "id": "d58c4a67-4474-4a01-b8d2-110bb219cb98",
@@ -1293,7 +1354,8 @@
    ],
    "zIndex": 53,
    "groupId": "3230569b-d410-4de0-87ff-bf6ea233ff9e",
-   "groupName": "Grupo 6"
+   "groupName": "Grupo 6",
+   "role": "asset"
   },
   {
    "id": "ac49629a-c3d5-4d29-a2b1-9122141389f4",
@@ -1317,7 +1379,8 @@
    ],
    "zIndex": 54,
    "groupId": "3230569b-d410-4de0-87ff-bf6ea233ff9e",
-   "groupName": "Grupo 6"
+   "groupName": "Grupo 6",
+   "role": "asset"
   },
   {
    "id": "b9b1608e-352b-4356-9570-8209cc342d16",
@@ -1341,7 +1404,8 @@
    ],
    "zIndex": 55,
    "groupId": null,
-   "groupName": null
+   "groupName": null,
+   "role": "asset"
   },
   {
    "id": "1d06d06f-2392-4c63-99e9-d2b75dac3207",
@@ -1365,7 +1429,8 @@
    ],
    "zIndex": 56,
    "groupId": "3230569b-d410-4de0-87ff-bf6ea233ff9e",
-   "groupName": "Grupo 6"
+   "groupName": "Grupo 6",
+   "role": "asset"
   }
  ]
 }

@@ -67,6 +67,22 @@ npx wrangler secret put DATABASE_URL
 npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 ```
 
+## Cenário da landing (Cenário Studio → landing)
+
+A landing (`/`) é o cenário isométrico criado no **Cenário Studio** (projeto `wallacebuilderiso`) ligado a dados reais de `/api/cenario`.
+
+```bash
+# 1. No Cenário Studio: Compartilhar → Abrir e baixar página → "Baixar página" (ZIP). Extraia numa pasta.
+# 2. Na landing:
+npm run cenario:install -- ./pasta-extraida   # copia scene-data.json + assets para public/cenario e valida
+npm run cenario:check                         # confere PNGs, papéis do cenário, conexão e rota de dados
+```
+
+- `public/cenario/scene-data.json` (formatVersion 2) leva o cenário completo e o bloco `connection` (`endpoint`, `pollMs`, `retryMs`, `pauseWhenHidden`).
+- A landing mostra o status "Ao vivo / Reconectando… / Modo demonstração" e a receita em tempo real.
+- `/cenario/` serve também a página standalone exportada (com `connector.js`, mesma conexão).
+- Formato antigo (v1) continua funcionando; o instalador exige a página v2 do Studio atualizado.
+
 ## Bot do Telegram (duas formas)
 
 ### 1. Webhook no Cloudflare (recomendado para deploy)

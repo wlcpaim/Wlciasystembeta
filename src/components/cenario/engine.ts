@@ -5,7 +5,11 @@
 
 export type SceneLayer = {
   path: string;
+  name?: string;
+  /** Pasta de origem do PNG (ex.: "lead de pé"). */
   category: string;
+  /** Papel no motor do Cenário Studio (formatVersion 2). */
+  role?: "lead" | "agent" | "bot" | "asset";
   worldX: number;
   worldY: number;
   displayWidth: number;
@@ -15,12 +19,40 @@ export type SceneLayer = {
   bbox: [number, number, number, number];
   zIndex: number;
 };
+export type SceneConnection = {
+  enabled: boolean;
+  endpoint: string;
+  pollMs: number;
+  retryMs: number;
+  pauseWhenHidden: boolean;
+};
 export type Scene = {
+  formatVersion?: number;
+  name?: string;
   world: { width: number; height: number };
   zoom: { min: number; max: number };
-  floor: { path: string; width: number; height: number };
+  /** path ausente = chão isométrico procedural do Cenário Studio (sem bitmap). */
+  floor: { path?: string | null; width: number; height: number };
+  connection?: Partial<SceneConnection>;
   layers: SceneLayer[];
 };
+
+export const DEFAULT_CONNECTION: SceneConnection = { enabled: true, endpoint: "/api/cenario", pollMs: 3000, retryMs: 8000, pauseWhenHidden: true };
+export const resolveConnection = (scene: Scene): SceneConnection => ({ ...DEFAULT_CONNECTION, ...(scene.connection ?? {}) });
+
+/** Arquivos que a mecânica da landing precisa encontrar no cenário (nome do PNG, sem prefixo numérico). */
+export const REQUIRED_ASSETS = [
+  "lead_de_p_s.png",
+  "lead_de_p_nw.png",
+  "lead_sentado_n_3.png",
+  "lead_sentado_n_4.png",
+  "agent_male_sitting_n_2.png",
+  "persona_feminina_de_p_n.png",
+  "2241.png",
+] as const;
+export const findLayer = (layers: SceneLayer[], file: string) =>
+  layers.find((x) => x.name === file || x.path.endsWith(`-${file}`) || x.path.endsWith(`_${file}`) || x.path.endsWith(`/${file}`));
+export const missingAssets = (scene: Scene) => REQUIRED_ASSETS.filter((f) => !findLayer(scene.layers, f));
 export type CenarioData = {
   serverTime: string;
   revenue: number;
@@ -117,19 +149,17 @@ export class Cenario {
   private L: Record<"stand_s" | "stand_nw" | "sit_sofa" | "sit_desk" | "agent" | "sec" | "chair", SceneLayer>;
 
   constructor(private root: HTMLElement, private scene: Scene, private base = "/cenario/") {
-    const find = (f: string) => {
-      const l = scene.layers.find((x) => x.path.endsWith(f));
-      if (!l) throw new Error(`asset ausente: ${f}`);
-      return l;
-    };
+    const miss = missingAssets(scene);
+    if (miss.length) throw new Error(`asset ausente no cenário: ${miss.join(", ")}`);
+    const find = (f: string) => findLayer(scene.layers, f)!;
     this.L = {
-      stand_s: find("0016-lead_de_p_s.png"),
-      stand_nw: find("0026-lead_de_p_nw.png"),
-      sit_sofa: find("0003-lead_sentado_n_3.png"),
-      sit_desk: find("0020-lead_sentado_n_4.png"),
-      agent: find("0012-agent_male_sitting_n_2.png"),
-      sec: find("0002-persona_feminina_de_p_n.png"),
-      chair: find("0022-2241.png"),
+      stand_s: find("lead_de_p_s.png"),
+      stand_nw: find("lead_de_p_nw.png"),
+      sit_sofa: find("lead_sentado_n_3.png"),
+      sit_desk: find("lead_sentado_n_4.png"),
+      agent: find("agent_male_sitting_n_2.png"),
+      sec: find("persona_feminina_de_p_n.png"),
+      chair: find("2241.png"),
     };
 
     // enquadramento = todas as camadas originais (mesmo enquadramento do cenário aprovado)
@@ -144,7 +174,7 @@ export class Cenario {
     this.stage = document.createElement("div");
     const st = this.stage.style;
     st.cssText = "position:relative;width:100%;height:100%;overflow:hidden;isolation:isolate;touch-action:none;background-repeat:repeat;background-color:oklch(.64 .025 80)";
-    st.backgroundImage = `url("${base}${scene.floor.path}")`;
+    if (scene.floor.path) st.backgroundImage = `url("${base}${scene.floor.path}")`;
     this.world = document.createElement("div");
     this.world.style.cssText = `position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;width:${scene.world.width}px;height:${scene.world.height}px`;
     this.stage.appendChild(this.world);
@@ -152,7 +182,7 @@ export class Cenario {
 
     // camadas estáticas (cenário). Removidas: bots, leads e secretária (viram dinâmicos).
     for (const l of ls) {
-      if (DYNAMIC_CATEGORIES.has(l.category)) continue;
+      if (DYNAMIC_CATEGORIES.has(l.category) || l.role === "lead" || l.role === "agent" || l.role === "bot") continue;
       const s = sprite(base, l);
       s.style.left = `${l.worldX}px`;
       s.style.top = `${l.worldY}px`;
@@ -435,8 +465,10 @@ export class Cenario {
   private render() {
     const c = this.cam;
     this.world.style.transform = `translate(${c.x}px,${c.y}px) scale(${c.k})`;
-    this.stage.style.backgroundSize = `${this.scene.floor.width * c.k}px ${this.scene.floor.height * c.k}px`;
-    this.stage.style.backgroundPosition = `${c.x}px ${c.y}px`;
+    if (this.scene.floor.path) {
+      this.stage.style.backgroundSize = `${this.scene.floor.width * c.k}px ${this.scene.floor.height * c.k}px`;
+      this.stage.style.backgroundPosition = `${c.x}px ${c.y}px`;
+    }
   }
 
   private fit() {

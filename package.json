@@ -10,6 +10,8 @@
     "lint": "next lint",
     "bot": "tsx src/bot/runner.ts",
     "bot:keepalive": "node scripts/keep-bot-alive.mjs",
+    "cenario:check": "node scripts/cenario-check.mjs",
+    "cenario:install": "node scripts/cenario-install.mjs",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
