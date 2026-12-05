@@ -16,7 +16,10 @@ const BRT_MS = 3 * 3600_000; // America/Sao_Paulo (UTC-3, sem horário de verão
 const TODAY_CACHE_MS = 10_000; // o funil do dia é o mesmo para todos os visitantes: 1 consulta a cada 10 s por instância
 let todayCache: { at: number; value: TodayStats } | null = null;
 
-type TodayStats = { since: string; started: number; timeout: number; blocked: number; vip: number; revenue: number; pix: number; conv: number };
+const STEP_MS = 10 * 60_000; // gráfico: 1 ponto a cada 10 min, zera às 00:00 de Brasília
+type Series = { step: number; n: number; leads: number[]; vip: number[]; rev: number[] };
+
+type TodayStats = { since: string; started: number; timeout: number; blocked: number; vip: number; revenue: number; pix: number; conv: number; series: Series };
 
 /** Funil do dia (00:00 de Brasília): start, timeout, saiu (bloqueou), vip (pagou) e receita paga. */
 async function todayStats(
@@ -29,7 +32,7 @@ async function todayStats(
   const scope: Prisma.ConversationWhereInput = { OR: bots.map((b) => whereConv(b.id)) };
   const silentSince = new Date(now - IDLE_MS);
   const paidToday = { status: "paid", paidAt: { gte: since }, conversation: scope };
-  const [started, blocked, timeout, vipGroups, revenue, pix] = await Promise.all([
+  const [started, blocked, timeout, vipGroups, revenue, pix, leadRows, paidRows] = await Promise.all([
     prisma.conversation.count({ where: { AND: [scope, { createdAt: { gte: since } }] } }),
     prisma.conversation.count({ where: { AND: [scope, { blockedAt: { gte: since } }] } }),
     // Timeout: começou hoje, parou de responder e ainda não comprou nem bloqueou (só sai comprando ou bloqueando).
@@ -50,10 +53,24 @@ async function todayStats(
     prisma.payment.aggregate({ _sum: { amount: true }, where: paidToday }),
     // Pix gerados hoje (qualquer status)
     prisma.payment.count({ where: { createdAt: { gte: since }, conversation: scope } }),
+    // pontos do gráfico (só horários/valores, nada pessoal)
+    prisma.conversation.findMany({ where: { AND: [scope, { createdAt: { gte: since } }] }, select: { createdAt: true }, take: 20000 }),
+    prisma.payment.findMany({ where: paidToday, orderBy: { paidAt: "asc" }, select: { conversationId: true, paidAt: true, amount: true }, take: 20000 }),
   ]);
+  const n = Math.min(144, Math.floor((now - since.getTime()) / STEP_MS) + 1);
+  const series: Series = { step: STEP_MS, n, leads: Array(n).fill(0), vip: Array(n).fill(0), rev: Array(n).fill(0) };
+  const at = (d: Date | null) => (d ? Math.min(n - 1, Math.max(0, Math.floor((d.getTime() - since.getTime()) / STEP_MS))) : -1);
+  for (const r of leadRows) { const i = at(r.createdAt); if (i >= 0) series.leads[i]++; }
+  const seenVip = new Set<string>();
+  for (const r of paidRows) {
+    const i = at(r.paidAt);
+    if (i < 0) continue;
+    series.rev[i] += r.amount;
+    if (!seenVip.has(r.conversationId)) { seenVip.add(r.conversationId); series.vip[i]++; }
+  }
   const vip = vipGroups.length;
   const conv = started > 0 ? Math.round((vip / started) * 1000) / 10 : 0; // % lead -> vip
-  const value = { since: since.toISOString(), started, timeout, blocked, vip, revenue: revenue._sum.amount ?? 0, pix, conv };
+  const value = { since: since.toISOString(), started, timeout, blocked, vip, revenue: revenue._sum.amount ?? 0, pix, conv, series };
   todayCache = { at: now, value };
   return value;
 }
