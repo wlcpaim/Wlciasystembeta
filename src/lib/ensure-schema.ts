@@ -54,3 +54,47 @@ export function isSchemaError(e: unknown): boolean {
   const msg = e instanceof Error ? e.message : String(e);
   return code === "P2002" || code === "P2021" || code === "P2022" || /Unique constraint|does not exist/i.test(msg);
 }
+
+/** Coluna/tabela que o banco ainda não tem (deploy novo sem migration). */
+export function isMissingSchema(e: unknown): boolean {
+  const code = (e as { code?: string })?.code;
+  const msg = e instanceof Error ? e.message : String(e);
+  return code === "P2021" || code === "P2022" || /does not exist|column .* (of relation|does not)/i.test(msg);
+}
+
+/** Falha momentânea de conexão/pool (muita gente ao mesmo tempo). */
+export function isTransientDbError(e: unknown): boolean {
+  const code = (e as { code?: string })?.code;
+  const msg = e instanceof Error ? e.message : String(e);
+  return /^P(1001|1002|1008|1017|2024|2034)$/.test(code || "") || /ECONN|ETIMEDOUT|EPIPE|timeout|terminat|connection (closed|ended|terminated)|Can't reach|socket|too many (clients|connections)|deadlock|could not serialize/i.test(msg);
+}
+
+/** Corrige o banco agora (ignora a trava de 60 s). Nunca lança. */
+export async function healSchema(): Promise<boolean> {
+  if (inflight) return inflight;
+  lastTry = Date.now();
+  inflight = runSchemaFix()
+    .then((r) => { done = r.ok; return r.ok; })
+    .catch(() => false)
+    .finally(() => { inflight = null; });
+  return inflight;
+}
+
+/**
+ * Executa uma operação segura para repetir. Schema desatualizado => corrige o banco e tenta de novo;
+ * falha momentânea de conexão => espera um pouco e tenta de novo (até `tries` vezes).
+ */
+export async function withDbRetry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
+  let last: unknown;
+  for (let i = 0; i < tries; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      last = e;
+      if (isMissingSchema(e)) await healSchema();
+      else if (isTransientDbError(e)) await new Promise((r) => setTimeout(r, 250 * (i + 1) + Math.random() * 200));
+      else throw e;
+    }
+  }
+  throw last;
+}

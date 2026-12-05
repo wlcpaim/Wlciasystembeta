@@ -69,6 +69,9 @@ export async function systemLog(
   else if (level === "warn") console.warn(line, meta || "");
   else console.log(line, meta || "");
 
+  // Só avisos e erros vão para o banco: com muitos leads simultâneos, gravar todo "info" (ler+regravar um JSON) travava o sistema.
+  if (level === "info" && source !== "audit") return;
+
   try {
     const all = await readAll();
     all.unshift(entry);

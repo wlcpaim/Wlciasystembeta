@@ -150,7 +150,7 @@
     var d = e.detail || {}, t = d.today, h = d.health;
     ['started', 'pix', 'conv', 'vip', 'blocked', 'timeout', 'revenue'].forEach(function (k) { put(k, t ? t[k] : NaN); });
     if (t && t.series) { lastSeries = t.series; lastSeries.since = Date.parse(t.since); drawChart(); }
-    if (!h) { setMain('warn'); return; }
+    if (!h) return; // sem dados de saude nesta leitura: mantem o estado atual (nao pisca)
     // Verde: tudo ok | Laranja: algo caiu / incompleto | Vermelho: nenhum bot/API (sistema offline)
     setMain(h.level === 'ok' ? 'ok' : h.level === 'warn' ? 'warn' : 'down');
     var b = h.bots || { on: 0, total: 0 }, a = h.apis || { on: 0, total: 0 };
@@ -163,8 +163,23 @@
   setInterval(function () {
     var live = window.SceneConnector && window.SceneConnector.enabled;
     if (!live) return;
-    var wait = lastData ? 20000 : 8000;
+    var wait = lastData ? 30000 : 14000;
     if (Date.now() - (lastData || loadedAt) > wait) offline();
   }, 3000);
   var loadedAt = Date.now();
+
+  // Voltou para a aba depois de um tempo: roda o preload de novo e so libera com a checagem real.
+  var hiddenAt = 0, pl = document.getElementById('preloader');
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (!hiddenAt || Date.now() - hiddenAt < 10000 || !pl) return;
+    if (!(window.SceneConnector && window.SceneConnector.enabled)) return;
+    var txt = document.getElementById('preloader-text');
+    if (txt) txt.innerHTML = 'Checking<span class="pl-dots"><i>.</i><i>.</i><i>.</i></span>';
+    pl.classList.remove('is-done');
+    var done = false;
+    var end = function () { if (done) return; done = true; pl.classList.add('is-done'); };
+    window.addEventListener('scene:data', function () { setTimeout(end, 350); }, { once: true });
+    setTimeout(end, 10000);
+  });
 })();

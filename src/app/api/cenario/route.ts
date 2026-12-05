@@ -86,6 +86,7 @@ type Health = {
 };
 const HEALTH_CACHE_MS = 45_000;
 let healthCache: { at: number; value: Health } | null = null;
+let badStreak = 0;
 
 async function tgJson(token: string, method: string): Promise<{ ok?: boolean; result?: Record<string, unknown> }> {
   const c = new AbortController();
@@ -112,16 +113,19 @@ async function systemHealth(
   const list = bots.filter((b) => b.isActive);
   const checks = await Promise.all(
     list.map(async (b) => {
-      try {
+      const once = async () => {
         const me = await tgJson(b.token, "getMe");
         if (!me.ok) return false;
         const wh = (await tgJson(b.token, "getWebhookInfo")).result || {};
         if (!wh.url) return false;
         const errAt = typeof wh.last_error_date === "number" ? wh.last_error_date * 1000 : 0;
         return !(wh.last_error_message && now - errAt < 10 * 60_000);
-      } catch {
-        return false;
+      };
+      // 1 nova tentativa antes de dar o bot como caído (falha momentânea de rede não pode pintar de vermelho)
+      for (let i = 0; i < 2; i++) {
+        try { if (await once()) return true; } catch {}
       }
+      return false;
     })
   );
   const botsOn = checks.filter(Boolean).length;
@@ -160,6 +164,15 @@ async function systemHealth(
     gateway,
     at: new Date(now).toISOString(),
   };
+  // Histerese: piora só é publicada após 2 checagens seguidas ruins; melhora é imediata (sem piscar vermelho/laranja à toa).
+  const rank = { ok: 0, warn: 1, down: 2 } as const;
+  const prev = healthCache?.value;
+  if (prev && rank[value.level] > rank[prev.level] && badStreak < 1) {
+    badStreak++;
+    healthCache = { at: now - HEALTH_CACHE_MS + 8_000, value: prev }; // reconfere em ~8 s
+    return prev;
+  }
+  badStreak = 0;
   healthCache = { at: now, value };
   return value;
 }

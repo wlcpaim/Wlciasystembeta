@@ -6,10 +6,11 @@ import { useEffect, useState, useCallback } from "react";
 import { PlanButtonsPanel } from "@/components/PlanButtonsPanel";
 import { TelegramBotsPanel } from "@/components/TelegramBotsPanel";
 import { BotScopeSelect } from "@/components/BotScopeSelect";
+import { AuditPanel } from "@/components/AuditPanel";
 
 type Status = "idle" | "loading" | "success" | "error";
 type SpecialistKey = "hot" | "mkt" | "linkhot" | "freefire";
-type MainTab = "conexoes" | "agentes" | "oferta" | "planos" | "midia";
+type MainTab = "conexoes" | "agentes" | "oferta" | "planos" | "midia" | "evolucao";
 
 interface PersonaForm {
   name: string;
@@ -70,7 +71,7 @@ function ConfigurarInner() {
   const [mainTab, setMainTab] = useState<MainTab>("conexoes");
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "conexoes" || t === "agentes" || t === "oferta" || t === "planos" || t === "midia") setMainTab(t);
+    if (t === "conexoes" || t === "agentes" || t === "oferta" || t === "planos" || t === "midia" || t === "evolucao") setMainTab(t);
   }, []);
   const [geminiKeysText, setGeminiKeysText] = useState("");
   const [geminiScope, setGeminiScope] = useState<"geral" | "bot">("geral");
@@ -448,6 +449,7 @@ function ConfigurarInner() {
     { id: "oferta", label: "Oferta" },
     { id: "planos", label: "Planos" },
     { id: "midia", label: "Mídia" },
+    { id: "evolucao", label: "Logs-Chat" },
   ];
 
   return (
@@ -823,6 +825,9 @@ function ConfigurarInner() {
             <PlanButtonsPanel specialistKey={selectedTab} />
           </div>
         )}
+
+        {/* ========== LOGS-CHAT / AUTO-EVOLUÇÃO ========== */}
+        {mainTab === "evolucao" && <AuditPanel />}
 
         {/* ========== MÍDIA ========== */}
         {mainTab === "midia" && (

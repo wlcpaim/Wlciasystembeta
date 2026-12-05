@@ -118,8 +118,15 @@
     fit();
     setTimeout(() => {
       document.body.classList.remove('is-loading');
-      document.getElementById('preloader').classList.add('is-done');
       window.dispatchEvent(new CustomEvent('scene:ready', { detail: engine }));
+      // O preload só sai com o resultado REAL da checagem (bots, APIs, gateway); limite de 12 s.
+      text.innerHTML = 'Checking<span class="pl-dots"><i>.</i><i>.</i><i>.</i></span>';
+      const pl = document.getElementById('preloader');
+      let over = false;
+      const end = () => { if (over) return; over = true; pl.classList.add('is-done'); };
+      window.addEventListener('scene:data', () => setTimeout(end, 350), { once: true });
+      setTimeout(end, 12000);
+      if (!(window.SceneConnector && window.SceneConnector.enabled)) setTimeout(end, 400);
     }, SAFETY_DELAY);
   });
 })();

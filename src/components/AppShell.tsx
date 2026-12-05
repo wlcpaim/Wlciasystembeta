@@ -33,6 +33,7 @@ const AUTO: Item[] = [
   { href: "/configurar?tab=agentes", label: "Agentes", Icon: IconSparkle },
   { href: "/configurar?tab=planos", label: "Planos e Pix", Icon: IconPix },
   { href: "/configurar?tab=midia", label: "Mídia", Icon: IconImage },
+  { href: "/configurar?tab=evolucao", label: "Logs-Chat", Icon: IconLog },
   { href: "/n8n", label: "Fluxo", Icon: IconFlow },
 ];
 

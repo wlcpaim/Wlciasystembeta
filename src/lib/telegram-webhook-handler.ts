@@ -11,12 +11,59 @@ import { systemLog } from "@/lib/system-log";
 import { getActiveSpecialistKey } from "@/lib/agents";
 import { sleep, rand, getCachedFileId, cacheFileId, extractFileId } from "@/lib/delivery";
 import { plansKeyboard, sendPixBlock, processCallback, type PlanView } from "@/lib/plan-buttons";
+import { prisma } from "@/lib/db";
+import { withDbRetry, healSchema, isMissingSchema, isTransientDbError } from "@/lib/ensure-schema";
+import { maybeAudit } from "@/lib/audit";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 export const dynamic = "force-dynamic";
 
 // Diagnóstico: só mostra o erro real no chat se a variável SHOW_ERR=1 estiver definida no Worker.
 const SHOW_ERR = process.env.SHOW_ERR === "1";
 const errTag = (m: string) => (SHOW_ERR ? `\n\n[erro: ${m.replace(/\s+/g, " ").slice(0, 300)}]` : "");
+
+
+/** Roda em segundo plano sem atrasar a resposta (waitUntil no Cloudflare; fire-and-forget fora dele). */
+function defer(p: Promise<unknown>) {
+  try {
+    getCloudflareContext().ctx.waitUntil(p);
+  } catch {
+    void p;
+  }
+}
+
+/**
+ * Anti-duplicata: o Telegram reenvia o mesmo update se a resposta demora. A reivindicação é atômica no banco
+ * (chave única), então vale mesmo entre instâncias diferentes. Em caso de dúvida (erro no banco) processa.
+ */
+const seenUpdates = new Set<string>();
+async function claimUpdate(botId: string | undefined, updateId: number): Promise<boolean> {
+  const key = `upd:${botId || "p"}:${updateId}`;
+  if (seenUpdates.has(key)) return false;
+  seenUpdates.add(key);
+  if (seenUpdates.size > 2000) seenUpdates.delete(seenUpdates.values().next().value as string);
+  try {
+    await prisma.setting.create({ data: { key, value: "1" } });
+    if (Math.random() < 0.02) {
+      prisma.setting.deleteMany({ where: { key: { startsWith: "upd:" }, updatedAt: { lt: new Date(Date.now() - 3600_000) } } }).catch(() => {});
+    }
+    return true;
+  } catch (e) {
+    return (e as { code?: string })?.code !== "P2002";
+  }
+}
+
+/** Repete 1x quando o erro é de banco desatualizado ou conexão momentânea (nunca repete erro de lógica). */
+async function retryDb<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (isMissingSchema(e)) await healSchema();
+    else if (isTransientDbError(e)) await sleep(400 + Math.random() * 400);
+    else throw e;
+    return fn();
+  }
+}
 
 async function tgApi(token: string, method: string, body: Record<string, unknown>) {
   const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
@@ -158,6 +205,10 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
       return NextResponse.json({ ok: false, error: "Invalid update" }, { status: 400 });
     }
 
+    if (!(await claimUpdate(botId, update.update_id))) {
+      return NextResponse.json({ ok: true, duplicate: true });
+    }
+
     if (update.callback_query) {
       try {
         const cbKey = `${botId || "primary"}:${update.callback_query.message?.chat?.id ?? update.callback_query.from.id}:${update.callback_query.from.id}`;
@@ -208,11 +259,11 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
     if (text === "/start" || (typeof text === "string" && text.startsWith("/start "))) {
       try {
         await withLeadLock(leadKey, async () => {
-          const conv = await getOrCreateConversation(String(from.id), String(chatId), {
+          const conv = await withDbRetry(() => getOrCreateConversation(String(from.id), String(chatId), {
             username: from.username, firstName: from.first_name, lastName: from.last_name,
             botId: botId || null, defaultSpecialist: bot?.defaultSpecialist,
-          });
-          const result = await handleIncomingMessage({
+          }));
+          const result = await retryDb(() => handleIncomingMessage({
             telegramUserId: String(from.id),
             chatId: String(chatId),
             text: "/start",
@@ -222,7 +273,7 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
             isStart: true,
             botId: botId || null,
             defaultSpecialist: bot?.defaultSpecialist,
-          });
+          }));
           await sendReply(token, chatId, result.text, null, null, conv.id, null, null, { isStart: true, botId });
         });
         await systemLog("info", "webhook", `/start ok ${Date.now() - started}ms`, { lead: leadKey });
@@ -230,11 +281,10 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
         const m = err instanceof Error ? err.message : String(err);
         await systemLog("error", "webhook.start", m, { lead: leadKey });
         try {
+          // Falha no /start: o lead nunca vê erro. Recebe a saudação e o erro fica só no log (SHOW_ERR=1 mostra no chat).
           await tgApi(token, "sendMessage", {
             chat_id: chatId,
-            text: from.first_name
-              ? `Oi ${from.first_name}, tive um probleminha. Me manda de novo?` + errTag(m)
-              : "Oi, tive um probleminha. Me manda de novo?" + errTag(m),
+            text: (from.first_name ? `Oi ${from.first_name}, que bom te ver por aqui! 😘 Já já eu te respondo, me manda um oi?` : "Oi, que bom te ver por aqui! 😘 Já já eu te respondo, me manda um oi?") + errTag(m),
           });
         } catch {}
       }
@@ -245,10 +295,10 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
     if (text && !text.startsWith("/")) {
       try {
         await withLeadLock(leadKey, async () => {
-          const conv = await getOrCreateConversation(String(from.id), String(chatId), {
+          const conv = await withDbRetry(() => getOrCreateConversation(String(from.id), String(chatId), {
             username: from.username, firstName: from.first_name, lastName: from.last_name,
             botId: botId || null, defaultSpecialist: bot?.defaultSpecialist,
-          });
+          }));
           const result = await handleIncomingMessage({
             telegramUserId: String(from.id),
             chatId: String(chatId),
@@ -262,6 +312,7 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
           await sendReply(token, chatId, result.text, result.media, result.pixCode, conv.id, result.plans, result.paymentId, { botId });
         });
         await systemLog("info", "webhook", `text ok ${Date.now() - started}ms`, { lead: leadKey });
+        maybeAudit(defer); // Logs-Chat: a cada 20 leads sem venda, audita em segundo plano
       } catch (err) {
         const m = err instanceof Error ? err.message : String(err);
         await systemLog("error", "webhook.text", m, { lead: leadKey });

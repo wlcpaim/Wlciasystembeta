@@ -1,5 +1,5 @@
 import { prisma } from "./db";
-import { ensureSchemaOnce, isSchemaError } from "./ensure-schema";
+import { ensureSchemaOnce, isSchemaError, withDbRetry } from "./ensure-schema";
 import { generateWithPersona } from "./gemini";
 import { getPersona, getActiveSpecialistKey, SpecialistKey } from "./agents";
 import { getBestMediaForHeat } from "./media";
@@ -38,10 +38,13 @@ export async function getOrCreateConversation(
   chatId: string,
   meta?: { username?: string; firstName?: string; lastName?: string; botId?: string | null; defaultSpecialist?: string }
 ) {
-  const found = await prisma.conversation.findFirst({
-    where: { telegramUserId, chatId, botId: meta?.botId ?? null },
-    include: { messages: recentMessages },
-  });
+  // Se o banco estiver desatualizado (coluna nova) ou a conexão oscilar, corrige/tenta de novo em vez de falhar o /start.
+  const found = await withDbRetry(() =>
+    prisma.conversation.findFirst({
+      where: { telegramUserId, chatId, botId: meta?.botId ?? null },
+      include: { messages: recentMessages },
+    })
+  );
   let conv = found ? chronological(found) : null;
 
   const displayName = buildDisplayName(meta?.firstName, meta?.username);
