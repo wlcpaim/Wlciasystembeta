@@ -4,6 +4,7 @@
   "private": true,
   "description": "WlcBot - Vendas automatizadas com IA no Telegram",
   "scripts": {
+    "verify:cenario": "node --experimental-strip-types scripts/verify-layout.mjs",
     "dev": "next dev",
     "build": "opennextjs-cloudflare build",
     "start": "next start",

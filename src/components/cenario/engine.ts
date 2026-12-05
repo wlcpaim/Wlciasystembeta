@@ -3,6 +3,8 @@
  * Tudo que aparece vem de /api/cenario (dados reais). Movimento é em linha reta (atravessa tudo) por enquanto.
  */
 
+import { deriveLayout, chairFeet, type Layout } from "./layout";
+
 export type SceneLayer = {
   path: string;
   name?: string;
@@ -57,7 +59,7 @@ export type CenarioData = {
   serverTime: string;
   revenue: number;
   secretaries: number;
-  bots: { id: string }[];
+  bots: { id: string; name?: string; revenue?: number }[];
   leads: { id: string; botId: string; status: "engaged" | "idle"; createdAt: string }[];
 };
 
@@ -68,24 +70,6 @@ const RECEPTION_MS = 2500; // tempo de atendimento na recepção
 const FRESH_MS = 15_000; // lead criado há menos disso na 1ª leitura ainda "chega" andando
 
 const DYNAMIC_CATEGORIES = new Set(["agent_male_sitting", "lead sentado", "lead de pé", "persona feminina de pé"]);
-
-/** Mesas da esquerda p/ direita. Ordem em que os bots ocupam: 3ª, 4ª, 2ª, 1ª (como na imagem da simulação). */
-const FILL_ORDER = [2, 3, 1, 0];
-type Desk = { agent: { x: number; y: number; z: number }; chair: { x: number; y: number }; sitZ: number; extraChairZ?: number };
-const DESKS: Desk[] = [
-  { agent: { x: 820, y: 530, z: 26 }, chair: { x: 776, y: 781 }, sitZ: 32, extraChairZ: 33 },
-  { agent: { x: 1139, y: 525, z: 26 }, chair: { x: 1111, y: 779 }, sitZ: 28, extraChairZ: 29 },
-  { agent: { x: 1499, y: 527, z: 13 }, chair: { x: 1491, y: 800 }, sitZ: 20 },
-  { agent: { x: 1818, y: 537, z: 12 }, chair: { x: 1773, y: 773 }, sitZ: 20 },
-];
-const chairFeet = (d: Desk) => ({ x: d.chair.x + 72.5, y: d.chair.y + 127 });
-
-const SOFA_Z = 5;
-const SOFA_SEATS = [-627, -511, -339, -223, -50, 66].map((x) => ({ x, y: 1606 }));
-
-const SPAWN = { x: 1158, y: 4150 }; // tapete da entrada
-const RECEPTION_Y = 3090; // pés do lead em frente ao balcão
-const SECRETARY = { y: 2670, cx: 1494, gap: 80, w: 73.57, max: 4, z: 2 };
 
 type Pose = "stand" | "sit";
 type Face = "s" | "nw";
@@ -139,6 +123,7 @@ export class Cenario {
   private first = true;
   private counter = 0;
 
+  private lay: Layout;
   private bounds: { l: number; t: number; r: number; b: number };
   private agents: SVGSVGElement[] = [];
   private secs: SVGSVGElement[] = [];
@@ -149,6 +134,7 @@ export class Cenario {
   private L: Record<"stand_s" | "stand_nw" | "sit_sofa" | "sit_desk" | "agent" | "sec" | "chair", SceneLayer>;
 
   constructor(private root: HTMLElement, private scene: Scene, private base = "/cenario/") {
+    this.lay = deriveLayout(scene.layers);
     const miss = missingAssets(scene);
     if (miss.length) throw new Error(`asset ausente no cenário: ${miss.join(", ")}`);
     const find = (f: string) => findLayer(scene.layers, f)!;
@@ -190,7 +176,7 @@ export class Cenario {
       this.world.appendChild(s);
     }
     // cadeira do lead nas mesas 1 e 2 (as mesas 3 e 4 já têm no cenário)
-    for (const d of DESKS) {
+    for (const d of this.lay.desks) {
       if (d.extraChairZ === undefined) continue;
       const s = sprite(base, this.L.chair);
       s.style.left = `${d.chair.x}px`;
@@ -199,7 +185,7 @@ export class Cenario {
       this.world.appendChild(s);
     }
     // agentes (bots) sentados: um por mesa, só aparecem quando há bot ativo
-    for (const d of DESKS) {
+    for (const d of this.lay.desks) {
       const s = sprite(base, this.L.agent);
       s.style.left = `${d.agent.x}px`;
       s.style.top = `${d.agent.y}px`;
@@ -210,10 +196,10 @@ export class Cenario {
       this.agents.push(s);
     }
     // secretárias (apis): até 4 no balcão
-    for (let i = 0; i < SECRETARY.max; i++) {
+    for (let i = 0; i < this.lay.secretary.max; i++) {
       const s = sprite(base, this.L.sec);
-      s.style.top = `${SECRETARY.y}px`;
-      s.style.zIndex = String(SECRETARY.z);
+      s.style.top = `${this.lay.secretary.y}px`;
+      s.style.zIndex = String(this.lay.secretary.z);
       s.style.opacity = "0";
       s.style.transition = "opacity .4s";
       this.world.appendChild(s);
@@ -233,13 +219,13 @@ export class Cenario {
   update(data: CenarioData) {
     // bots -> mesas
     this.botDesk.clear();
-    data.bots.slice(0, DESKS.length).forEach((b, i) => this.botDesk.set(b.id, FILL_ORDER[i]));
+    data.bots.slice(0, this.lay.desks.length).forEach((b, i) => this.botDesk.set(b.id, this.lay.fillOrder[i]));
     const used = new Set(this.botDesk.values());
     this.agents.forEach((a, i) => (a.style.opacity = used.has(i) ? "1" : "0"));
     for (const k of [...this.occ.keys()]) if (!this.botDesk.has(k)) this.occ.delete(k);
 
     // secretárias (apis)
-    const n = Math.min(SECRETARY.max, Math.max(0, data.secretaries));
+    const n = Math.min(this.lay.secretary.max, Math.max(0, data.secretaries));
     if (n !== this.secN) {
       this.secN = n;
       this.layoutSecs();
@@ -284,7 +270,7 @@ export class Cenario {
     this.world.appendChild(root);
     const lead: Lead = {
       id, botId, status, order: this.counter++,
-      x: SPAWN.x, y: SPAWN.y, pose: "stand", face: "nw",
+      x: this.lay.spawn.x, y: this.lay.spawn.y, pose: "stand", face: "nw",
       phase: spawn && this.secN > 0 ? "reception" : "routed",
       place: "reception", qIdx: 0, sec: -1, seat: null,
       attendUntil: spawn ? null : -1, // -1 = posicionar direto (sem andar)
@@ -307,12 +293,12 @@ export class Cenario {
   /* ------------------------------ lógica ------------------------------ */
 
   private secX(i: number) {
-    return SECRETARY.cx + (i - (this.secN - 1) / 2) * SECRETARY.gap;
+    return this.lay.secretary.cx + (i - (this.secN - 1) / 2) * this.lay.secretary.gap;
   }
 
   private layoutSecs() {
     this.secs.forEach((s, i) => {
-      s.style.left = `${this.secX(i) - SECRETARY.w / 2}px`;
+      s.style.left = `${this.secX(i) - this.lay.secretary.w / 2}px`;
       s.style.opacity = i < this.secN ? "1" : "0";
     });
   }
@@ -374,25 +360,25 @@ export class Cenario {
     for (const l of all) if (l.place === "sofa" && l.seat !== null) taken.add(l.seat);
     for (const l of all) {
       if (l.place !== "sofa" || l.seat !== null) continue;
-      for (let i = 0; i < SOFA_SEATS.length; i++) if (!taken.has(i)) { l.seat = i; taken.add(i); break; }
+      for (let i = 0; i < this.lay.sofaSeats.length; i++) if (!taken.has(i)) { l.seat = i; taken.add(i); break; }
     }
   }
 
   private targetOf(l: Lead): { x: number; y: number } {
     switch (l.place) {
-      case "reception": return { x: this.secX(Math.max(0, l.sec)), y: RECEPTION_Y + l.qIdx * 110 };
+      case "reception": return { x: this.secX(Math.max(0, l.sec)), y: this.lay.receptionY + l.qIdx * 110 };
       case "desk": {
         const d = this.botDesk.get(l.botId);
-        return d === undefined ? SPAWN : chairFeet(DESKS[d]);
+        return d === undefined ? this.lay.spawn : chairFeet(this.lay.desks[d]);
       }
       case "queue": {
         const d = this.botDesk.get(l.botId);
-        if (d === undefined) return SPAWN;
-        const c = chairFeet(DESKS[d]);
+        if (d === undefined) return this.lay.spawn;
+        const c = chairFeet(this.lay.desks[d]);
         return { x: c.x, y: c.y + 130 * (l.qIdx + 1) };
       }
-      case "sofa": return l.seat === null ? { x: -280, y: 1950 } : SOFA_SEATS[l.seat];
-      default: return SPAWN;
+      case "sofa": return l.seat === null ? { x: -280, y: 1950 } : this.lay.sofaSeats[l.seat];
+      default: return this.lay.spawn;
     }
   }
 
@@ -429,8 +415,8 @@ export class Cenario {
     let key: string;
     let z: number;
     if (l.pose === "sit") {
-      if (l.place === "desk") { key = "desk"; z = DESKS[this.botDesk.get(l.botId) ?? 2].sitZ; }
-      else { key = "sofa"; z = SOFA_Z; }
+      if (l.place === "desk") { key = "desk"; z = this.lay.desks[this.botDesk.get(l.botId) ?? 0].sitZ; }
+      else { key = "sofa"; z = this.lay.sofaZ; }
     } else {
       key = l.face;
       z = 100 + Math.round(l.y / 10);

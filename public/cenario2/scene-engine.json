@@ -1,0 +1,2027 @@
+{
+  "version": 1,
+  "world": {
+    "width": 3200,
+    "height": 2400
+  },
+  "floor": {
+    "type": "isometric-grid",
+    "tile": {
+      "width": 160,
+      "height": 80
+    },
+    "origin": {
+      "x": 1600,
+      "y": 0
+    },
+    "cols": 40,
+    "rows": 60,
+    "fixed": true
+  },
+  "counts": {
+    "lead": 8,
+    "agent": 3,
+    "bot": 0,
+    "asset": 49
+  },
+  "config": {
+    "lead": {
+      "spawn": {
+        "enabled": true,
+        "count": 1,
+        "interval": 5,
+        "tile": {
+          "col": 57,
+          "row": 119
+        }
+      },
+      "exit": null,
+      "route": [
+        {
+          "col": -124,
+          "row": -50
+        }
+      ],
+      "settings": {
+        "autoSpawn": false,
+        "speed": 10,
+        "stage": "novo"
+      }
+    },
+    "agent": {
+      "spawn": {
+        "enabled": false,
+        "count": 1,
+        "interval": 5,
+        "tile": null
+      },
+      "exit": null,
+      "route": [],
+      "settings": {
+        "role": "",
+        "tokenBudget": 0,
+        "serveTime": 1.4,
+        "range": 90
+      }
+    },
+    "bot": {
+      "spawn": {
+        "enabled": false,
+        "count": 1,
+        "interval": 5,
+        "tile": null
+      },
+      "exit": null,
+      "route": [],
+      "settings": {
+        "telegramUsername": "",
+        "startMessage": "",
+        "serveTime": 1.4,
+        "range": 90
+      }
+    },
+    "asset": {
+      "spawn": {
+        "enabled": false,
+        "count": 1,
+        "interval": 5,
+        "tile": null
+      },
+      "exit": null,
+      "route": [],
+      "settings": {
+        "solid": true
+      }
+    }
+  },
+  "motors": [
+    {
+      "id": "asset_001",
+      "uid": "56bf5883-7e2f-4861-9c4c-0b82ddfca720",
+      "category": "asset",
+      "name": "assets_árvore pequena_árvore pequena 02_2.png",
+      "sprite": "assets/acdd4427-3fde-438c-89eb-8926ad6431da_assets_arvore_pequena_arvore_pequena_02.png",
+      "axis": {
+        "col": -10,
+        "row": 44,
+        "x": -2674,
+        "y": 1387
+      },
+      "footprint": {
+        "cols": 9,
+        "rows": 9
+      },
+      "zIndex": 1,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_001\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_002",
+      "uid": "68f409a2-9a89-488d-a1a4-9bc64f38f6e4",
+      "category": "asset",
+      "name": "assets_parede com rodapé_parede com rodapé 01_2_2_2_2.png",
+      "sprite": "assets/3feac492-1678-4b26-a80b-10401bbed27f_assets_parede_com_rodape_parede_com_rodape_01.png",
+      "axis": {
+        "col": 26,
+        "row": -57,
+        "x": 8285,
+        "y": -1196
+      },
+      "footprint": {
+        "cols": 11,
+        "rows": 11
+      },
+      "zIndex": 2,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_002\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_003",
+      "uid": "2a715ba7-7272-47ba-a593-d286e297a63a",
+      "category": "asset",
+      "name": "assets_parede com rodapé_parede com rodapé 02_2_2.png",
+      "sprite": "assets/3886053a-91e1-428e-bb6a-5cedac376e68_assets_parede_com_rodape_parede_com_rodape_02.png",
+      "axis": {
+        "col": -61,
+        "row": 74,
+        "x": -9191,
+        "y": 556
+      },
+      "footprint": {
+        "cols": 11,
+        "rows": 11
+      },
+      "zIndex": 3,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_003\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_004",
+      "uid": "a1b5294d-962d-4f16-b3c5-dadbcb4a560a",
+      "category": "asset",
+      "name": "assets_parede com rodapé_parede com rodapé 02_2.png",
+      "sprite": "assets/3886053a-91e1-428e-bb6a-5cedac376e68_assets_parede_com_rodape_parede_com_rodape_02.png",
+      "axis": {
+        "col": -39,
+        "row": 75,
+        "x": -7518,
+        "y": 1459
+      },
+      "footprint": {
+        "cols": 11,
+        "rows": 11
+      },
+      "zIndex": 4,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_004\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_005",
+      "uid": "9afc2867-4b1c-4ff3-8713-639bb292da23",
+      "category": "asset",
+      "name": "assets/porta de vidro/porta de vidro 04.png",
+      "sprite": "assets/3b0ec7fb-9019-4556-919c-62cc2f44abaf_assets_porta_de_vidro_porta_de_vidro_04.png",
+      "axis": {
+        "col": 1,
+        "row": 62,
+        "x": -3258,
+        "y": 2571
+      },
+      "footprint": {
+        "cols": 3,
+        "rows": 3
+      },
+      "zIndex": 5,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_005\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_006",
+      "uid": "88fb8c8a-d2f7-491c-9d21-77e03d30b9ca",
+      "category": "asset",
+      "name": "assets_parede com rodapé_parede com rodapé 01_2_2_2.png",
+      "sprite": "assets/3feac492-1678-4b26-a80b-10401bbed27f_assets_parede_com_rodape_parede_com_rodape_01.png",
+      "axis": {
+        "col": 27,
+        "row": -35,
+        "x": 6599,
+        "y": -289
+      },
+      "footprint": {
+        "cols": 11,
+        "rows": 11
+      },
+      "zIndex": 6,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_006\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_007",
+      "uid": "80549a49-5d96-4770-b56d-f13726208b40",
+      "category": "asset",
+      "name": "assets/árvore pequena/árvore pequena 02.png",
+      "sprite": "assets/acdd4427-3fde-438c-89eb-8926ad6431da_assets_arvore_pequena_arvore_pequena_02.png",
+      "axis": {
+        "col": -22,
+        "row": 56,
+        "x": -4653,
+        "y": 1380
+      },
+      "footprint": {
+        "cols": 9,
+        "rows": 9
+      },
+      "zIndex": 7,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_007\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_008",
+      "uid": "979f1916-45aa-484d-b37b-a4094fe55ebc",
+      "category": "asset",
+      "name": "assets/porta de vidro/porta de vidro 02.png",
+      "sprite": "assets/644553ef-1e70-4a91-90dd-6883cd56dd66_assets_porta_de_vidro_porta_de_vidro_02.png",
+      "axis": {
+        "col": -4,
+        "row": 68,
+        "x": -4124,
+        "y": 2579
+      },
+      "footprint": {
+        "cols": 3,
+        "rows": 3
+      },
+      "zIndex": 8,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_008\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_009",
+      "uid": "d8850972-a1c4-49c9-b9f3-f9702990b111",
+      "category": "asset",
+      "name": "assets/parede com rodapé/parede com rodapé 02.png",
+      "sprite": "assets/3886053a-91e1-428e-bb6a-5cedac376e68_assets_parede_com_rodape_parede_com_rodape_02.png",
+      "axis": {
+        "col": -17,
+        "row": 76,
+        "x": -5840,
+        "y": 2366
+      },
+      "footprint": {
+        "cols": 11,
+        "rows": 11
+      },
+      "zIndex": 9,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_009\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_010",
+      "uid": "5f276820-92ec-4da5-b328-77de8f7f39bf",
+      "category": "asset",
+      "name": "assets/coluna estrutural/coluna estrutural 02.png",
+      "sprite": "assets/4e91ade2-a5df-408b-9de4-3a18cab0712a_assets_coluna_estrutural_coluna_estrutural_02.png",
+      "axis": {
+        "col": -9,
+        "row": 69,
+        "x": -4686,
+        "y": 2426
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 10,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_010\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_011",
+      "uid": "5c59ffd2-d6f9-4e68-bf44-648b1711c280",
+      "category": "asset",
+      "name": "assets_coluna estrutural_coluna estrutural 02_2.png",
+      "sprite": "assets/4e91ade2-a5df-408b-9de4-3a18cab0712a_assets_coluna_estrutural_coluna_estrutural_02.png",
+      "axis": {
+        "col": -8,
+        "row": 68,
+        "x": -4459,
+        "y": 2426
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 11,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_011\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_012",
+      "uid": "d90deac6-c1da-4dd9-aadd-df69a88aa792",
+      "category": "asset",
+      "name": "assets_coluna estrutural_coluna estrutural 02_2_2_2_2_2_2_2.png",
+      "sprite": "assets/4e91ade2-a5df-408b-9de4-3a18cab0712a_assets_coluna_estrutural_coluna_estrutural_02.png",
+      "axis": {
+        "col": 2,
+        "row": 58,
+        "x": -2918,
+        "y": 2426
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 12,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_012\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_013",
+      "uid": "ff789197-7d96-42ba-8bc2-1d65d2a6a96b",
+      "category": "asset",
+      "name": "assets_coluna estrutural_coluna estrutural 02_2_2_2_2_2_2_2_2.png",
+      "sprite": "assets/4e91ade2-a5df-408b-9de4-3a18cab0712a_assets_coluna_estrutural_coluna_estrutural_02.png",
+      "axis": {
+        "col": 3,
+        "row": 57,
+        "x": -2681,
+        "y": 2426
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 13,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_013\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_014",
+      "uid": "11786c89-89cb-4aa4-87b3-039436ce2816",
+      "category": "asset",
+      "name": "assets_coluna estrutural_coluna estrutural 02_2_2_2_2_2_2_2_2_2.png",
+      "sprite": "assets/4e91ade2-a5df-408b-9de4-3a18cab0712a_assets_coluna_estrutural_coluna_estrutural_02.png",
+      "axis": {
+        "col": 5,
+        "row": 55,
+        "x": -2444,
+        "y": 2426
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 14,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_014\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_015",
+      "uid": "c5f95723-1c74-4fbc-b863-f23af018c6f2",
+      "category": "asset",
+      "name": "assets_parede com rodapé_parede com rodapé 01_2_2.png",
+      "sprite": "assets/3feac492-1678-4b26-a80b-10401bbed27f_assets_parede_com_rodape_parede_com_rodape_01.png",
+      "axis": {
+        "col": 28,
+        "row": -14,
+        "x": 4921,
+        "y": 611
+      },
+      "footprint": {
+        "cols": 11,
+        "rows": 11
+      },
+      "zIndex": 15,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_015\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_016",
+      "uid": "bec61bc8-0686-4bde-a115-e4879e2cf90d",
+      "category": "asset",
+      "name": "assets_coluna estrutural_coluna estrutural 02_2_2_2.png",
+      "sprite": "assets/4e91ade2-a5df-408b-9de4-3a18cab0712a_assets_coluna_estrutural_coluna_estrutural_02.png",
+      "axis": {
+        "col": 23,
+        "row": -9,
+        "x": 4157,
+        "y": 635
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 16,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_016\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_017",
+      "uid": "465e1d2f-0962-4027-8dbc-8daea663b4cd",
+      "category": "asset",
+      "name": "assets_parede com rodapé_parede com rodapé 01_2.png",
+      "sprite": "assets/3feac492-1678-4b26-a80b-10401bbed27f_assets_parede_com_rodape_parede_com_rodape_01.png",
+      "axis": {
+        "col": 29,
+        "row": 8,
+        "x": 3240,
+        "y": 1511
+      },
+      "footprint": {
+        "cols": 11,
+        "rows": 11
+      },
+      "zIndex": 17,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_017\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_018",
+      "uid": "d76a71e3-f153-4575-a108-45120e28d817",
+      "category": "asset",
+      "name": "assets_coluna estrutural_coluna estrutural 02_2_2.png",
+      "sprite": "assets/4e91ade2-a5df-408b-9de4-3a18cab0712a_assets_coluna_estrutural_coluna_estrutural_02.png",
+      "axis": {
+        "col": 24,
+        "row": 13,
+        "x": 2499,
+        "y": 1514
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 18,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_018\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_019",
+      "uid": "e1020fa5-8b4e-47a4-83fb-409dc9565195",
+      "category": "asset",
+      "name": "assets/parede com rodapé/parede com rodapé 01.png",
+      "sprite": "assets/3feac492-1678-4b26-a80b-10401bbed27f_assets_parede_com_rodape_parede_com_rodape_01.png",
+      "axis": {
+        "col": 29,
+        "row": 30,
+        "x": 1579,
+        "y": 2400
+      },
+      "footprint": {
+        "cols": 11,
+        "rows": 11
+      },
+      "zIndex": 19,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_019\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_020",
+      "uid": "a6ec5e1e-2f17-488c-a3b2-4b00d8a2f416",
+      "category": "asset",
+      "name": "assets_meio-fio_meio-fio 08_2_2_2_2_2_2_2_2_2.png",
+      "sprite": "assets/28d19d92-6407-4fb5-9fcd-33f9bfa1852e_assets_meio-fio_meio-fio_08.png",
+      "axis": {
+        "col": 37,
+        "row": -25,
+        "x": 6517,
+        "y": 522
+      },
+      "footprint": {
+        "cols": 4,
+        "rows": 4
+      },
+      "zIndex": 20,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_020\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_021",
+      "uid": "d59a903b-49de-4973-a78d-bedc41bf6828",
+      "category": "asset",
+      "name": "assets/portão de garagem/portão de garagem 01.png",
+      "sprite": "assets/3bef802a-5eb1-4eeb-9301-287d4bfdbcda_assets_portao_de_garagem_portao_de_garagem_01.png",
+      "axis": {
+        "col": 15,
+        "row": 44,
+        "x": -777,
+        "y": 2410
+      },
+      "footprint": {
+        "cols": 20,
+        "rows": 20
+      },
+      "zIndex": 21,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_021\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_022",
+      "uid": "f3522287-a749-4970-93d2-1894861e313a",
+      "category": "asset",
+      "name": "assets_coluna estrutural_coluna estrutural 02_3.png",
+      "sprite": "assets/4e91ade2-a5df-408b-9de4-3a18cab0712a_assets_coluna_estrutural_coluna_estrutural_02.png",
+      "axis": {
+        "col": -11,
+        "row": 71,
+        "x": -4919,
+        "y": 2426
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 22,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_022\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_023",
+      "uid": "c162fe1b-6c95-40c3-8f0f-3863aba888da",
+      "category": "asset",
+      "name": "assets/asfalto/asfalto 01.png",
+      "sprite": "assets/3bc8fc0a-9722-459b-9607-fae236ea7f95_assets_asfalto_asfalto_01.png",
+      "axis": {
+        "col": 93,
+        "row": 38,
+        "x": 6010,
+        "y": 5263
+      },
+      "footprint": {
+        "cols": 56,
+        "rows": 56
+      },
+      "zIndex": 23,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_023\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_024",
+      "uid": "19e4b2ad-2323-4725-b09a-0d7990151aa9",
+      "category": "asset",
+      "name": "assets_meio-fio_meio-fio 08_2_2_2_2_2_2_2_2.png",
+      "sprite": "assets/28d19d92-6407-4fb5-9fcd-33f9bfa1852e_assets_meio-fio_meio-fio_08.png",
+      "axis": {
+        "col": 37,
+        "row": -18,
+        "x": 6007,
+        "y": 819
+      },
+      "footprint": {
+        "cols": 4,
+        "rows": 4
+      },
+      "zIndex": 24,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_024\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_025",
+      "uid": "91b0b610-cbc8-4326-8591-abea697989f8",
+      "category": "asset",
+      "name": "assets_parede com rodapé_parede com rodapé 01_3.png",
+      "sprite": "assets/3feac492-1678-4b26-a80b-10401bbed27f_assets_parede_com_rodape_parede_com_rodape_01.png",
+      "axis": {
+        "col": -127,
+        "row": -89,
+        "x": -1428,
+        "y": -8614
+      },
+      "footprint": {
+        "cols": 9,
+        "rows": 9
+      },
+      "zIndex": 25,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_025\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_026",
+      "uid": "ba9b0ab3-88bb-4758-b915-a3f9bec8c1d0",
+      "category": "asset",
+      "name": "assets_meio-fio_meio-fio 08_2_2_2_2_2_2_2.png",
+      "sprite": "assets/28d19d92-6407-4fb5-9fcd-33f9bfa1852e_assets_meio-fio_meio-fio_08.png",
+      "axis": {
+        "col": 38,
+        "row": -11,
+        "x": 5496,
+        "y": 1122
+      },
+      "footprint": {
+        "cols": 4,
+        "rows": 4
+      },
+      "zIndex": 26,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_026\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_027",
+      "uid": "6a07a719-2bf7-472b-bb6e-5dc42b25990c",
+      "category": "asset",
+      "name": "assets_meio-fio_meio-fio 08_2_2_2_2_2_2.png",
+      "sprite": "assets/28d19d92-6407-4fb5-9fcd-33f9bfa1852e_assets_meio-fio_meio-fio_08.png",
+      "axis": {
+        "col": 38,
+        "row": -4,
+        "x": 4984,
+        "y": 1421
+      },
+      "footprint": {
+        "cols": 4,
+        "rows": 4
+      },
+      "zIndex": 27,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_027\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_028",
+      "uid": "6fc98e23-6d00-495c-b81d-4d8cb17caac2",
+      "category": "asset",
+      "name": "assets_meio-fio_meio-fio 08_2_2_2_2_2.png",
+      "sprite": "assets/28d19d92-6407-4fb5-9fcd-33f9bfa1852e_assets_meio-fio_meio-fio_08.png",
+      "axis": {
+        "col": 39,
+        "row": 3,
+        "x": 4469,
+        "y": 1728
+      },
+      "footprint": {
+        "cols": 4,
+        "rows": 4
+      },
+      "zIndex": 28,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_028\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_029",
+      "uid": "0a9d81cb-9f3e-4c7f-8421-48cae7fd4cc4",
+      "category": "asset",
+      "name": "assets_meio-fio_meio-fio 08_2_2_2_2.png",
+      "sprite": "assets/28d19d92-6407-4fb5-9fcd-33f9bfa1852e_assets_meio-fio_meio-fio_08.png",
+      "axis": {
+        "col": 40,
+        "row": 10,
+        "x": 3951,
+        "y": 2035
+      },
+      "footprint": {
+        "cols": 4,
+        "rows": 4
+      },
+      "zIndex": 29,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_029\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_030",
+      "uid": "dd80b843-ea0c-4a87-b5fd-616280e24f66",
+      "category": "asset",
+      "name": "assets_meio-fio_meio-fio 08_2_2_2.png",
+      "sprite": "assets/28d19d92-6407-4fb5-9fcd-33f9bfa1852e_assets_meio-fio_meio-fio_08.png",
+      "axis": {
+        "col": 40,
+        "row": 17,
+        "x": 3435,
+        "y": 2335
+      },
+      "footprint": {
+        "cols": 4,
+        "rows": 4
+      },
+      "zIndex": 30,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_030\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_031",
+      "uid": "4182b4e5-4817-4400-8b5a-c555792a718a",
+      "category": "asset",
+      "name": "assets_meio-fio_meio-fio 08_2_2.png",
+      "sprite": "assets/28d19d92-6407-4fb5-9fcd-33f9bfa1852e_assets_meio-fio_meio-fio_08.png",
+      "axis": {
+        "col": 41,
+        "row": 24,
+        "x": 2920,
+        "y": 2642
+      },
+      "footprint": {
+        "cols": 4,
+        "rows": 4
+      },
+      "zIndex": 31,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_031\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_032",
+      "uid": "816a4066-55f7-45f9-899e-1d80f83a0f53",
+      "category": "asset",
+      "name": "assets_meio-fio_meio-fio 08_2.png",
+      "sprite": "assets/28d19d92-6407-4fb5-9fcd-33f9bfa1852e_assets_meio-fio_meio-fio_08.png",
+      "axis": {
+        "col": 41,
+        "row": 31,
+        "x": 2403,
+        "y": 2944
+      },
+      "footprint": {
+        "cols": 4,
+        "rows": 4
+      },
+      "zIndex": 32,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_032\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_033",
+      "uid": "f55a3998-07de-4ba7-9e31-14134429bed0",
+      "category": "asset",
+      "name": "assets/meio-fio/meio-fio 08.png",
+      "sprite": "assets/28d19d92-6407-4fb5-9fcd-33f9bfa1852e_assets_meio-fio_meio-fio_08.png",
+      "axis": {
+        "col": 42,
+        "row": 38,
+        "x": 1884,
+        "y": 3252
+      },
+      "footprint": {
+        "cols": 4,
+        "rows": 4
+      },
+      "zIndex": 33,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_033\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_034",
+      "uid": "15ea8890-eeb2-4cb9-bb51-b7d5ed47c1f1",
+      "category": "asset",
+      "name": "assets_asfalto_asfalto 01_2.png",
+      "sprite": "assets/3bc8fc0a-9722-459b-9607-fae236ea7f95_assets_asfalto_asfalto_01.png",
+      "axis": {
+        "col": 89,
+        "row": -30,
+        "x": 11154,
+        "y": 2391
+      },
+      "footprint": {
+        "cols": 56,
+        "rows": 56
+      },
+      "zIndex": 34,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_034\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_035",
+      "uid": "89aac6c7-db62-4e49-9ad0-251bdb74c633",
+      "category": "asset",
+      "name": "assets_cerca de madeira_cerca de madeira 02_2_2.png",
+      "sprite": "assets/370eabb9-8400-42eb-be01-83c02a4b7061_assets_cerca_de_madeira_cerca_de_madeira_02.png",
+      "axis": {
+        "col": 38,
+        "row": -60,
+        "x": 9472,
+        "y": -859
+      },
+      "footprint": {
+        "cols": 7,
+        "rows": 7
+      },
+      "zIndex": 35,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_035\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_036",
+      "uid": "a45ae7c8-feff-4e52-a51f-44e26ee09f9c",
+      "category": "asset",
+      "name": "assets_coluna estrutural_coluna estrutural 02_2_2_2_2_2.png",
+      "sprite": "assets/4e91ade2-a5df-408b-9de4-3a18cab0712a_assets_coluna_estrutural_coluna_estrutural_02.png",
+      "axis": {
+        "col": 35,
+        "row": -56,
+        "x": 8931,
+        "y": -791
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 36,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_036\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_037",
+      "uid": "7565a318-801b-43b7-9304-32a2a53d59d5",
+      "category": "asset",
+      "name": "assets_cerca de madeira_cerca de madeira 02_2.png",
+      "sprite": "assets/370eabb9-8400-42eb-be01-83c02a4b7061_assets_cerca_de_madeira_cerca_de_madeira_02.png",
+      "axis": {
+        "col": 39,
+        "row": -46,
+        "x": 8395,
+        "y": -256
+      },
+      "footprint": {
+        "cols": 7,
+        "rows": 7
+      },
+      "zIndex": 37,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_037\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_038",
+      "uid": "8546ef6b-7551-48cd-8498-324e622dc765",
+      "category": "asset",
+      "name": "assets_coluna estrutural_coluna estrutural 02_2_2_2_2.png",
+      "sprite": "assets/4e91ade2-a5df-408b-9de4-3a18cab0712a_assets_coluna_estrutural_coluna_estrutural_02.png",
+      "axis": {
+        "col": 36,
+        "row": -42,
+        "x": 7852,
+        "y": -190
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 38,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_038\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_039",
+      "uid": "6d60dc17-53c9-44ae-9073-66c31460cad4",
+      "category": "asset",
+      "name": "assets/cerca de madeira/cerca de madeira 02.png",
+      "sprite": "assets/370eabb9-8400-42eb-be01-83c02a4b7061_assets_cerca_de_madeira_cerca_de_madeira_02.png",
+      "axis": {
+        "col": 40,
+        "row": -32,
+        "x": 7315,
+        "y": 343
+      },
+      "footprint": {
+        "cols": 7,
+        "rows": 7
+      },
+      "zIndex": 39,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_039\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_040",
+      "uid": "f3c77caf-6615-443d-ad50-d476b438d716",
+      "category": "asset",
+      "name": "assets/placa de rua com desenho de ônibus/placa de rua com desenho de ônibus 08.png",
+      "sprite": "assets/4941b6e3-309e-4bfd-b214-b78f86df23a2_assets_placa_de_rua_com_desenho_de_onibus_placa_de_rua_com_desenho_de_onibus_08.png",
+      "axis": {
+        "col": 37,
+        "row": -28,
+        "x": 6816,
+        "y": 377
+      },
+      "footprint": {
+        "cols": 3,
+        "rows": 3
+      },
+      "zIndex": 40,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_040\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "agent_001",
+      "uid": "638fdf06-f2cd-4476-ab46-d821c265010e",
+      "category": "agent",
+      "name": "assets/persona mulher loira em pé/persona mulher loira em pé 01.png",
+      "sprite": "assets/692e4604-04ce-4002-94da-786b440b62fe_assets_persona_mulher_loira_em_pe_persona_mulher_loira_em_pe_01.png",
+      "axis": {
+        "col": -141,
+        "row": -55,
+        "x": -5247,
+        "y": -7791
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 41,
+      "script": {
+        "name": "agent.engine",
+        "events": [
+          "init",
+          "assign",
+          "consumeTokens"
+        ],
+        "call": "SceneEngine.call(\"agent_001\", \"init\")",
+        "config": {
+          "role": "",
+          "tokenBudget": 0,
+          "serveTime": 1.4,
+          "range": 90
+        }
+      }
+    },
+    {
+      "id": "asset_041",
+      "uid": "236c629c-c9fa-4b41-ac79-858e78fda3ad",
+      "category": "asset",
+      "name": "assets/parede com rodapé/parede com rodapé 01.png",
+      "sprite": "assets/3feac492-1678-4b26-a80b-10401bbed27f_assets_parede_com_rodape_parede_com_rodape_01.png",
+      "axis": {
+        "col": -126,
+        "row": -72,
+        "x": -2787,
+        "y": -7881
+      },
+      "footprint": {
+        "cols": 9,
+        "rows": 9
+      },
+      "zIndex": 42,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_041\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_042",
+      "uid": "a6b29a8a-c1d4-4807-88c8-2619bae7a8ee",
+      "category": "asset",
+      "name": "assets/balcão de recepção vazio/balcão de recepção vazio 01.png",
+      "sprite": "assets/3dc650ad-09b3-4892-b32b-2c9818322279_assets_balcao_de_recepcao_vazio_balcao_de_recepcao_vazio_01.png",
+      "axis": {
+        "col": -125,
+        "row": -43,
+        "x": -4951,
+        "y": -6647
+      },
+      "footprint": {
+        "cols": 5,
+        "rows": 5
+      },
+      "zIndex": 43,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_042\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "agent_002",
+      "uid": "4606e926-e586-4760-99f7-cd82d8035d8c",
+      "category": "agent",
+      "name": "assets/persona mulher loira em pé/persona mulher loira em pé 05.png",
+      "sprite": "assets/b6af70d1-9feb-43df-ab9c-600556827eb6_assets_persona_mulher_loira_em_pe_persona_mulher_loira_em_pe_05.png",
+      "axis": {
+        "col": -143,
+        "row": -52,
+        "x": -5672,
+        "y": -7794
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 44,
+      "script": {
+        "name": "agent.engine",
+        "events": [
+          "init",
+          "assign",
+          "consumeTokens"
+        ],
+        "call": "SceneEngine.call(\"agent_002\", \"init\")",
+        "config": {
+          "role": "",
+          "tokenBudget": 0,
+          "serveTime": 1.4,
+          "range": 90
+        }
+      }
+    },
+    {
+      "id": "asset_043",
+      "uid": "daec5021-8004-4f04-9f0c-e9afdc2254c7",
+      "category": "asset",
+      "name": "assets_parede com rodapé_parede com rodapé 02_4.png",
+      "sprite": "assets/3886053a-91e1-428e-bb6a-5cedac376e68_assets_parede_com_rodape_parede_com_rodape_02.png",
+      "axis": {
+        "col": -117,
+        "row": -62,
+        "x": -2835,
+        "y": -7135
+      },
+      "footprint": {
+        "cols": 9,
+        "rows": 9
+      },
+      "zIndex": 45,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_043\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "agent_003",
+      "uid": "35961c7c-a56a-45b4-838d-7b9cdc9ab9af",
+      "category": "agent",
+      "name": "assets_persona mulher loira em pé_persona mulher loira em pé 02_2.png",
+      "sprite": "assets/7eabd6e7-f4dd-4efe-9a95-247ce07a1f0e_assets_persona_mulher_loira_em_pe_persona_mulher_loira_em_pe_02.png",
+      "axis": {
+        "col": -142,
+        "row": -54,
+        "x": -5471,
+        "y": -7786
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 46,
+      "script": {
+        "name": "agent.engine",
+        "events": [
+          "init",
+          "assign",
+          "consumeTokens"
+        ],
+        "call": "SceneEngine.call(\"agent_003\", \"init\")",
+        "config": {
+          "role": "",
+          "tokenBudget": 0,
+          "serveTime": 1.4,
+          "range": 90
+        }
+      }
+    },
+    {
+      "id": "lead_001",
+      "uid": "aba99b78-4e09-453a-bc5c-e7aa2b23d91b",
+      "category": "lead",
+      "name": "assets/persona homem em pé/persona homem em pé 05.png",
+      "sprite": "assets/de2fa27b-ca4e-42bf-a7a7-f46dd2950672_assets_persona_homem_em_pe_persona_homem_em_pe_05.png",
+      "axis": {
+        "col": 33,
+        "row": 100,
+        "x": -3730,
+        "y": 5349
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 47,
+      "script": {
+        "name": "lead.spawn",
+        "events": [
+          "spawn",
+          "walk",
+          "arrive",
+          "despawn"
+        ],
+        "call": "SceneEngine.call(\"lead_001\", \"spawn\")",
+        "config": {
+          "autoSpawn": false,
+          "speed": 10,
+          "stage": "novo"
+        }
+      },
+      "spawn": {
+        "col": 57,
+        "row": 119,
+        "x": -3360,
+        "y": 7080
+      },
+      "spawnRule": {
+        "count": 1,
+        "interval": 5
+      },
+      "route": [
+        {
+          "col": -124,
+          "row": -50,
+          "x": -4320,
+          "y": -6920
+        }
+      ]
+    },
+    {
+      "id": "asset_044",
+      "uid": "a0b6e76d-1e51-456c-97fb-fd69b86740b1",
+      "category": "asset",
+      "name": "assets/parede com rodapé/parede com rodapé 02.png",
+      "sprite": "assets/3886053a-91e1-428e-bb6a-5cedac376e68_assets_parede_com_rodape_parede_com_rodape_02.png",
+      "axis": {
+        "col": -100,
+        "row": -61,
+        "x": -1469,
+        "y": -6394
+      },
+      "footprint": {
+        "cols": 9,
+        "rows": 9
+      },
+      "zIndex": 48,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_044\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_045",
+      "uid": "7c573919-5d3d-43cc-9d66-8fdd3e4badbd",
+      "category": "asset",
+      "name": "assets_parede com rodapé_parede com rodapé 02_3.png",
+      "sprite": "assets/3886053a-91e1-428e-bb6a-5cedac376e68_assets_parede_com_rodape_parede_com_rodape_02.png",
+      "axis": {
+        "col": -82,
+        "row": -60,
+        "x": -118,
+        "y": -5658
+      },
+      "footprint": {
+        "cols": 9,
+        "rows": 9
+      },
+      "zIndex": 49,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_045\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_046",
+      "uid": "65f10b20-772d-4fc5-92fe-d0b89882d350",
+      "category": "asset",
+      "name": "assets/porta de madeira simples/porta de madeira simples 04.png",
+      "sprite": "assets/073725f5-8d04-466e-9df6-13cad0294d6c_assets_porta_de_madeira_simples_porta_de_madeira_simples_04.png",
+      "axis": {
+        "col": -89,
+        "row": -64,
+        "x": -412,
+        "y": -6062
+      },
+      "footprint": {
+        "cols": 2,
+        "rows": 2
+      },
+      "zIndex": 50,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_046\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_047",
+      "uid": "53027e9a-2a9f-4b8c-bfed-a8ca524d69af",
+      "category": "asset",
+      "name": "assets/smart tv/smart tv 02.png",
+      "sprite": "assets/172711af-c4dc-430b-85e3-6cb47adc9cc9_assets_smart_tv_smart_tv_02.png",
+      "axis": {
+        "col": -106,
+        "row": -66,
+        "x": -1567,
+        "y": -6858
+      },
+      "footprint": {
+        "cols": 4,
+        "rows": 4
+      },
+      "zIndex": 51,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_047\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "lead_002",
+      "uid": "657182af-70ab-49a0-bf0e-e659f5e534f3",
+      "category": "lead",
+      "name": "assets/persona homem em pé/persona homem em pé 01.png",
+      "sprite": "assets/e3d1945d-e0e1-49e5-875a-1d240a0a7bce_assets_persona_homem_em_pe_persona_homem_em_pe_01.png",
+      "axis": {
+        "col": -145,
+        "row": -49,
+        "x": -6031,
+        "y": -7727
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 52,
+      "script": {
+        "name": "lead.spawn",
+        "events": [
+          "spawn",
+          "walk",
+          "arrive",
+          "despawn"
+        ],
+        "call": "SceneEngine.call(\"lead_002\", \"spawn\")",
+        "config": {
+          "autoSpawn": false,
+          "speed": 10,
+          "stage": "novo"
+        }
+      },
+      "spawn": {
+        "col": 57,
+        "row": 119,
+        "x": -3360,
+        "y": 7080
+      },
+      "spawnRule": {
+        "count": 1,
+        "interval": 5
+      },
+      "route": [
+        {
+          "col": -124,
+          "row": -50,
+          "x": -4320,
+          "y": -6920
+        }
+      ]
+    },
+    {
+      "id": "lead_003",
+      "uid": "378af25f-6cae-4279-8ae7-25b99944eec5",
+      "category": "lead",
+      "name": "assets/persona homem em pé/persona homem em pé 02.png",
+      "sprite": "assets/776bae1f-2fa9-462e-9ff6-840fa7933872_assets_persona_homem_em_pe_persona_homem_em_pe_02.png",
+      "axis": {
+        "col": -146,
+        "row": -47,
+        "x": -6282,
+        "y": -7659
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 53,
+      "script": {
+        "name": "lead.spawn",
+        "events": [
+          "spawn",
+          "walk",
+          "arrive",
+          "despawn"
+        ],
+        "call": "SceneEngine.call(\"lead_003\", \"spawn\")",
+        "config": {
+          "autoSpawn": false,
+          "speed": 10,
+          "stage": "novo"
+        }
+      },
+      "spawn": {
+        "col": 57,
+        "row": 119,
+        "x": -3360,
+        "y": 7080
+      },
+      "spawnRule": {
+        "count": 1,
+        "interval": 5
+      },
+      "route": [
+        {
+          "col": -124,
+          "row": -50,
+          "x": -4320,
+          "y": -6920
+        }
+      ]
+    },
+    {
+      "id": "lead_004",
+      "uid": "1f4496b0-af13-4d04-ad10-6eb859af38a9",
+      "category": "lead",
+      "name": "assets/persona homem em pé/persona homem em pé 03.png",
+      "sprite": "assets/72f1f28f-f9f3-4ed1-b939-ecad81648779_assets_persona_homem_em_pe_persona_homem_em_pe_03.png",
+      "axis": {
+        "col": -141,
+        "row": -45,
+        "x": -6128,
+        "y": -7403
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 54,
+      "script": {
+        "name": "lead.spawn",
+        "events": [
+          "spawn",
+          "walk",
+          "arrive",
+          "despawn"
+        ],
+        "call": "SceneEngine.call(\"lead_004\", \"spawn\")",
+        "config": {
+          "autoSpawn": false,
+          "speed": 10,
+          "stage": "novo"
+        }
+      },
+      "spawn": {
+        "col": 57,
+        "row": 119,
+        "x": -3360,
+        "y": 7080
+      },
+      "spawnRule": {
+        "count": 1,
+        "interval": 5
+      },
+      "route": [
+        {
+          "col": -124,
+          "row": -50,
+          "x": -4320,
+          "y": -6920
+        }
+      ]
+    },
+    {
+      "id": "lead_005",
+      "uid": "940a752a-8db8-42ea-a338-d884a9c4b4aa",
+      "category": "lead",
+      "name": "assets/persona homem em pé/persona homem em pé 04.png",
+      "sprite": "assets/d6941168-5e1c-4a75-9843-c56fa88d85c6_assets_persona_homem_em_pe_persona_homem_em_pe_04.png",
+      "axis": {
+        "col": -138,
+        "row": -44,
+        "x": -5897,
+        "y": -7238
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 55,
+      "script": {
+        "name": "lead.spawn",
+        "events": [
+          "spawn",
+          "walk",
+          "arrive",
+          "despawn"
+        ],
+        "call": "SceneEngine.call(\"lead_005\", \"spawn\")",
+        "config": {
+          "autoSpawn": false,
+          "speed": 10,
+          "stage": "novo"
+        }
+      },
+      "spawn": {
+        "col": 57,
+        "row": 119,
+        "x": -3360,
+        "y": 7080
+      },
+      "spawnRule": {
+        "count": 1,
+        "interval": 5
+      },
+      "route": [
+        {
+          "col": -124,
+          "row": -50,
+          "x": -4320,
+          "y": -6920
+        }
+      ]
+    },
+    {
+      "id": "lead_006",
+      "uid": "32d97ff0-f566-415a-9d66-76944f1797c5",
+      "category": "lead",
+      "name": "assets/persona homem em pé/persona homem em pé 06.png",
+      "sprite": "assets/51df9e24-f0d1-4f36-b76a-19afa84cac01_assets_persona_homem_em_pe_persona_homem_em_pe_06.png",
+      "axis": {
+        "col": -136,
+        "row": -40,
+        "x": -6081,
+        "y": -6993
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 56,
+      "script": {
+        "name": "lead.spawn",
+        "events": [
+          "spawn",
+          "walk",
+          "arrive",
+          "despawn"
+        ],
+        "call": "SceneEngine.call(\"lead_006\", \"spawn\")",
+        "config": {
+          "autoSpawn": false,
+          "speed": 10,
+          "stage": "novo"
+        }
+      },
+      "spawn": {
+        "col": 57,
+        "row": 119,
+        "x": -3360,
+        "y": 7080
+      },
+      "spawnRule": {
+        "count": 1,
+        "interval": 5
+      },
+      "route": [
+        {
+          "col": -124,
+          "row": -50,
+          "x": -4320,
+          "y": -6920
+        }
+      ]
+    },
+    {
+      "id": "lead_007",
+      "uid": "51055d3b-598d-4d4e-bde6-ab4e1727757b",
+      "category": "lead",
+      "name": "assets/persona homem em pé/persona homem em pé 07.png",
+      "sprite": "assets/ccbfd6a3-d10b-42f0-b1fd-ce8751ec2903_assets_persona_homem_em_pe_persona_homem_em_pe_07.png",
+      "axis": {
+        "col": -141,
+        "row": -48,
+        "x": -5799,
+        "y": -7521
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 57,
+      "script": {
+        "name": "lead.spawn",
+        "events": [
+          "spawn",
+          "walk",
+          "arrive",
+          "despawn"
+        ],
+        "call": "SceneEngine.call(\"lead_007\", \"spawn\")",
+        "config": {
+          "autoSpawn": false,
+          "speed": 10,
+          "stage": "novo"
+        }
+      },
+      "spawn": {
+        "col": 57,
+        "row": 119,
+        "x": -3360,
+        "y": 7080
+      },
+      "spawnRule": {
+        "count": 1,
+        "interval": 5
+      },
+      "route": [
+        {
+          "col": -124,
+          "row": -50,
+          "x": -4320,
+          "y": -6920
+        }
+      ]
+    },
+    {
+      "id": "lead_008",
+      "uid": "43b5b52c-98f4-4505-8760-bd59d5757973",
+      "category": "lead",
+      "name": "assets/persona homem em pé/persona homem em pé 08.png",
+      "sprite": "assets/70645060-fa50-4a01-b2ce-007bd08c7c04_assets_persona_homem_em_pe_persona_homem_em_pe_08.png",
+      "axis": {
+        "col": -142,
+        "row": -42,
+        "x": -6358,
+        "y": -7322
+      },
+      "footprint": {
+        "cols": 1,
+        "rows": 1
+      },
+      "zIndex": 58,
+      "script": {
+        "name": "lead.spawn",
+        "events": [
+          "spawn",
+          "walk",
+          "arrive",
+          "despawn"
+        ],
+        "call": "SceneEngine.call(\"lead_008\", \"spawn\")",
+        "config": {
+          "autoSpawn": false,
+          "speed": 10,
+          "stage": "novo"
+        }
+      },
+      "spawn": {
+        "col": 57,
+        "row": 119,
+        "x": -3360,
+        "y": 7080
+      },
+      "spawnRule": {
+        "count": 1,
+        "interval": 5
+      },
+      "route": [
+        {
+          "col": -124,
+          "row": -50,
+          "x": -4320,
+          "y": -6920
+        }
+      ]
+    },
+    {
+      "id": "asset_048",
+      "uid": "cf94ebdb-06cd-4e9e-8e5d-b552458f959d",
+      "category": "asset",
+      "name": "assets/sofá 2 lugares/sofá 2 lugares 05.png",
+      "sprite": "assets/67e53552-2e35-4f83-a01a-bf9589ff018e_assets_sofa_2_lugares_sofa_2_lugares_05.png",
+      "axis": {
+        "col": -90,
+        "row": -31,
+        "x": -3119,
+        "y": -4782
+      },
+      "footprint": {
+        "cols": 4,
+        "rows": 4
+      },
+      "zIndex": 59,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_048\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    },
+    {
+      "id": "asset_049",
+      "uid": "a8922765-c824-49ef-8fe0-0b6c701650a3",
+      "category": "asset",
+      "name": "assets_sofá 2 lugares_sofá 2 lugares 05_2.png",
+      "sprite": "assets/67e53552-2e35-4f83-a01a-bf9589ff018e_assets_sofa_2_lugares_sofa_2_lugares_05.png",
+      "axis": {
+        "col": -85,
+        "row": -35,
+        "x": -2420,
+        "y": -4782
+      },
+      "footprint": {
+        "cols": 4,
+        "rows": 4
+      },
+      "zIndex": 60,
+      "script": {
+        "name": "asset.static",
+        "events": [
+          "init",
+          "click"
+        ],
+        "call": "SceneEngine.call(\"asset_049\", \"init\")",
+        "config": {
+          "solid": true
+        }
+      }
+    }
+  ]
+}

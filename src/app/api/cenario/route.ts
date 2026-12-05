@@ -7,9 +7,19 @@ export const dynamic = "force-dynamic";
 
 const IDLE_MS = 120_000; // sem resposta do lead por 2min depois da msg do bot -> sofá
 const TTL_MS = 30 * 60_000; // lead sai da cena 30min após a última mensagem
-const MAX_DESKS = 4;
+const MAX_DESKS = 8; // o motor usa só as mesas que o cenário tiver (derivadas das camadas)
 const MAX_IDLE = 6; // lugares no sofá
 const MAX_ENGAGED_PER_BOT = 12;
+
+// Público e somente leitura: a página exportada pelo builder pode estar em outro domínio.
+const CORS = {
+  "Cache-Control": "no-store",
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+};
+export function OPTIONS() {
+  return new Response(null, { status: 204, headers: { ...CORS, "Access-Control-Max-Age": "86400" } });
+}
 
 /** Dados REAIS da landpage: bots ativos, apis (secretárias), leads e receita. Nada simulado. */
 export async function GET() {
@@ -48,6 +58,11 @@ export async function GET() {
       Promise.all(active.map((b) => getGeminiKeys(b.id).catch(() => [] as string[]))),
     ]);
 
+    // receita por robô (mesma regra robô↔lead de todo o sistema)
+    const botRevenue = await Promise.all(
+      active.map((b) => prisma.payment.aggregate({ _sum: { amount: true }, where: { status: "paid", conversation: whereConv(b.id) } }))
+    );
+
     // secretárias = apis (chaves Gemini únicas: pool geral + exclusivas dos bots). Nunca expõe as chaves.
     const secretaries = new Set<string>([...poolKeys, ...botKeys.flat()]).size;
 
@@ -80,13 +95,13 @@ export async function GET() {
         serverTime: new Date(now).toISOString(),
         revenue: revenue._sum.amount ?? 0,
         secretaries,
-        bots: active.map((b) => ({ id: b.id })),
+        bots: active.map((b, i) => ({ id: b.id, name: b.username ? `@${b.username}` : b.name, revenue: botRevenue[i]._sum.amount ?? 0 })),
         leads,
       },
-      { headers: { "Cache-Control": "no-store" } }
+      { headers: CORS }
     );
   } catch (err) {
     console.error("cenario api:", err);
-    return NextResponse.json({ error: "Erro ao carregar cenário" }, { status: 500 });
+    return NextResponse.json({ error: "Erro ao carregar cenário" }, { status: 500, headers: CORS });
   }
 }
