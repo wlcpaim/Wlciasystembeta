@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/db";
+import { prisma, getSetting } from "@/lib/db";
 import { resolveBotScope } from "@/lib/bot-scope";
-import { getGeminiKeys } from "@/lib/gemini";
+import { getGeminiKeys, getGeminiHealthStatus } from "@/lib/gemini";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,7 @@ const BRT_MS = 3 * 3600_000; // America/Sao_Paulo (UTC-3, sem horário de verão
 const TODAY_CACHE_MS = 10_000; // o funil do dia é o mesmo para todos os visitantes: 1 consulta a cada 10 s por instância
 let todayCache: { at: number; value: TodayStats } | null = null;
 
-type TodayStats = { since: string; started: number; timeout: number; blocked: number; vip: number; revenue: number };
+type TodayStats = { since: string; started: number; timeout: number; blocked: number; vip: number; revenue: number; pix: number; conv: number };
 
 /** Funil do dia (00:00 de Brasília): start, timeout, saiu (bloqueou), vip (pagou) e receita paga. */
 async function todayStats(
@@ -29,7 +29,7 @@ async function todayStats(
   const scope: Prisma.ConversationWhereInput = { OR: bots.map((b) => whereConv(b.id)) };
   const silentSince = new Date(now - IDLE_MS);
   const paidToday = { status: "paid", paidAt: { gte: since }, conversation: scope };
-  const [started, blocked, timeout, vipGroups, revenue] = await Promise.all([
+  const [started, blocked, timeout, vipGroups, revenue, pix] = await Promise.all([
     prisma.conversation.count({ where: { AND: [scope, { createdAt: { gte: since } }] } }),
     prisma.conversation.count({ where: { AND: [scope, { blockedAt: { gte: since } }] } }),
     // Timeout: começou hoje, parou de responder e ainda não comprou nem bloqueou (só sai comprando ou bloqueando).
@@ -48,9 +48,102 @@ async function todayStats(
     }),
     prisma.payment.groupBy({ by: ["conversationId"], where: paidToday }),
     prisma.payment.aggregate({ _sum: { amount: true }, where: paidToday }),
+    // Pix gerados hoje (qualquer status)
+    prisma.payment.count({ where: { createdAt: { gte: since }, conversation: scope } }),
   ]);
-  const value = { since: since.toISOString(), started, timeout, blocked, vip: vipGroups.length, revenue: revenue._sum.amount ?? 0 };
+  const vip = vipGroups.length;
+  const conv = started > 0 ? Math.round((vip / started) * 1000) / 10 : 0; // % lead -> vip
+  const value = { since: since.toISOString(), started, timeout, blocked, vip, revenue: revenue._sum.amount ?? 0, pix, conv };
   todayCache = { at: now, value };
+  return value;
+}
+
+
+type Level = "ok" | "warn" | "down";
+type Health = {
+  level: Level;
+  bots: { on: number; total: number };
+  apis: { on: number; total: number };
+  gateway: Level;
+  at: string;
+};
+const HEALTH_CACHE_MS = 45_000;
+let healthCache: { at: number; value: Health } | null = null;
+
+async function tgJson(token: string, method: string): Promise<{ ok?: boolean; result?: Record<string, unknown> }> {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), 4000);
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, { signal: c.signal, cache: "no-store" });
+    return await r.json();
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/**
+ * Saúde do sistema (cache 45 s, nunca expõe segredos):
+ * bots = token válido (getMe) + webhook ativo e sem erro recente; apis = chaves Gemini únicas fora de cooldown;
+ * gateway = credenciais SyncPay salvas e nenhum Pix recente falhando sem gerar código.
+ */
+async function systemHealth(
+  now: number,
+  bots: { id: string; token: string; isActive: boolean }[],
+  geminiKeys: string[]
+): Promise<Health> {
+  if (healthCache && now - healthCache.at < HEALTH_CACHE_MS) return healthCache.value;
+  const list = bots.filter((b) => b.isActive);
+  const checks = await Promise.all(
+    list.map(async (b) => {
+      try {
+        const me = await tgJson(b.token, "getMe");
+        if (!me.ok) return false;
+        const wh = (await tgJson(b.token, "getWebhookInfo")).result || {};
+        if (!wh.url) return false;
+        const errAt = typeof wh.last_error_date === "number" ? wh.last_error_date * 1000 : 0;
+        return !(wh.last_error_message && now - errAt < 10 * 60_000);
+      } catch {
+        return false;
+      }
+    })
+  );
+  const botsOn = checks.filter(Boolean).length;
+
+  const keys = Array.from(new Set(geminiKeys));
+  const health = new Map(getGeminiHealthStatus().map((h) => [h.key, h.available]));
+  const apisOn = keys.filter((k) => health.get(k.slice(0, 8) + "…" + k.slice(-4)) !== false).length;
+
+  let gateway: Level = "down";
+  try {
+    const [id, secret] = await Promise.all([getSetting("syncpay_client_id"), getSetting("syncpay_client_secret")]);
+    gateway = id && secret ? "ok" : "down";
+    if (gateway === "ok") {
+      // últimos Pix: todos sem código gerado = gateway falhando
+      const recent = await prisma.payment.findMany({
+        where: { createdAt: { gt: new Date(now - 30 * 60_000) } },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: { pixCode: true },
+      });
+      if (recent.length >= 3 && recent.every((p) => !p.pixCode)) gateway = "warn";
+    }
+  } catch {
+    gateway = "down";
+  }
+
+  let level: Level;
+  if (list.length === 0 || botsOn === 0 || keys.length === 0 || apisOn === 0) level = "down";
+  else if (botsOn < list.length || apisOn < keys.length || gateway !== "ok") level = "warn";
+  else level = "ok";
+
+  const value: Health = {
+    level,
+    bots: { on: botsOn, total: list.length },
+    apis: { on: apisOn, total: keys.length },
+    gateway,
+    at: new Date(now).toISOString(),
+  };
+  healthCache = { at: now, value };
   return value;
 }
 
@@ -137,9 +230,15 @@ export async function GET() {
       console.error("cenario today:", e);
       return null;
     });
+    const allKeys = Array.from(new Set<string>([...poolKeys, ...botKeys.flat()]));
+    const sys = await systemHealth(now, bots, allKeys).catch((e) => {
+      console.error("cenario health:", e);
+      return null;
+    });
     return NextResponse.json(
       {
         today,
+        health: sys,
         serverTime: new Date(now).toISOString(),
         revenue: revenue._sum.amount ?? 0,
         secretaries,
