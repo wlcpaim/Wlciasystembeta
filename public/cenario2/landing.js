@@ -46,7 +46,7 @@
   frame.className = 'l-frame';
   frame.innerHTML =
     '<header class="l-head" data-s="off">' +
-    '<div class="l-row"><div class="l-brand"><i class="l-logo">' + I.logo + '</i><b>TeTe↑Bot.Nft</b></div>' +
+    '<div class="l-row"><div class="l-brand"><i class="l-logo">' + I.logo + '</i><b>TBOT$Workers.dev</b></div>' +
     '<div class="l-right"><span class="l-rev" title="Receita de hoje" aria-label="Receita de hoje"><strong data-k="revenue">—</strong></span>' +
     '<span class="l-led l-main" role="status" aria-live="polite" aria-label="Sistema: aguardando" data-s="off"></span></div></div>' +
     '<ul class="l-grid">' + sales + '</ul>' +
