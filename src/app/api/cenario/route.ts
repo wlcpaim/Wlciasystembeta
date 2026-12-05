@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { resolveBotScope } from "@/lib/bot-scope";
 import { getGeminiKeys } from "@/lib/gemini";
@@ -10,6 +11,48 @@ const TTL_MS = 30 * 60_000; // lead sai da cena 30min após a última mensagem
 const MAX_DESKS = 8; // o motor usa só as mesas que o cenário tiver (derivadas das camadas)
 const MAX_IDLE = 6; // lugares no sofá
 const MAX_ENGAGED_PER_BOT = 12;
+
+const BRT_MS = 3 * 3600_000; // America/Sao_Paulo (UTC-3, sem horário de verão)
+const TODAY_CACHE_MS = 10_000; // o funil do dia é o mesmo para todos os visitantes: 1 consulta a cada 10 s por instância
+let todayCache: { at: number; value: TodayStats } | null = null;
+
+type TodayStats = { since: string; started: number; timeout: number; blocked: number; vip: number; revenue: number };
+
+/** Funil do dia (00:00 de Brasília): start, timeout, saiu (bloqueou), vip (pagou) e receita paga. */
+async function todayStats(
+  now: number,
+  bots: { id: string }[],
+  whereConv: (id: string) => Prisma.ConversationWhereInput
+): Promise<TodayStats> {
+  if (todayCache && now - todayCache.at < TODAY_CACHE_MS) return todayCache.value;
+  const since = new Date(Math.floor((now - BRT_MS) / 86_400_000) * 86_400_000 + BRT_MS);
+  const scope: Prisma.ConversationWhereInput = { OR: bots.map((b) => whereConv(b.id)) };
+  const silentSince = new Date(now - IDLE_MS);
+  const paidToday = { status: "paid", paidAt: { gte: since }, conversation: scope };
+  const [started, blocked, timeout, vipGroups, revenue] = await Promise.all([
+    prisma.conversation.count({ where: { AND: [scope, { createdAt: { gte: since } }] } }),
+    prisma.conversation.count({ where: { AND: [scope, { blockedAt: { gte: since } }] } }),
+    // Timeout: começou hoje, parou de responder e ainda não comprou nem bloqueou (só sai comprando ou bloqueando).
+    prisma.conversation.count({
+      where: {
+        AND: [
+          scope,
+          {
+            createdAt: { gte: since },
+            blockedAt: null,
+            payments: { none: { status: "paid" } },
+            messages: { none: { role: "user", createdAt: { gt: silentSince } } },
+          },
+        ],
+      },
+    }),
+    prisma.payment.groupBy({ by: ["conversationId"], where: paidToday }),
+    prisma.payment.aggregate({ _sum: { amount: true }, where: paidToday }),
+  ]);
+  const value = { since: since.toISOString(), started, timeout, blocked, vip: vipGroups.length, revenue: revenue._sum.amount ?? 0 };
+  todayCache = { at: now, value };
+  return value;
+}
 
 // Público e somente leitura: a página exportada pelo builder pode estar em outro domínio.
 const CORS = {
@@ -90,8 +133,13 @@ export async function GET() {
     idle.sort((a, b) => b.at - a.at);
 
     const leads = [...engaged, ...idle.slice(0, MAX_IDLE)].map(({ at: _at, ...l }) => l);
+    const today = await todayStats(now, bots, whereConv).catch((e) => {
+      console.error("cenario today:", e);
+      return null;
+    });
     return NextResponse.json(
       {
+        today,
         serverTime: new Date(now).toISOString(),
         revenue: revenue._sum.amount ?? 0,
         secretaries,

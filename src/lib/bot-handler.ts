@@ -3,7 +3,7 @@
  */
 import { Telegraf, Context, Input } from "telegraf";
 import path from "path";
-import { handleIncomingMessage, getOrCreateConversation, appendMediaEvent } from "./conversation";
+import { handleIncomingMessage, getOrCreateConversation, appendMediaEvent, setLeadBlocked } from "./conversation";
 import { getPersona, getActiveSpecialistKey } from "./agents";
 import { generateWithPersona } from "./gemini";
 import { withLeadLock } from "./lead-lock";
@@ -261,6 +261,12 @@ export function createBot(token: string): Telegraf {
   bot.start(handleStart);
   bot.on("text", handleText);
   bot.on(["photo", "sticker", "animation"], handleMedia);
+  bot.on("my_chat_member", async (ctx) => {
+    const m = ctx.myChatMember;
+    if (m.chat.type !== "private") return;
+    const s = m.new_chat_member.status;
+    await setLeadBlocked(String(m.from.id), String(m.chat.id), null, s === "kicked" || s === "left");
+  });
   bot.on("callback_query", async (ctx) => {
     const cb: any = ctx.callbackQuery;
     await processCallback(

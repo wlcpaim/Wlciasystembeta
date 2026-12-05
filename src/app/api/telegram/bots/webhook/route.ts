@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
     const secret = process.env.TELEGRAM_WEBHOOK_SECRET || undefined;
     const response = await fetch(`https://api.telegram.org/bot${bot.token}/setWebhook`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url: webhookUrl, allowed_updates: ["message", "callback_query"], drop_pending_updates: false, ...(secret ? { secret_token: secret } : {}) }),
+      body: JSON.stringify({ url: webhookUrl, allowed_updates: ["message", "callback_query", "my_chat_member"], drop_pending_updates: false, ...(secret ? { secret_token: secret } : {}) }),
       cache: "no-store",
     });
     const data = await response.json();

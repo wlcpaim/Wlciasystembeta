@@ -92,6 +92,8 @@ export async function getOrCreateConversation(
     }
     if (meta?.firstName && !conv.firstName) updates.firstName = meta.firstName;
     if (meta?.username && !conv.username) updates.username = meta.username;
+    // Lead voltou a falar: não está mais bloqueado.
+    if (conv.blockedAt) updates.blockedAt = null;
 
     if (Object.keys(updates).length > 0) {
       conv = chronological(
@@ -105,6 +107,21 @@ export async function getOrCreateConversation(
   }
 
   return conv;
+}
+
+/** Marca/limpa o bloqueio do bot pelo lead (funil: "Saiu"). Nunca lança. */
+export async function setLeadBlocked(telegramUserId: string, chatId: string, botId: string | null | undefined, blocked: boolean) {
+  const run = () =>
+    prisma.conversation.updateMany({
+      where: { telegramUserId, chatId, botId: botId ?? null, blockedAt: blocked ? null : { not: null } },
+      data: { blockedAt: blocked ? new Date() : null },
+    });
+  try {
+    await run();
+  } catch (e) {
+    if (!isSchemaError(e)) return;
+    try { await ensureSchemaOnce(); await run(); } catch { /* best-effort */ }
+  }
 }
 
 export async function appendMessage(

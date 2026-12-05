@@ -5,7 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBotToken } from "@/lib/telegram";
 import { getBotById } from "@/lib/bots";
-import { handleIncomingMessage, getOrCreateConversation, appendMediaEvent } from "@/lib/conversation";
+import { handleIncomingMessage, getOrCreateConversation, appendMediaEvent, setLeadBlocked } from "@/lib/conversation";
 import { withLeadLock } from "@/lib/lead-lock";
 import { systemLog } from "@/lib/system-log";
 import { getActiveSpecialistKey } from "@/lib/agents";
@@ -172,6 +172,16 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
         await systemLog("error", "webhook.callback", err instanceof Error ? err.message : String(err));
       }
       return NextResponse.json({ ok: true, callback: true });
+    }
+
+    // Lead bloqueou (kicked) ou desbloqueou (member) o bot: alimenta o funil "Saiu".
+    if (update.my_chat_member) {
+      const m = update.my_chat_member;
+      if (m.chat?.type === "private" && m.from) {
+        const status = m.new_chat_member?.status;
+        await setLeadBlocked(String(m.from.id), String(m.chat.id), botId || null, status === "kicked" || status === "left");
+      }
+      return NextResponse.json({ ok: true, member: true });
     }
 
     const msg = update.message || update.edited_message;

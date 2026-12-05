@@ -15,4 +15,4 @@
 .live-pill i{width:8px;height:8px;border-radius:50%;background:#888}.live-pill[data-state=live] i{background:#50c878;animation:pulse 1.2s ease-in-out infinite}.live-pill[data-state=retry] i{background:#f5a623}
 .live-revenue{font-size:22px;font-variant-numeric:tabular-nums;padding:6px 16px;border-radius:12px;background:rgba(20,20,20,.85);border:1px solid rgba(255,255,255,.14)}
 .live-pill[hidden],.live-revenue[hidden]{display:none}
-@keyframes pulse{50%{transform:scale(1.15);opacity:.6}}@media (prefers-reduced-motion:reduce){.preloader-diamond{animation:none}}
+@keyframes pulse{50%{transform:scale(1.15);opacity:.6}}@media (prefers-reduced-motion:reduce){.preloader-diamond{animation:none}}.bake{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}

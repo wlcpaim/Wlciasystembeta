@@ -79,6 +79,7 @@ model Conversation {
   lastMessageAt    DateTime  @default(now())
   followUpCount    Int       @default(0)
   lastFollowUpAt   DateTime?
+  blockedAt        DateTime?
   messages         Message[]
   payments         Payment[]
   createdAt        DateTime  @default(now())
@@ -91,6 +92,7 @@ model Conversation {
   @@index([stage])
   @@index([specialistKey])
   @@index([botId])
+  @@index([blockedAt])
 }
 
 model Message {

@@ -31,7 +31,7 @@ async function ensureOne(t: Target) {
   const hasError = !!info.last_error_message;
   const pending = info.pending_update_count || 0;
 
-  if (t.accepted.includes(currentUrl) && !hasError) {
+  if (t.accepted.includes(currentUrl) && !hasError && (info.allowed_updates || []).includes("my_chat_member")) {
     return {
       ok: true,
       bot: t.label,
@@ -51,7 +51,7 @@ async function ensureOne(t: Target) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       url: t.reconnectTo,
-      allowed_updates: ["message", "callback_query"],
+      allowed_updates: ["message", "callback_query", "my_chat_member"],
       drop_pending_updates: false,
       ...(secret ? { secret_token: secret } : {}),
     }),

@@ -14,6 +14,8 @@ export const SCHEMA_STEPS = [
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "PlanButton_pkey" PRIMARY KEY ("id"))`,
   `CREATE INDEX IF NOT EXISTS "PlanButton_specialistKey_position_idx" ON "PlanButton"("specialistKey","position")`,
+  `ALTER TABLE "Conversation" ADD COLUMN IF NOT EXISTS "blockedAt" TIMESTAMP(3)`,
+  `CREATE INDEX IF NOT EXISTS "Conversation_blockedAt_idx" ON "Conversation"("blockedAt")`,
 ];
 
 export async function runSchemaFix() {

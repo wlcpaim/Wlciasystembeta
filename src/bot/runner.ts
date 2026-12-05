@@ -8,6 +8,7 @@ import { getBotToken } from "../lib/telegram";
 import {
   getInactiveConversations,
   markFollowUpSent,
+  setLeadBlocked,
 } from "../lib/conversation";
 import { getPersona, getActiveSpecialistKey } from "../lib/agents";
 import { generateWithPersona } from "../lib/gemini";
@@ -107,6 +108,7 @@ async function runFollowUpLoop(primaryToken: string) {
           } catch (sendErr) {
             // Lead bloqueou o bot / chat inexistente: conta a tentativa em vez de repetir para sempre
             await markFollowUpSent(conv.id);
+            if (/blocked by the user|user is deactivated/i.test(String(sendErr))) await setLeadBlocked(conv.telegramUserId, conv.chatId, conv.botId, true);
             throw sendErr;
           }
           await markFollowUpSent(conv.id);

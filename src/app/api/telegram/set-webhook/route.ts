@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         url: webhookUrl,
-        allowed_updates: ["message", "callback_query"],
+        allowed_updates: ["message", "callback_query", "my_chat_member"],
         drop_pending_updates: false, // keepalive não descarta mensagens
         ...(secret ? { secret_token: secret } : {}),
       }),
