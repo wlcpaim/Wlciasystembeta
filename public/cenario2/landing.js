@@ -47,9 +47,6 @@
   frame.className = 'l-frame';
   frame.innerHTML =
     '<header class="l-head" data-s="off">' +
-    '<div class="l-row"><div class="l-brand"><i class="l-logo">' + I.logo + '</i><b>TBOT$Workers.dev</b></div>' +
-    '<div class="l-right"><span class="l-rev" title="Receita de hoje" aria-label="Receita de hoje"><strong data-k="revenue">—</strong></span>' +
-    '<span class="l-led l-main" role="status" aria-live="polite" aria-label="Sistema: aguardando" data-s="off"></span></div></div>' +
     '<ul class="l-grid">' + sales + '</ul>' +
     '<ul class="l-sys">' + sys + '</ul>' +
     '</header>' +
@@ -65,7 +62,12 @@
     '</section>';
   document.body.appendChild(frame);
 
-  var main = frame.querySelector('.l-main');
+  var foot = document.createElement('footer');
+  foot.className = 'l-foot';
+  foot.innerHTML = '<i class="l-logo">' + I.logo + '</i><b>TBOT$Workers.dev</b><span class="l-led l-main" role="status" aria-live="polite" aria-label="Sistema: aguardando" data-s="off"></span>';
+  document.body.appendChild(foot);
+
+  var main = foot.querySelector('.l-main');
   var head = frame.querySelector('.l-head');
   var MAIN_TXT = { ok: 'Sistema ok', warn: 'Sistema parcial', down: 'Sistema offline', off: 'Aguardando' };
 
@@ -99,7 +101,6 @@
     if (shown[key] === value) return;
     tween(el, key, value, FMT[key] || int.format.bind(int));
   }
-  frame.querySelector('.l-rev').title = 'Receita de hoje';
 
 
   /* ---- grafico flutuante: vendas (R$ acumulado) + leads, zera 00:00 BRT ---- */

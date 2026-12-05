@@ -103,7 +103,7 @@
   // Preloader + checker
   const sources = Array.from(new Set(data.layers.map(l => l.src)));
   let done = 0; const failed = [];
-  function progress(){ const pct = sources.length ? Math.round(done / sources.length * 100) : 100; fill.style.width = pct + '%'; text.textContent = 'Carregando ' + pct + '%'; }
+  function progress(){ const pct = sources.length ? Math.round(done / sources.length * 100) : 100; fill.style.width = pct + '%'; document.getElementById('preloader').style.setProperty('--p', pct); }
   progress();
   Promise.all(sources.map(src => new Promise(resolve => {
     const img = new Image(); imgCache.set(src, img);
@@ -114,7 +114,7 @@
     const floorOk = drawFloor();
     const allOk = failed.length === 0 && floorOk && elements.size === data.layers.length;
     if (!allOk) { text.textContent = 'Falha ao carregar: ' + (failed.join(', ') || 'chão do mapa'); return; }
-    text.textContent = 'Tudo pronto. Iniciando...';
+    document.getElementById('preloader').style.setProperty('--p', 100);
     fit();
     setTimeout(() => {
       document.body.classList.remove('is-loading');

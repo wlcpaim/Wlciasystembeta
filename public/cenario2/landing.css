@@ -6,7 +6,7 @@ html,body{position:fixed;inset:0;margin:0;overflow:hidden;overscroll-behavior:no
 .l-frame{position:fixed;left:50%;top:0;width:min(100vw,520px);transform:translateX(-50%)}
 .stage{cursor:default;overflow:hidden}.stage:active{cursor:default}
 .l-frame{z-index:50;pointer-events:none;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f4f6fb}
-.l-head{--c:#7a8194;position:relative;display:flex;flex-direction:column;gap:5px;padding:calc(env(safe-area-inset-top,0px) + 3px) 8px 6px;background:linear-gradient(180deg,rgba(6,8,14,.9),rgba(6,8,14,.62) 78%,rgba(6,8,14,0));-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.l-head{--c:#7a8194;position:relative;display:flex;flex-direction:column;gap:5px;padding:calc(env(safe-area-inset-top,0px) + 2.5px) 8px 2px;background:linear-gradient(180deg,rgba(6,8,14,.9),rgba(6,8,14,.62) 78%,rgba(6,8,14,0));-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .l-head[data-s=ok]{--c:#34f5a1}.l-head[data-s=warn]{--c:#ffa21f}.l-head[data-s=down]{--c:#ff3b4e}
 .l-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
 .l-brand{display:flex;align-items:center;gap:7px;min-width:0}
@@ -65,3 +65,24 @@ html,body{position:fixed;inset:0;margin:0;overflow:hidden;overscroll-behavior:no
 .l-dotp{position:absolute;right:10px;width:0;height:0;margin-top:0}
 .l-ch-bot{display:flex;justify-content:space-between;margin-top:1px}.l-ch-bot small{font-size:8px;font-weight:700;color:#6b7488;letter-spacing:.06em;text-transform:uppercase}
 @media (prefers-reduced-motion:reduce){.l-eye{transition:none}}
+
+/* rodape: nome + LED neon do sistema */
+.l-foot{position:fixed;left:50%;bottom:0;transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:7px;padding:5px 12px;margin-bottom:calc(env(safe-area-inset-bottom,0px) + 8px);border-radius:999px;background:rgba(10,13,22,.66);border:1px solid rgba(255,255,255,.1);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);pointer-events:none;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.l-foot .l-logo{width:18px;height:18px;border-radius:6px}.l-foot .l-logo svg{width:11px;height:11px}
+.l-foot b{font-size:12px;font-weight:800;letter-spacing:.01em;white-space:nowrap;background:linear-gradient(90deg,#eafff6,#9fe8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.l-foot .l-main{margin-right:0}
+
+/* preloader minimalista */
+.preloader{background:#0b0d14}
+.preloader-box{gap:16px;width:auto}
+.pl-ring{width:84px;height:84px;position:relative}
+.pl-ring svg{width:100%;height:100%;display:block;transform:rotate(-90deg);overflow:visible}
+.pl-track{fill:none;stroke:rgba(255,255,255,.07);stroke-width:3}
+.pl-arc{fill:none;stroke:url(#pl-g);stroke-width:3;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:calc(100 - var(--p,8));filter:drop-shadow(0 0 5px rgba(52,245,161,.55));transition:stroke-dashoffset .35s ease;transform-origin:50% 50%;animation:pl-spin 1.6s linear infinite}
+.pl-logo{fill:none;stroke:url(#pl-g);stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round;transform:rotate(90deg);transform-origin:50% 50%;animation:pl-pulse 1.6s ease-in-out infinite}
+.preloader p{margin:0;font-size:12px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:#7d879b}
+.pl-dots i{font-style:normal;animation:pl-dot 1.2s infinite both}.pl-dots i:nth-child(2){animation-delay:.2s}.pl-dots i:nth-child(3){animation-delay:.4s}
+@keyframes pl-spin{to{transform:rotate(360deg)}}
+@keyframes pl-pulse{50%{opacity:.45}}
+@keyframes pl-dot{0%,80%,100%{opacity:.2}40%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.pl-arc,.pl-logo,.pl-dots i{animation:none}}

@@ -34,15 +34,21 @@
   <link rel="preload" as="image" href="./assets/a2f61af9-4d94-4349-ba61-539dc038283f_assets_notebook aberto_notebook aberto 05.png" />
   <link rel="preload" as="image" href="./assets/d7a7a7ae-6a08-4766-a605-72546cec9347_assets_porta de madeira simples_porta de madeira simples 04.png" />
   <link rel="stylesheet" href="./styles.css" />
-  <link rel="stylesheet" href="./landing.css?v=5" />
+  <link rel="stylesheet" href="./landing.css?v=7" />
 </head>
 <body class="is-loading">
   <div id="preloader" class="preloader" role="status" aria-live="polite">
     <div class="preloader-box">
-      <div class="preloader-diamond"></div>
-      <strong>Cenário 1</strong>
-      <div class="preloader-bar"><span id="preloader-fill"></span></div>
-      <p id="preloader-text">Carregando 0%</p>
+      <div class="pl-ring">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <defs><linearGradient id="pl-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34f5a1"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs>
+          <circle class="pl-track" cx="50" cy="50" r="42"/>
+          <circle class="pl-arc" cx="50" cy="50" r="42" pathLength="100"/>
+          <path class="pl-logo" d="M32 62l12-12 8 8 16-16M56 42h12v12"/>
+        </svg>
+      </div>
+      <p id="preloader-text">Loading<span class="pl-dots"><i>.</i><i>.</i><i>.</i></span></p>
+      <span id="preloader-fill" hidden></span>
     </div>
   </div>
   <header class="bar">
@@ -68,6 +74,6 @@ window.__SCENE_CONNECTION__ = {"enabled":true,"schema":"wlc-cenario/1","endpoint
   <script src="./engine.js"></script>
   <script src="./connector.js"></script>
   <script src="./behavior.js"></script>
-  <script src="./landing.js?v=5"></script>
+  <script src="./landing.js?v=7"></script>
 </body>
 </html>
