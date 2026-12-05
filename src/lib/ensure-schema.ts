@@ -16,6 +16,11 @@ export const SCHEMA_STEPS = [
   `CREATE INDEX IF NOT EXISTS "PlanButton_specialistKey_position_idx" ON "PlanButton"("specialistKey","position")`,
   `ALTER TABLE "Conversation" ADD COLUMN IF NOT EXISTS "blockedAt" TIMESTAMP(3)`,
   `CREATE INDEX IF NOT EXISTS "Conversation_blockedAt_idx" ON "Conversation"("blockedAt")`,
+  `CREATE TABLE IF NOT EXISTS "RemarketingSend" (
+    "id" TEXT NOT NULL, "conversationId" TEXT NOT NULL, "botId" TEXT, "chatId" TEXT NOT NULL, "messageId" INTEGER NOT NULL,
+    "deleteAt" TIMESTAMP(3), "deletedAt" TIMESTAMP(3), "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "RemarketingSend_pkey" PRIMARY KEY ("id"))`,
+  `CREATE INDEX IF NOT EXISTS "RemarketingSend_deleteAt_deletedAt_idx" ON "RemarketingSend"("deleteAt","deletedAt")`,
 ];
 
 export async function runSchemaFix() {

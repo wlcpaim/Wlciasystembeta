@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { botFromReq, ensureBotConfig } from "@/lib/scope";
+import { scopeFromReq, ensureBotConfig } from "@/lib/scope";
 import { resetPersonas, SpecialistKey } from "@/lib/agents";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
     if (key && !VALID.includes(key)) {
       return NextResponse.json({ ok: false, error: "Especialista inválido" }, { status: 400 });
     }
-    const bot = botFromReq(req);
+    const bot = scopeFromReq(req);
     await ensureBotConfig(bot);
     const personas = await resetPersonas(key ? [key] : VALID, bot);
     return NextResponse.json({ ok: true, personas });

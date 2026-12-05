@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runtimeKey } from "@/lib/scope";
+import { getDeliverablesForBot } from "@/lib/sales";
 import { markPaymentPaid, markPaymentDelivered, getPlanConfig } from "@/lib/payment";
 import { prisma } from "@/lib/db";
 import { getBotToken } from "@/lib/telegram";
@@ -63,17 +64,13 @@ export async function POST(req: NextRequest) {
     const cfg = await getPlanConfig(await runtimeKey(payment.specialistKey, conv?.botId));
 
     const name = conv?.displayName || conv?.firstName || "";
-    const deliveryLines = [
-      cfg.deliveryText || "Pagamento confirmado! Aqui está o seu acesso:",
-    ];
-    if (cfg.deliveryLink) {
-      deliveryLines.push(cfg.deliveryLink);
-    }
-    if (name) {
-      deliveryLines.unshift(`Pronto${name ? `, ${name}` : ""}! 🔥`);
-    }
-
-    const deliveryText = deliveryLines.join("\n\n");
+    // Entregáveis universais do fluxo (1 mensagem cada). Sem nenhum, usa o texto/link antigo do plano.
+    const items = await getDeliverablesForBot(conv?.botId);
+    const msgs: string[] = items.length
+      ? items.map((d) => [d.text, d.link].filter((x) => x && x.trim()).join("\n\n"))
+      : [[cfg.deliveryText || "Pagamento confirmado! Aqui está o seu acesso:", cfg.deliveryLink].filter(Boolean).join("\n\n")];
+    if (name) msgs[0] = `Pronto, ${name}! 🔥\n\n${msgs[0]}`;
+    const deliveryText = msgs.join("\n\n");
 
     // Envia no Telegram
     let sent = false;
@@ -83,14 +80,17 @@ export async function POST(req: NextRequest) {
       if (!token) {
         console.error("Entrega não enviada: bot da conversa indisponível", payment.id);
       } else {
-        const tgRes = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: payment.chatId, text: deliveryText }),
-        });
-        sent = tgRes.ok;
-        if (!tgRes.ok) {
-          console.error("Telegram sendMessage falhou:", tgRes.status, await tgRes.text());
+        for (let i = 0; i < msgs.length; i++) {
+          const tgRes = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ chat_id: payment.chatId, text: msgs[i] }),
+          });
+          if (i === 0) sent = tgRes.ok; // 1ª entrega falhou => retry do webhook; as demais são best-effort
+          if (!tgRes.ok) {
+            console.error("Telegram sendMessage falhou:", tgRes.status, await tgRes.text());
+            if (i === 0) break;
+          }
         }
       }
     } catch (err) {

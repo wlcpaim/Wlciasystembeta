@@ -43,6 +43,11 @@ export async function getPersona(key?: SpecialistKey, botId?: string | null): Pr
   return SPECIALISTS[specialist].getOrCreatePersona(k === specialist ? undefined : k);
 }
 
+/** Persona de um escopo exato (edição no painel): "<bot>" ou "<bot>~<fluxo>"; null = base. */
+export async function getPersonaScoped(key: SpecialistKey, scope?: string | null): Promise<PersonaConfig> {
+  return SPECIALISTS[key].getOrCreatePersona(scope ? `${key}@${scope}` : undefined);
+}
+
 export async function updatePersona(
   key: SpecialistKey,
   data: Partial<Omit<PersonaConfig, "systemPrompt">>,

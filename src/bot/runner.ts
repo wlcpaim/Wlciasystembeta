@@ -21,110 +21,17 @@ import {
   typingDelay,
 } from "../lib/bot-handler";
 
-async function generateFollowUp(conversation: any): Promise<string> {
-  // Especialista fixo por lead (não o global do painel)
-  const specialistKey = (conversation.specialistKey || (await getActiveSpecialistKey())) as SpecialistKey;
-  const persona = await getPersona(specialistKey);
-  const name = conversation.displayName || conversation.firstName || "";
-
-  const history = (conversation.messages || [])
-    .reverse()
-    .filter((m: any) => m.role === "user" || m.role === "assistant")
-    .slice(0, 8)
-    .reverse()
-    .map((m: any) => ({
-      role: (m.role === "user" ? "user" : "model") as "user" | "model",
-      parts: [{ text: m.content }],
-    }));
-
-  const followUpPrompt = `
-${persona.systemPrompt}
-
-[FOLLOW-UP]
-Lead parou de responder. Reengaje curto e natural.
-${name ? `Use o nome "${name}" se fizer sentido.` : ""}
-1-2 frases no máximo. Sem desespero. Sem empurrar venda de cara.
-Tom: ${specialistKey === "hot" ? "provocativo e leve" : "humano e profissional"}.
-`;
-
-  try {
-    return await generateWithPersona(
-      followUpPrompt,
-      history,
-      "[Lead sumiu. Mensagem curta de reengajamento]",
-      { botId: conversation.botId ?? null, leadKey: conversation.id }
-    );
-  } catch {
-    if (specialistKey === "hot") {
-      const opts = name
-        ? [`Sumiu, ${name}? Tava te esperando... 😈`, `Cadê você, ${name}? 🔥`, `Oi ${name}... ainda tá por aí? 😏`]
-        : ["Sumiu, hein? Tava te esperando... 😈", "Cadê você? 🔥", "Oi... ainda tá por aí? 😏"];
-      return opts[Math.floor(Math.random() * opts.length)];
-    }
-    return name
-      ? `Oi ${name}! Passei pra saber se ainda tem interesse.`
-      : "Oi! Passei pra saber se ainda tem interesse. Estou por aqui.";
-  }
-}
-
-/** Resolve o Telegram client do bot DONO da conversa (cada lead pertence a um bot). */
-const telegramByToken = new Map<string, Telegram>();
-async function getTelegramForConversation(conv: any, primaryToken: string): Promise<Telegram | null> {
-  let token: string | null = null;
-  if (!conv.botId) {
-    token = primaryToken;
-  } else {
-    const owner = await prisma.bot.findUnique({ where: { id: conv.botId } });
-    token = owner?.isActive ? owner.token : null;
-  }
-  if (!token) return null;
-  let tg = telegramByToken.get(token);
-  if (!tg) {
-    tg = new Telegram(token);
-    telegramByToken.set(token, tg);
-  }
-  return tg;
-}
-
-async function runFollowUpLoop(primaryToken: string) {
-  console.log("🔄 Follow-up ativo");
-
+async function runFollowUpLoop(_primaryToken: string) {
+  console.log("🔄 Remarketing ativo (config em /configurar → Remarketing)");
+  const { runRemarketing } = await import("../lib/remarketing");
   setInterval(async () => {
     try {
-      const inactive = await getInactiveConversations(40, 2);
-      for (const conv of inactive) {
-        try {
-          const tg = await getTelegramForConversation(conv, primaryToken);
-          if (!tg) {
-            // Bot do lead removido/desativado: conta a tentativa para não travar a fila (take 15)
-            await markFollowUpSent(conv.id);
-            continue;
-          }
-          const text = await generateFollowUp(conv);
-          try {
-            await tg.sendChatAction(conv.chatId, "typing");
-            await sleep(typingDelay(text, true));
-            await tg.sendMessage(conv.chatId, text);
-          } catch (sendErr) {
-            // Lead bloqueou o bot / chat inexistente: conta a tentativa em vez de repetir para sempre
-            await markFollowUpSent(conv.id);
-            if (/blocked by the user|user is deactivated/i.test(String(sendErr))) await setLeadBlocked(conv.telegramUserId, conv.chatId, conv.botId, true);
-            throw sendErr;
-          }
-          await markFollowUpSent(conv.id);
-          await prisma.message.create({
-            data: { conversationId: conv.id, role: "assistant", content: text },
-          });
-          console.log(`📤 Follow-up → ${conv.telegramUserId} (${conv.displayName || "sem nome"})`);
-          await sleep(1800 + Math.random() * 2200);
-        } catch (err) {
-          console.error("Follow-up:", err);
-        }
-      }
+      const r = await runRemarketing();
+      if (r.sent || r.deleted) console.log(`📤 Remarketing: ${r.sent} enviada(s), ${r.deleted} apagada(s)`);
     } catch (err) {
-      console.error("Loop follow-up:", err);
+      console.error("Loop remarketing:", err);
     }
-  }, 8 * 60 * 1000);
+  }, 60 * 1000);
 }
 
 async function main() {

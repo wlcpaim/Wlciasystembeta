@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { botFromReq, ensureBotConfig } from "@/lib/scope";
+import { scopeFromReq, ensureBotConfig } from "@/lib/scope";
 import { updatePersona, setActiveSpecialistKey, SpecialistKey } from "@/lib/agents";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
       await setActiveSpecialistKey(key);
     }
 
-    const bot = botFromReq(req);
+    const bot = scopeFromReq(req);
     await ensureBotConfig(bot);
     const updated = await updatePersona(key, {
       name: body.name,

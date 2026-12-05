@@ -18,6 +18,58 @@ export function botFromReq(req: NextRequest): string | null {
   return /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : null;
 }
 
+/** Fluxo em edição no painel (cookie wlc_flow ou ?flow=). Vazio = fluxo padrão do robô. */
+export const FLOW_COOKIE = "wlc_flow";
+export function flowFromReq(req: NextRequest): string | null {
+  const v = req.nextUrl.searchParams.get("flow") ?? req.cookies.get(FLOW_COOKIE)?.value ?? "";
+  return /^[A-Za-z0-9_-]{1,32}$/.test(v) ? v : null;
+}
+
+/** Escopo de configuração em edição: robô (+ fluxo). Fluxo padrão = só o botId (compatível com o legado). */
+export function scopeFromReq(req: NextRequest): string | null {
+  const bot = botFromReq(req);
+  const flow = flowFromReq(req);
+  return flow ? `${bot || "main"}~${flow}` : bot;
+}
+
+/** Nome estável do escopo para chaves em Setting ("main" = robô principal sem fluxo). */
+export const scopeName = (scope?: string | null) => scope || "main";
+
+// ===== Fluxos: cada robô tem N fluxos independentes (persona, oferta, planos, mídia, remarketing) =====
+export type FlowInfo = { id: string; name: string };
+const botKeyOf = (botId?: string | null) => botId || "main";
+
+export async function listFlows(botId?: string | null): Promise<{ flows: FlowInfo[]; active: string }> {
+  const k = botKeyOf(botId);
+  let flows: FlowInfo[] = [];
+  try { flows = JSON.parse((await getSetting(`flows:${k}`)) || "[]"); } catch { flows = []; }
+  const active = (await getSetting(`flowact:${k}`).catch(() => null)) || "";
+  return { flows, active: active && flows.some((f) => f.id === active) ? active : "" };
+}
+export async function saveFlows(botId: string | null | undefined, flows: FlowInfo[]) {
+  await setSetting(`flows:${botKeyOf(botId)}`, JSON.stringify(flows));
+}
+export async function setActiveFlow(botId: string | null | undefined, flowId: string) {
+  await setSetting(`flowact:${botKeyOf(botId)}`, flowId || "");
+  flowCache.delete(botKeyOf(botId));
+}
+
+const flowCache = new Map<string, { at: number; scope: string | null }>();
+
+/** Escopo em USO (atendimento): robô + fluxo ativo. null = legado (principal sem fluxo). */
+export async function activeScope(botId?: string | null): Promise<string | null> {
+  const k = botKeyOf(botId);
+  const hit = flowCache.get(k);
+  if (hit && Date.now() - hit.at < 15_000) return hit.scope;
+  let scope: string | null = botId || null;
+  try {
+    const { active } = await listFlows(botId);
+    if (active) scope = `${k}~${active}`;
+  } catch {}
+  flowCache.set(k, { at: Date.now(), scope });
+  return scope;
+}
+
 const seen = new Set<string>();
 
 /**
@@ -25,6 +77,7 @@ const seen = new Set<string>();
  * Uma tabela com problema não impede as outras; nunca lança. O que faltar é refeito na próxima chamada.
  */
 export async function ensureBotConfig(botId?: string | null) {
+  // botId aqui é o ESCOPO ("<bot>" ou "<bot>~<fluxo>")
   if (!botId || seen.has(botId)) return;
   if (await getSetting(`botcfg:${botId}`).catch(() => null)) { seen.add(botId); return; }
   await ensureSchemaOnce(); // PlanButton/índices precisam existir para o clone completar
@@ -86,7 +139,8 @@ export async function ensureBotConfig(botId?: string | null) {
  * Chave de config para uso em ATENDIMENTO (nunca lança).
  * Contêiner do bot pronto => "<spec>@<botId>"; senão cai na config base, e o atendimento segue normal.
  */
-export async function runtimeKey(spec: string, botId?: string | null): Promise<string> {
+export async function runtimeKey(spec: string, convBotId?: string | null): Promise<string> {
+  const botId = await activeScope(convBotId);
   if (!botId) return spec;
   try {
     if (!seen.has(botId)) {

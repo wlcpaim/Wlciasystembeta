@@ -4,13 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 
 type PlanButton = { id: string; label: string; price: number; color: string; isActive: boolean };
 
+// Cores nativas do botão do Telegram (sem emoji no texto)
 const COLORS: { key: string; name: string; dot: string }[] = [
   { key: "green", name: "Verde", dot: "bg-emerald-500" },
   { key: "blue", name: "Azul", dot: "bg-blue-500" },
-  { key: "purple", name: "Roxo", dot: "bg-purple-500" },
-  { key: "orange", name: "Laranja", dot: "bg-orange-500" },
   { key: "red", name: "Vermelho", dot: "bg-red-500" },
-  { key: "yellow", name: "Amarelo", dot: "bg-yellow-400" },
+  { key: "default", name: "Padrão", dot: "bg-slate-500" },
 ];
 
 export function PlanButtonsPanel({ specialistKey }: { specialistKey: string }) {
@@ -60,14 +59,14 @@ export function PlanButtonsPanel({ specialistKey }: { specialistKey: string }) {
     } finally { setBusy(false); }
   }
 
-  const dot = (c: string) => COLORS.find((x) => x.key === c)?.dot || "bg-emerald-500";
+  const dot = (c: string) => COLORS.find((x) => x.key === c)?.dot || "bg-slate-500";
 
   return (
     <section className="rounded-2xl border border-ink-700 bg-ink-900 p-4">
-      <h2 className="mb-1 text-sm font-medium text-grok-text">Botões de plano (Telegram)</h2>
+      <h2 className="mb-1 text-sm font-medium text-grok-text">Planos manuais (botões do Telegram)</h2>
       <p className="mb-3 text-xs text-grok-muted">
         Quando o lead pede o preço, o bot mostra estes botões. Ao tocar, o Pix sai em bloco com “Copiar código” e “Já paguei”.
-        Sem nenhum plano ativo, vale o fluxo automático acima.
+        Sem nenhum plano ativo, a IA negocia entre mínimo e máximo.
       </p>
 
       <div className="space-y-2">

@@ -24,6 +24,7 @@ export function BotScopeSelect() {
 
   function pick(v: string) {
     document.cookie = `wlc_bot=${encodeURIComponent(v)}; path=/; max-age=31536000; samesite=lax`;
+    document.cookie = "wlc_flow=; path=/; max-age=0; samesite=lax"; // fluxo pertence ao robô
     location.reload();
   }
 

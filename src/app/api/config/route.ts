@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { botFromReq, cfgKey, ensureBotConfig } from "@/lib/scope";
+import { botFromReq, scopeFromReq, ensureBotConfig } from "@/lib/scope";
 
 import { getSetting } from "@/lib/db";
-import { getPersona, getActiveSpecialistKey, listSpecialists, SpecialistKey } from "@/lib/agents";
+import { getPersonaScoped, getPersona, getActiveSpecialistKey, listSpecialists, SpecialistKey } from "@/lib/agents";
 import { getGeminiKeys } from "@/lib/gemini";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +22,8 @@ function personaPayload(p: Awaited<ReturnType<typeof getPersona>>) {
 export async function GET(req: NextRequest) {
   try {
     const bot = botFromReq(req);
-    await ensureBotConfig(bot);
+    const scope = scopeFromReq(req);
+    await ensureBotConfig(scope);
     const geminiKeys = await getGeminiKeys(bot); // com robô selecionado: só as keys exclusivas dele
     const activeSpecialist = await getActiveSpecialistKey();
     const specialists = listSpecialists();
@@ -31,7 +32,7 @@ export async function GET(req: NextRequest) {
     const personas: Record<string, ReturnType<typeof personaPayload>> = {};
 
     for (const key of keys) {
-      const p = await getPersona(key, bot);
+      const p = await getPersonaScoped(key, scope);
       personas[key] = personaPayload(p);
     }
 

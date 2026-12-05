@@ -18,8 +18,55 @@ import {
   Edge,
   BackgroundVariant,
   MarkerType,
+  Handle,
+  Position,
+  BaseEdge,
+  EdgeLabelRenderer,
+  getBezierPath,
+  useReactFlow,
+  type EdgeProps,
+  type NodeProps,
 } from "@xyflow/react";
+import { FlowSelect } from "@/components/FlowSelect";
 import "@xyflow/react/dist/style.css";
+
+/** Nó da IA: entrada à esquerda e SAÍDA visível à direita */
+function IaNode({ data }: NodeProps) {
+  return (
+    <div style={{ background: "#1a1a1a", border: "2px solid #f43f5e", borderRadius: 12, color: "#ececec", padding: "12px 22px", minWidth: 150, fontWeight: 500, position: "relative" }}>
+      <Handle type="target" position={Position.Left} style={{ width: 12, height: 12, background: "#10a37f" }} />
+      {String((data as { label?: string })?.label ?? "IA")}
+      <span style={{ position: "absolute", right: 14, bottom: 2, fontSize: 9, color: "#f43f5e" }}>saída</span>
+      <Handle type="source" position={Position.Right} style={{ width: 16, height: 16, background: "#f43f5e", border: "2px solid #fff" }} />
+    </div>
+  );
+}
+
+/** Conexão com "x" no meio para cortar */
+function CutEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, style, markerEnd }: EdgeProps) {
+  const { setEdges } = useReactFlow();
+  const [path, lx, ly] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  return (
+    <>
+      <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} />
+      <EdgeLabelRenderer>
+        <button
+          aria-label="Cortar conexão"
+          onClick={() => setEdges((eds) => eds.filter((e) => e.id !== id))}
+          className="nodrag nopan"
+          style={{ position: "absolute", transform: `translate(-50%, -50%) translate(${lx}px, ${ly}px)`, pointerEvents: "all", width: 22, height: 22, borderRadius: 11, border: "1px solid #f43f5e", background: "#1a1a1a", color: "#f43f5e", fontSize: 13, lineHeight: "20px", cursor: "pointer" }}
+        >
+          ×
+        </button>
+      </EdgeLabelRenderer>
+    </>
+  );
+}
+
+const nodeTypes = { ia: IaNode };
+const edgeTypes = { cut: CutEdge };
+const nodeBox = { background: "#1a1a1a", border: "2px solid #333", borderRadius: 12, color: "#ececec", padding: 12, minWidth: 140, fontWeight: 500 };
+const EXTRA_NODES = ["Pix", "Entrega", "Remarketing"];
 
 const initialNodes: Node[] = [
   {
@@ -39,6 +86,7 @@ const initialNodes: Node[] = [
   },
   {
     id: "ia",
+    type: "ia",
     position: { x: 420, y: 180 },
     data: { label: "IA (HOT / MKT)" },
     style: {
@@ -66,8 +114,8 @@ function N8nInner() {
         const res = await fetch("/api/flow");
         if (res.ok) {
           const data = await res.json();
-          if (data.nodes?.length) setNodes(data.nodes);
-          if (data.edges?.length) setEdges(data.edges);
+          if (data.nodes?.length) setNodes(data.nodes.map((n: Node) => (n.id === "ia" ? { ...n, type: "ia" } : n)));
+          if (data.edges?.length) setEdges(data.edges.map((e: Edge) => ({ ...e, type: "cut" })));
         }
       } catch {
         // keep defaults
@@ -82,6 +130,7 @@ function N8nInner() {
         addEdge(
           {
             ...connection,
+            type: "cut",
             animated: true,
             style: { stroke: "#10a37f", strokeWidth: 2 },
             markerEnd: { type: MarkerType.ArrowClosed, color: "#10a37f" },
@@ -92,6 +141,10 @@ function N8nInner() {
     },
     [setEdges]
   );
+
+  function addNode(label: string) {
+    setNodes((ns) => [...ns, { id: `n${Date.now().toString(36)}`, position: { x: 700, y: 80 + ns.length * 70 }, data: { label }, style: nodeBox }]);
+  }
 
   async function saveFlow() {
     try {
@@ -131,8 +184,17 @@ function N8nInner() {
         </button>
       </header>
 
+      <div className="flex flex-wrap items-center gap-2 border-b border-ink-700 px-4 py-2 md:px-8">
+        <div className="min-w-[220px] flex-1"><FlowSelect /></div>
+        {EXTRA_NODES.map((l) => (
+          <button key={l} onClick={() => addNode(l)} className="rounded-lg border border-ink-700 bg-ink-900 px-2.5 py-1.5 text-xs text-grok-text">＋ {l}</button>
+        ))}
+      </div>
+
       <div className="flex-1">
         <ReactFlow
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
           nodes={nodes}
           edges={edges}
           onNodesChange={onNodesChange}

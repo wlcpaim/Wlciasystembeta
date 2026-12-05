@@ -13,6 +13,7 @@ import {
 } from "./cognitive";
 import { postProcessReply } from "./postprocess";
 import { createPaymentForLead, buildPixMessage, buildPixParts, getPendingPayment, normalizePixCode } from "./payment";
+import { getSalesCfg } from "./sales";
 import { listActivePlanButtons, buildPlansIntro, type PlanView } from "./plan-buttons";
 import { getSentMediaIds } from "./delivery";
 import { inferGender, buildDisplayName, genderLabel } from "./identity";
@@ -453,7 +454,10 @@ Não repita estrutura nem frases.
   const wantsResend = /\b(reenvia|reenviar|manda de novo|de novo|outro|novo pix|c[oó]digo|copia)\b/i.test(params.text);
   if (shouldCreatePix) {
     const existing = await getPendingPayment(conv.id);
-    const planButtons = existing ? [] : await listActivePlanButtons(await runtimeKey(specialistKey, conv.botId));
+    const rk = await runtimeKey(specialistKey, conv.botId);
+    const salesMode = (await getSalesCfg(rk)).mode;
+    // Modo "IA": ignora botões e negocia entre mínimo e máximo; "manual": usa os botões criados
+    const planButtons = existing || salesMode === "ai" ? [] : await listActivePlanButtons(rk);
     const lastWasPlans = /^(Escolhe o seu plano|Escolha o plano)/.test(lastAssistantMsg?.content || "");
     const pixAlreadySent = !!existing?.pixCode && (lastAssistantMsg?.content || "").includes(normalizePixCode(existing.pixCode).slice(0, 40));
     if (!existing && planButtons.length > 0 && lastWasPlans) {

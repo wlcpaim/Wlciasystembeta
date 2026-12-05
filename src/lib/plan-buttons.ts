@@ -6,18 +6,18 @@ import { createPaymentForLead, buildPixParts, getPendingPayment, normalizePixCod
 import { getSetting } from "./db";
 import { ensureSchemaOnce, isSchemaError } from "./ensure-schema";
 
-export const PLAN_COLORS = ["green", "blue", "purple", "orange", "red", "yellow"] as const;
+// Só cores NATIVAS do botão do Telegram (style): sem emoji no texto.
+export const PLAN_COLORS = ["green", "blue", "red", "default"] as const;
 export type PlanColor = (typeof PLAN_COLORS)[number];
-
-const COLOR_EMOJI: Record<PlanColor, string> = {
-  green: "🟢", blue: "🔵", purple: "🟣", orange: "🟠", red: "🔴", yellow: "🟡",
-};
-// Cor nativa do botão (Bot API recente). Clientes/versões sem suporte ignoram o campo.
 const COLOR_STYLE: Partial<Record<PlanColor, string>> = { green: "success", blue: "primary", red: "danger" };
 
-export type PlanView = { id: string; label: string; price: number; color: string };
+export type PlanView = { id: string; label: string; price: number; color: string; layout?: "list" | "row" };
 
 export async function listActivePlanButtons(specialistKey: string): Promise<PlanView[]> {
+  const { getSalesCfg } = await import("./sales");
+  const layout = (await getSalesCfg(specialistKey)).layout;
+  const map = (rows: { id: string; label: string; price: number; color: string }[]) =>
+    rows.map((r) => ({ id: r.id, label: r.label, price: r.price, color: r.color, layout }));
   const query = () =>
     prisma.planButton.findMany({
       where: { specialistKey, isActive: true },
@@ -25,14 +25,12 @@ export async function listActivePlanButtons(specialistKey: string): Promise<Plan
       take: 8,
     });
   try {
-    const rows = await query();
-    return rows.map((r) => ({ id: r.id, label: r.label, price: r.price, color: r.color }));
+    return map(await query());
   } catch (e) {
     // tabela ainda sem migration: cria sozinha e tenta de novo; se falhar, segue no fluxo antigo
     if (isSchemaError(e) && (await ensureSchemaOnce())) {
       try {
-        const rows = await query();
-        return rows.map((r) => ({ id: r.id, label: r.label, price: r.price, color: r.color }));
+        return map(await query());
       } catch {}
     }
     return [];
@@ -42,15 +40,19 @@ export async function listActivePlanButtons(specialistKey: string): Promise<Plan
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 export function plansKeyboard(plans: PlanView[]) {
-  return plans.map((p) => {
-    const color = (PLAN_COLORS as readonly string[]).includes(p.color) ? (p.color as PlanColor) : "green";
-    const btn: Record<string, unknown> = {
-      text: `${COLOR_EMOJI[color]} ${p.label} — ${brl(p.price)}`,
-      callback_data: `plan:${p.id}`,
-    };
+  const btns = plans.map((p) => {
+    const color = (PLAN_COLORS as readonly string[]).includes(p.color) ? (p.color as PlanColor) : "default";
+    const btn: Record<string, unknown> = { text: `${p.label} — ${brl(p.price)}`, callback_data: `plan:${p.id}` };
     if (COLOR_STYLE[color]) btn.style = COLOR_STYLE[color];
-    return [btn];
+    return btn;
   });
+  // "row": botões lado a lado (até 3 por linha); "list": um embaixo do outro
+  if (plans[0]?.layout === "row") {
+    const rows: Record<string, unknown>[][] = [];
+    for (let i = 0; i < btns.length; i += 3) rows.push(btns.slice(i, i + 3));
+    return rows;
+  }
+  return btns.map((b) => [b]);
 }
 
 export function buildPlansIntro(displayName?: string | null, specialistKey?: string): string {

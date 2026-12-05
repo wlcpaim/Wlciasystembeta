@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { botFromReq, cfgKey, ensureBotConfig } from "@/lib/scope";
+import { scopeFromReq, cfgKey, ensureBotConfig } from "@/lib/scope";
 import { PLAN_COLORS } from "@/lib/plan-buttons";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,7 @@ const SPECIALISTS = ["hot", "mkt", "linkhot", "freefire"];
 export async function GET(req: NextRequest) {
   try {
     const specialist = req.nextUrl.searchParams.get("specialist") || "hot";
-    const bot = botFromReq(req);
+    const bot = scopeFromReq(req);
     await ensureBotConfig(bot);
     const buttons = await prisma.planButton.findMany({
       where: { specialistKey: cfgKey(specialist, bot) },
@@ -26,12 +26,12 @@ export async function POST(req: NextRequest) {
   try {
     const b = await req.json();
     const plain = String(b.specialistKey || "");
-    const bot = botFromReq(req);
+    const bot = scopeFromReq(req);
     await ensureBotConfig(bot);
     const specialistKey = cfgKey(plain, bot);
     const label = String(b.label || "").trim().slice(0, 40);
     const price = Number(b.price);
-    const color = (PLAN_COLORS as readonly string[]).includes(b.color) ? b.color : "green";
+    const color = (PLAN_COLORS as readonly string[]).includes(b.color) ? b.color : "default";
     if (!SPECIALISTS.includes(plain)) return NextResponse.json({ ok: false, error: "Agente inválido" }, { status: 400 });
     if (!label) return NextResponse.json({ ok: false, error: "Informe o nome do plano" }, { status: 400 });
     if (!Number.isFinite(price) || price < 1) return NextResponse.json({ ok: false, error: "Preço mínimo R$ 1,00" }, { status: 400 });

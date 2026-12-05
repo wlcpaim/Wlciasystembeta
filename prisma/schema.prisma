@@ -191,3 +191,16 @@ model PlanButton {
 
   @@index([specialistKey, position])
 }
+
+model RemarketingSend {
+  id             String    @id @default(cuid())
+  conversationId String
+  botId          String?
+  chatId         String
+  messageId      Int
+  deleteAt       DateTime?
+  deletedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([deleteAt, deletedAt])
+}

@@ -3,14 +3,16 @@
 import { Modal } from "@/components/Modal";
 
 import { useEffect, useState, useCallback } from "react";
-import { PlanButtonsPanel } from "@/components/PlanButtonsPanel";
 import { TelegramBotsPanel } from "@/components/TelegramBotsPanel";
 import { BotScopeSelect } from "@/components/BotScopeSelect";
+import { FlowSelect } from "@/components/FlowSelect";
+import { SalesPanel } from "@/components/SalesPanel";
+import { RemarketingPanel } from "@/components/RemarketingPanel";
 import { AuditPanel } from "@/components/AuditPanel";
 
 type Status = "idle" | "loading" | "success" | "error";
 type SpecialistKey = "hot" | "mkt" | "linkhot" | "freefire";
-type MainTab = "conexoes" | "agentes" | "oferta" | "planos" | "midia" | "evolucao";
+type MainTab = "conexoes" | "agentes" | "vendas" | "remarketing" | "midia" | "evolucao";
 
 interface PersonaForm {
   name: string;
@@ -71,7 +73,8 @@ function ConfigurarInner() {
   const [mainTab, setMainTab] = useState<MainTab>("conexoes");
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "conexoes" || t === "agentes" || t === "oferta" || t === "planos" || t === "midia" || t === "evolucao") setMainTab(t);
+    if (t === "oferta" || t === "planos") setMainTab("vendas");
+    else if (t === "conexoes" || t === "agentes" || t === "vendas" || t === "remarketing" || t === "midia" || t === "evolucao") setMainTab(t);
   }, []);
   const [geminiKeysText, setGeminiKeysText] = useState("");
   const [geminiScope, setGeminiScope] = useState<"geral" | "bot">("geral");
@@ -114,18 +117,6 @@ function ConfigurarInner() {
   const [syncConfigured, setSyncConfigured] = useState(false);
   const [syncStatus, setSyncStatus] = useState<{ status: Status; message?: string }>({ status: "idle" });
 
-  const [planForm, setPlanForm] = useState({
-    minPrice: 9.9,
-    maxPrice: 97,
-    basePrice: 29.9,
-    maxDiscountPct: 35,
-    downsellPrice: 14.9,
-    upsellPrice: 49.9,
-    timeoutMinutes: 20,
-    deliveryText: "Pagamento confirmado! Aqui está o seu acesso:",
-    deliveryLink: "",
-  });
-  const [planStatus, setPlanStatus] = useState<Status>("idle");
 
   const loadMedia = useCallback(async (key: SpecialistKey) => {
     try {
@@ -157,28 +148,6 @@ function ConfigurarInner() {
       }
     } catch {}
   }, []);
-
-  async function loadPlan(key: SpecialistKey) {
-    try {
-      const res = await fetch(`/api/plan?specialist=${key}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.plan) {
-          setPlanForm({
-            minPrice: data.plan.minPrice ?? 9.9,
-            maxPrice: data.plan.maxPrice ?? 97,
-            basePrice: data.plan.basePrice ?? 29.9,
-            maxDiscountPct: data.plan.maxDiscountPct ?? 35,
-            downsellPrice: data.plan.downsellPrice ?? 14.9,
-            upsellPrice: data.plan.upsellPrice ?? 49.9,
-            timeoutMinutes: data.plan.timeoutMinutes ?? 20,
-            deliveryText: data.plan.deliveryText || "Pagamento confirmado! Aqui está o seu acesso:",
-            deliveryLink: data.plan.deliveryLink || "",
-          });
-        }
-      }
-    } catch {}
-  }
 
   async function loadSyncPay() {
     try {
@@ -231,7 +200,6 @@ function ConfigurarInner() {
   useEffect(() => {
     loadMedia(selectedTab);
     loadOffer(selectedTab);
-    loadPlan(selectedTab);
     loadSyncPay();
   }, [selectedTab, loadMedia, loadOffer]);
 
@@ -414,23 +382,6 @@ function ConfigurarInner() {
     } catch {}
   }
 
-  async function savePlan() {
-    setPlanStatus("loading");
-    try {
-      const res = await fetch("/api/plan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ specialistKey: selectedTab, ...planForm }),
-      });
-      if (res.ok) {
-        setPlanStatus("success");
-        setTimeout(() => setPlanStatus("idle"), 2000);
-      } else setPlanStatus("error");
-    } catch {
-      setPlanStatus("error");
-    }
-  }
-
   if (loadingInitial) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
@@ -446,8 +397,8 @@ function ConfigurarInner() {
   const mainTabs: { id: MainTab; label: string }[] = [
     { id: "conexoes", label: "Conexões" },
     { id: "agentes", label: "Agentes" },
-    { id: "oferta", label: "Oferta" },
-    { id: "planos", label: "Planos" },
+    { id: "vendas", label: "Vendas" },
+    { id: "remarketing", label: "Remarketing" },
     { id: "midia", label: "Mídia" },
     { id: "evolucao", label: "Logs-Chat" },
   ];
@@ -471,6 +422,7 @@ function ConfigurarInner() {
           ))}
         </div>
         <div className="mt-2"><BotScopeSelect /></div>
+        <FlowSelect />
       </div>
 
       <main className="pt-2">
@@ -657,8 +609,8 @@ function ConfigurarInner() {
           </div>
         )}
 
-        {/* ========== OFERTA ========== */}
-        {mainTab === "oferta" && (
+        {/* ========== VENDAS (oferta + planos + entregáveis) ========== */}
+        {mainTab === "vendas" && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-1.5">
               {(Object.keys(SPECIALIST_META) as SpecialistKey[]).map((key) => (
@@ -741,90 +693,13 @@ function ConfigurarInner() {
                 {offerStatus === "loading" ? "..." : offerStatus === "success" ? "Salvo ✓" : "Salvar oferta"}
               </button>
             </section>
+
+            <SalesPanel specialistKey={selectedTab} />
           </div>
         )}
 
-        {/* ========== PLANOS ========== */}
-        {mainTab === "planos" && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap gap-1.5">
-              {(Object.keys(SPECIALIST_META) as SpecialistKey[]).map((key) => (
-                <button
-                  key={key}
-                  onClick={() => setSelectedTab(key)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                    selectedTab === key
-                      ? `${SPECIALIST_META[key].color} text-white`
-                      : "bg-ink-900 text-grok-muted hover:text-grok-text"
-                  }`}
-                >
-                  {SPECIALIST_META[key].label}
-                </button>
-              ))}
-            </div>
-
-            <section className="rounded-2xl border border-ink-700 bg-ink-900 p-4">
-              <h2 className="mb-1 text-sm font-medium text-grok-text">
-                Planos inteligentes — {meta.label}
-              </h2>
-              <p className="mb-3 text-xs text-grok-muted">
-                O bot escolhe base / downsell / upsell conforme heat e intenção de compra.
-              </p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {[
-                  ["basePrice", "Preço base"],
-                  ["minPrice", "Mínimo"],
-                  ["maxPrice", "Máximo"],
-                  ["downsellPrice", "Downsell"],
-                  ["upsellPrice", "Upsell"],
-                  ["maxDiscountPct", "Desc. máx %"],
-                  ["timeoutMinutes", "Timeout (min)"],
-                ].map(([key, label]) => (
-                  <div key={key}>
-                    <label className="mb-1 block text-xs text-grok-muted">{label}</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={(planForm as any)[key]}
-                      onChange={(e) =>
-                        setPlanForm((p) => ({ ...p, [key]: parseFloat(e.target.value) || 0 }))
-                      }
-                      className="w-full rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm text-grok-text focus:border-grok-accent focus:outline-none"
-                    />
-                  </div>
-                ))}
-              </div>
-              <div className="mt-3 space-y-2">
-                <div>
-                  <label className="mb-1 block text-xs text-grok-muted">Texto de entrega</label>
-                  <input
-                    value={planForm.deliveryText}
-                    onChange={(e) => setPlanForm((p) => ({ ...p, deliveryText: e.target.value }))}
-                    className="w-full rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm text-grok-text focus:border-grok-accent focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-grok-muted">Link de entrega</label>
-                  <input
-                    value={planForm.deliveryLink}
-                    onChange={(e) => setPlanForm((p) => ({ ...p, deliveryLink: e.target.value }))}
-                    placeholder="https://..."
-                    className="w-full rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm text-grok-text focus:border-grok-accent focus:outline-none"
-                  />
-                </div>
-              </div>
-              <button
-                onClick={savePlan}
-                disabled={planStatus === "loading"}
-                className="mt-4 rounded-lg bg-grok-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-              >
-                {planStatus === "loading" ? "..." : planStatus === "success" ? "Salvo ✓" : "Salvar planos"}
-              </button>
-            </section>
-
-            <PlanButtonsPanel specialistKey={selectedTab} />
-          </div>
-        )}
+        {/* ========== REMARKETING ========== */}
+        {mainTab === "remarketing" && <RemarketingPanel />}
 
         {/* ========== LOGS-CHAT / AUTO-EVOLUÇÃO ========== */}
         {mainTab === "evolucao" && <AuditPanel />}

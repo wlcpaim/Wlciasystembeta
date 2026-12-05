@@ -146,6 +146,31 @@ export function pickIntelligentPlan(
   };
 }
 
+/**
+ * Plano com IA: o dono só define MÍNIMO e MÁXIMO. Abre no máximo e cede por tentativa/objeção
+ * até o mínimo (cada novo Pix do mesmo lead ou objeção de dinheiro desce um degrau).
+ */
+export function negotiatePlan(
+  cfg: PlanConfigData,
+  opts: { priorPayments: number; objection?: boolean; forceDownsell?: boolean }
+): { amount: number; planType: PlanType; label: string } {
+  const min = Math.min(cfg.minPrice, cfg.maxPrice);
+  const max = Math.max(cfg.minPrice, cfg.maxPrice);
+  const level = Math.min(4, opts.priorPayments + (opts.objection || opts.forceDownsell ? 1 : 0));
+  const frac = [0, 0.4, 0.7, 0.9, 1][level];
+  let amount = max - (max - min) * frac;
+  // preço "psicológico" (x,90) sem sair do intervalo
+  if (level > 0 && level < 4) amount = Math.floor(amount) + 0.9;
+  amount = clamp(Math.round(amount * 100) / 100, min, max);
+  if (level >= 4) amount = min;
+  const pct = max > 0 ? Math.round((1 - amount / max) * 100) : 0;
+  return {
+    amount,
+    planType: level === 0 ? "base" : "downsell",
+    label: level === 0 ? "Acesso VIP" : `Oferta especial${pct > 0 ? ` (-${pct}%)` : ""}`,
+  };
+}
+
 function clamp(n: number, min: number, max: number) {
   return Math.min(max, Math.max(min, n));
 }
@@ -167,12 +192,11 @@ export async function createPaymentForLead(params: {
 }) {
   const convBot = await prisma.conversation.findUnique({ where: { id: params.conversationId }, select: { botId: true } });
   const cfg = await getPlanConfig(await runtimeKey(params.specialistKey, convBot?.botId));
-  const plan = params.fixedPlan ?? pickIntelligentPlan(cfg, {
-    heatLevel: params.heatLevel,
-    purchaseIntent: params.purchaseIntent,
-    stage: params.stage,
-    isObjectionMoney: params.isObjectionMoney,
-    forceType: params.forceType,
+  const priorPayments = params.fixedPlan ? 0 : await prisma.payment.count({ where: { conversationId: params.conversationId } });
+  const plan = params.fixedPlan ?? negotiatePlan(cfg, {
+    priorPayments,
+    objection: params.isObjectionMoney || params.stage === "objection",
+    forceDownsell: params.forceType === "downsell",
   });
 
   const webhookUrl = params.webhookBaseUrl

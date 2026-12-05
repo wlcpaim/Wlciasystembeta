@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { botFromReq, cfgKey, ensureBotConfig } from "@/lib/scope";
+import { scopeFromReq, cfgKey, ensureBotConfig } from "@/lib/scope";
 import { getOffer, upsertOffer } from "@/lib/offer";
 
 export const dynamic = "force-dynamic";
@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const specialist = req.nextUrl.searchParams.get("specialist") || "hot";
-    const bot = botFromReq(req);
+    const bot = scopeFromReq(req);
     await ensureBotConfig(bot);
     const offer = await getOffer(cfgKey(specialist, bot));
     return NextResponse.json({ ok: true, offer });
@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "specialistKey inválido" }, { status: 400 });
     }
 
-    const bot = botFromReq(req);
+    const bot = scopeFromReq(req);
     await ensureBotConfig(bot);
     const offer = await upsertOffer({
       specialistKey: cfgKey(specialistKey, bot),

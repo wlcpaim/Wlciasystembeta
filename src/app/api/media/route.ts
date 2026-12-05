@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { botFromReq, cfgKey, ensureBotConfig } from "@/lib/scope";
+import { scopeFromReq, cfgKey, ensureBotConfig } from "@/lib/scope";
 import { listMedia, addMedia, deleteMediaMany, toggleMedia } from "@/lib/media";
 import { randomUUID } from "crypto";
 import { getMediaBucket, getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const specialist = req.nextUrl.searchParams.get("specialist") || undefined;
-    const bot = botFromReq(req);
+    const bot = scopeFromReq(req);
     await ensureBotConfig(bot);
     const items = await listMedia(specialist ? cfgKey(specialist, bot) : undefined);
     return NextResponse.json({ ok: true, media: items });
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
 
       const type = file.type.startsWith("video") ? "video" : "photo";
 
-      const bot = botFromReq(req);
+      const bot = scopeFromReq(req);
       await ensureBotConfig(bot);
       const item = await addMedia({
         specialistKey: cfgKey(specialistKey, bot),
@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const bot = botFromReq(req);
+    const bot = scopeFromReq(req);
     await ensureBotConfig(bot);
     const item = await addMedia({
       specialistKey: cfgKey(specialistKey, bot),

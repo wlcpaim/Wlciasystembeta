@@ -158,6 +158,8 @@ async function ensureWebhook(req: NextRequest) {
 export async function GET(req: NextRequest) {
   try {
     const result = await ensureWebhook(req);
+    // Aproveita o cron de 1 min para o remarketing (enviar + apagar mensagens vencidas)
+    try { const { runRemarketing } = await import("@/lib/remarketing"); await runRemarketing(); } catch (e) { console.error("remarketing tick:", e); }
     return NextResponse.json(result, { status: result.ok ? 200 : 503 });
   } catch (err) {
     console.error("keepalive:", err);
