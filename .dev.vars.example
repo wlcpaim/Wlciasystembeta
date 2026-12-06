@@ -1,0 +1,6 @@
+NEXTJS_ENV=development
+NEXT_PUBLIC_SUPABASE_URL=https://dafaaqwlaqvwntevhjhp.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_DMOyRnCwiLzIhBJbeKZH4g_9GIHWrWs
+DATABASE_URL=postgresql://postgres:YOUR_DATABASE_PASSWORD@db.dafaaqwlaqvwntevhjhp.supabase.co:5432/postgres?sslmode=require
+SUPABASE_SERVICE_ROLE_KEY=YOUR_SUPABASE_SERVICE_ROLE_KEY
+SUPABASE_STORAGE_BUCKET=wlc-media
