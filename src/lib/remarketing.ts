@@ -7,6 +7,7 @@ import { prisma, getSetting, setSetting } from "./db";
 import { activeScope, scopeName } from "./scope";
 import { getBotById, getPrimaryBotToken, listActiveBots } from "./bots";
 import { systemLog } from "./system-log";
+import { HOT_STYLE } from "./hot-style";
 import { ensureSchemaOnce, isSchemaError } from "./ensure-schema";
 import { setLeadBlocked } from "./conversation";
 import { getPersona } from "./agents";
@@ -78,17 +79,26 @@ async function tg(token: string, method: string, body: Record<string, unknown>) 
   return data;
 }
 
+/** Última atividade da conversa: o que for mais recente entre a mensagem do lead e a última resposta do bot. */
+function lastActivity(conv: any): number {
+  const lead = new Date(conv.lastMessageAt).getTime();
+  const bot = (conv.messages || []).find((m: any) => m.role === "assistant");
+  return Math.max(lead, bot ? new Date(bot.createdAt).getTime() : 0);
+}
+
 async function aiText(conv: any, name: string): Promise<string> {
   const spec = (conv.specialistKey || "hot") as SpecialistKey;
   try {
     const persona = await getPersona(spec, conv.botId ?? null);
     const history = (conv.messages || [])
       .filter((m: any) => (m.role === "user" || m.role === "assistant") && !String(m.content).includes("000201"))
-      .slice(0, 8).reverse()
+      .slice(0, 14).reverse()
       .map((m: any) => ({ role: (m.role === "user" ? "user" : "model") as "user" | "model", parts: [{ text: m.content }] }));
-    const idleMin = Math.max(1, Math.round((Date.now() - new Date(conv.lastMessageAt).getTime()) / 60000));
+    const idleMin = Math.max(1, Math.round((Date.now() - lastActivity(conv)) / 60000));
+    const hotLead = (conv.heatLevel || 0) >= 5;
+    const style = spec === "hot" || spec === "linkhot" ? `\n${HOT_STYLE}` : "";
     return await generateWithPersona(
-      `${persona.systemPrompt}\n\n[REMARKETING]\nO lead parou de responder há ${idleMin >= 120 ? `${Math.round(idleMin / 60)} h` : `${idleMin} min`}. Retome a conversa de onde parou (use o último assunto dele), curto e natural, como alguém que lembrou dele.\n${name ? `Use o nome "${name}" só se soar natural.\n` : ""}1 frase (no máximo 2) e uma pergunta leve no fim. Não repita nenhuma mensagem sua anterior. Sem preço, sem Pix, sem link, sem desespero.`,
+      `${persona.systemPrompt}${style}\n\n[REMARKETING — CONTINUAÇÃO DA CONVERSA]\nO lead parou de responder há ${idleMin >= 120 ? `${Math.round(idleMin / 60)} h` : `${idleMin} min`}. Calor dele: ${conv.heatLevel || 1}/10. Esta é a ${conv.followUpCount + 1}ª vez que você puxa ele de volta.\nEscreva como se a conversa seguisse naturalmente: pegue o ÚLTIMO assunto/cena do papo (o que ele disse ou o que você estava fazendo/prometendo) e continue dali, no mesmo clima e no mesmo nível de safadeza dele. ${hotLead ? "Ele estava quente: continue a cena com um detalhe novo e convide para o próximo passo (ver tudo no VIP / te mandar o Pix)." : "Reacenda o clima com um detalhe novo e uma pergunta que ele queira responder."}\n${name ? `Use o nome "${name}" só se soar natural.\n` : ""}1 a 2 frases, tom de celular. NÃO diga "sumiu", "ainda está aí?", "oi de novo" nem nada genérico; não repita nenhuma mensagem sua anterior (veja o histórico). Sem preço e sem link na mensagem.`,
       history,
       "[Lead sumiu. Mensagem curta de reengajamento]",
       { botId: conv.botId ?? null, leadKey: conv.id }
@@ -132,6 +142,7 @@ export type RemarketingRun = {
 };
 
 const LASTRUN_KEY = "remk:lastrun";
+const TICK_TOL = 30_000;
 export async function getRemarketingLastRun(): Promise<RemarketingRun | null> {
   try {
     const raw = await getSetting(LASTRUN_KEY);
@@ -187,14 +198,14 @@ export async function runRemarketing(opts?: { maxSends?: number; budgetMs?: numb
       messages: { some: {} },
       OR: enabled.map((e) => ({
         botId: e.botId,
-        lastMessageAt: { lt: new Date(now - Math.max(1, e.cfg.timeoutMin) * 60_000) },
+        lastMessageAt: { lt: new Date(now - Math.max(1, e.cfg.timeoutMin) * 60_000 + TICK_TOL) },
         ...(e.cfg.loop ? {} : { followUpCount: 0 }),
       })),
     },
     // quem espera há mais tempo sai primeiro
     orderBy: { lastFollowUpAt: { sort: "asc", nulls: "first" } },
     take: 200,
-    include: { messages: { orderBy: { createdAt: "desc" }, take: 8 } },
+    include: { messages: { orderBy: { createdAt: "desc" }, take: 14 } },
   });
   run.checked = convs.length;
 
@@ -203,18 +214,20 @@ export async function runRemarketing(opts?: { maxSends?: number; budgetMs?: numb
     const cfg = enabled.find((e) => e.botId === (conv.botId ?? null))?.cfg;
     if (!cfg) continue;
     const n = conv.followUpCount;
-    let due = false;
-    if (n === 0) due = now - conv.lastMessageAt.getTime() >= cfg.timeoutMin * 60_000;
-    else if (cfg.loop) {
-      const last = (conv.lastFollowUpAt ?? conv.lastMessageAt).getTime();
-      due = now - last >= cfg.intervalMin * 60_000;
-    }
-    if (!due) continue;
+    // Horário EXATO configurado: 1º envio = última atividade (lead ou bot) + timeout; seguintes = envio anterior + intervalo.
+    // O cron roda de 1 em 1 min, então o ciclo dispara quando falta no máximo meio minuto (TICK_TOL): o erro fica em ±30 s.
+    // Antes exigia "já passou", e com tick de 1 min um intervalo de 2 min virava 2–3 min (e acumulava atraso a cada envio).
+    let scheduled: number | null = null;
+    if (n === 0) scheduled = lastActivity(conv) + cfg.timeoutMin * 60_000;
+    else if (cfg.loop) scheduled = (conv.lastFollowUpAt ?? conv.lastMessageAt).getTime() + cfg.intervalMin * 60_000;
+    if (scheduled === null || now < scheduled - TICK_TOL) continue;
 
-    // reserva atômica: só 1 execução envia
+    // reserva atômica: só 1 execução envia. Grava o horário PROGRAMADO (não o real) para o loop não derivar;
+    // se o cron ficou parado e já passou de 1 min, ancora em "agora" para não disparar em rajada.
+    const anchor = new Date(now - scheduled > 60_000 ? now : Math.max(scheduled, conv.lastFollowUpAt?.getTime() ?? 0));
     const claim = await prisma.conversation.updateMany({
       where: { id: conv.id, followUpCount: n, lastFollowUpAt: conv.lastFollowUpAt },
-      data: { followUpCount: n + 1, lastFollowUpAt: new Date() },
+      data: { followUpCount: n + 1, lastFollowUpAt: anchor },
     });
     if (claim.count !== 1) continue;
     // se o envio falhar por motivo que não seja bloqueio, devolve a vez (antes a tentativa era "queimada" e o lead nunca mais recebia)
