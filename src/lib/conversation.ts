@@ -2,7 +2,7 @@ import { prisma } from "./db";
 import { ensureSchemaOnce, isSchemaError, withDbRetry } from "./ensure-schema";
 import { generateWithPersona } from "./gemini";
 import { getPersona, getActiveSpecialistKey, SpecialistKey } from "./agents";
-import { getBestMediaForHeat } from "./media";
+import { pickMedia } from "./media";
 import { runtimeKey } from "./scope";
 import {
   analyzeMessage,
@@ -12,7 +12,9 @@ import {
   Technique,
 } from "./cognitive";
 import { postProcessReply } from "./postprocess";
-import { createPaymentForLead, buildPixMessage, buildPixParts, getPendingPayment, normalizePixCode } from "./payment";
+import { createPaymentForLead, getPendingPayment, normalizePixCode } from "./payment";
+import { makePixParts } from "./pix-copy";
+import { registryFunnel } from "./registry";
 import { getSalesCfg } from "./sales";
 import { listActivePlanButtons, buildPlansIntro, type PlanView } from "./plan-buttons";
 import { getSentMediaIds } from "./delivery";
@@ -37,7 +39,7 @@ function chronological<T extends { messages: unknown[] }>(conv: T): T {
 export async function getOrCreateConversation(
   telegramUserId: string,
   chatId: string,
-  meta?: { username?: string; firstName?: string; lastName?: string; botId?: string | null; defaultSpecialist?: string }
+  meta?: { username?: string; firstName?: string; lastName?: string; botId?: string | null; defaultSpecialist?: string; languageCode?: string; isPremium?: boolean; campaign?: string }
 ) {
   // Se o banco estiver desatualizado (coluna nova) ou a conexão oscilar, corrige/tenta de novo em vez de falhar o /start.
   const found = await withDbRetry(() =>
@@ -63,6 +65,9 @@ export async function getOrCreateConversation(
       displayName: displayName || null,
       gender,
       specialistKey: meta?.defaultSpecialist || defaultSpecialist,
+      languageCode: meta?.languageCode || null,
+      isPremium: !!meta?.isPremium,
+      campaign: meta?.campaign || null,
       heatLevel: 1,
       stage: "opener",
       techniquesUsed: "[]",
@@ -96,6 +101,9 @@ export async function getOrCreateConversation(
     }
     if (meta?.firstName && !conv.firstName) updates.firstName = meta.firstName;
     if (meta?.username && !conv.username) updates.username = meta.username;
+    if (meta?.languageCode && conv.languageCode !== meta.languageCode) updates.languageCode = meta.languageCode;
+    if (meta?.isPremium !== undefined && conv.isPremium !== meta.isPremium) updates.isPremium = meta.isPremium;
+    if (meta?.campaign && !conv.campaign) updates.campaign = meta.campaign;
     // Lead voltou a falar: não está mais bloqueado.
     if (conv.blockedAt) updates.blockedAt = null;
 
@@ -235,6 +243,9 @@ export async function handleIncomingMessage(params: {
   isStart?: boolean;
   botId?: string | null;
   defaultSpecialist?: string;
+  languageCode?: string;
+  isPremium?: boolean;
+  campaign?: string;
 }): Promise<{
   text: string;
   heatLevel: number;
@@ -246,6 +257,8 @@ export async function handleIncomingMessage(params: {
     localPath?: string | null;
     caption?: string | null;
     mediaId?: string | null;
+    channelId?: string | null;
+    channelMsgId?: number | null;
   } | null;
   /** Se presente, enviar como 2ª mensagem pura (sem quebra) para copiar o Pix */
   pixCode?: string | null;
@@ -263,6 +276,9 @@ export async function handleIncomingMessage(params: {
       lastName: params.lastName,
       botId: params.botId,
       defaultSpecialist: params.defaultSpecialist,
+      languageCode: params.languageCode,
+      isPremium: params.isPremium,
+      campaign: params.campaign,
     }
   );
 
@@ -276,7 +292,9 @@ export async function handleIncomingMessage(params: {
 
   // ===== /start — recepção curta e personalizada =====
   if (params.isStart || params.text.trim() === "/start") {
+    const isNewLead = conv.messages.length === 0;
     await appendMessage(conv.id, "user", "/start");
+    if (isNewLead) await registryFunnel("lead", conv);
 
     const startText = buildStartReply(
       specialistKey,
@@ -409,6 +427,22 @@ Não repita estrutura nem frases.
 
   dynamicContext += buildCognitiveInstruction(cog, specialistKey);
 
+  // Mídia: decidida ANTES da IA (ela precisa saber se vai mandar algo para não prometer o que não tem)
+  const rk = await runtimeKey(specialistKey, conv.botId);
+  let mediaPick: Awaited<ReturnType<typeof pickMedia>> = null;
+  if (cog.askedMedia || cog.shouldSendMedia || (newHeat >= 4 && Math.random() < newHeat * 0.07)) {
+    try {
+      mediaPick = await pickMedia(rk, newHeat, await getSentMediaIds(conv.id), cog.askedMedia ? cog.mediaKind : "any");
+    } catch (e) {
+      console.error("pickMedia:", e);
+    }
+  }
+  if (cog.askedMedia) {
+    dynamicContext += mediaPick
+      ? `\n[MÍDIA] O lead pediu foto/vídeo. Você VAI enviar ${mediaPick.type === "photo" ? "uma foto" : "um vídeo"} logo depois desta mensagem. Escreva só 1 frase curta e provocante apresentando (ex.: um gostinho), sem dizer que não pode, sem falar de preço e sem descrever o conteúdo.\n`
+      : `\n[MÍDIA] O lead pediu foto/vídeo, mas você NÃO tem nada para enviar agora. NÃO prometa mandar. Provoque e leve para o VIP, onde fica o conteúdo completo.\n`;
+  }
+
   const rawReply = await generateWithPersona(
     persona.systemPrompt + dynamicContext,
     history,
@@ -443,8 +477,12 @@ Não repita estrutura nem frases.
     cog.intent === "ask_price" ||
     /\b(quanto|preço|preco|valor|pix|pagar|comprar|assinar)\b/i.test(params.text);
   // Só gera PIX se: pediu preço/compra OU (já conversou o bastante + heat alto + mustSell)
+  // Lead condicionou ("sem foto sem pix", "manda foto antes") e há mídia para enviar: entrega a mídia primeiro,
+  // em vez de empurrar um Pix com desconto maior.
+  const mediaGate = !!mediaPick && cog.askedMedia && cog.intent !== "ready_to_buy" && cog.intent !== "ask_price";
   const shouldCreatePix =
     !isLinkOnlyMode &&
+    !mediaGate &&
     (explicitBuy ||
       (cog.mustSell &&
         userMsgCount >= 5 &&
@@ -454,7 +492,6 @@ Não repita estrutura nem frases.
   const wantsResend = /\b(reenvia|reenviar|manda de novo|de novo|outro|novo pix|c[oó]digo|copia)\b/i.test(params.text);
   if (shouldCreatePix) {
     const existing = await getPendingPayment(conv.id);
-    const rk = await runtimeKey(specialistKey, conv.botId);
     const salesMode = (await getSalesCfg(rk)).mode;
     // Modo "IA": ignora botões e negocia entre mínimo e máximo; "manual": usa os botões criados
     const planButtons = existing || salesMode === "ai" ? [] : await listActivePlanButtons(rk);
@@ -501,17 +538,23 @@ Não repita estrutura nem frases.
           where: { id: conv.id },
           data: { lastPlanType: pay.planLabel || "base" },
         });
-        const parts = buildPixParts({
-          displayName,
-          amount: pay.amount,
-          planLabel: pay.planLabel,
-          pixCode: pay.pixCode,
-          timeoutMinutes: pay.timeoutMinutes,
-          specialistKey,
-        });
+        const parts = await makePixParts(
+          {
+            conversationId: conv.id,
+            botId: conv.botId,
+            specialistKey,
+            displayName,
+            amount: pay.amount,
+            planLabel: pay.planLabel,
+            pixCode: pay.pixCode,
+            timeoutMinutes: pay.timeoutMinutes,
+          },
+          { ai: true }
+        );
         finalReply = parts.intro;
         pixOut = parts.pixCode;
         paymentIdOut = pay.payment.id;
+        await registryFunnel("pix", conv, { amount: pay.amount, planLabel: pay.planLabel });
       } else {
         // Antes a resposta da IA prometia o Pix e nada era enviado
         finalReply = "Não consegui gerar o Pix agora. Me manda de novo daqui a pouquinho?";
@@ -521,14 +564,19 @@ Não repita estrutura nem frases.
       const remainingMin = existing.expiresAt
         ? Math.max(1, Math.round((existing.expiresAt.getTime() - Date.now()) / 60000))
         : 15;
-      const parts = buildPixParts({
-        displayName,
-        amount: existing.amount,
-        planLabel: existing.planLabel || "Acesso",
-        pixCode: existing.pixCode,
-        timeoutMinutes: remainingMin,
-        specialistKey,
-      });
+      const parts = await makePixParts(
+        {
+          conversationId: conv.id,
+          botId: conv.botId,
+          specialistKey,
+          displayName,
+          amount: existing.amount,
+          planLabel: existing.planLabel || "Acesso",
+          pixCode: existing.pixCode,
+          timeoutMinutes: remainingMin,
+        },
+        { ai: false }
+      );
       finalReply = parts.intro;
       pixOut = parts.pixCode;
       paymentIdOut = existing.id;
@@ -539,12 +587,7 @@ Não repita estrutura nem frases.
   await appendMessage(conv.id, "assistant", assistantLog);
 
   // Mídia: no máximo 1 por resposta, NUNCA junto de Pix/planos e nunca repetida para o mesmo lead
-  let media = null;
-  const wantsMedia = cog.shouldSendMedia || (newHeat >= 4 && Math.random() < newHeat * 0.07);
-  if (wantsMedia && !pixOut && !plansOut) {
-    const alreadySentIds = await getSentMediaIds(conv.id);
-    media = await getBestMediaForHeat(await runtimeKey(specialistKey, conv.botId), newHeat, alreadySentIds);
-  }
+  const media = mediaPick && !pixOut && !plansOut ? mediaPick : null;
 
   return {
     text: finalReply,
@@ -558,6 +601,8 @@ Não repita estrutura nem frases.
           localPath: media.localPath,
           caption: media.caption,
           mediaId: media.id,
+          channelId: media.channelId,
+          channelMsgId: media.channelMsgId,
         }
       : null,
     pixCode: pixOut,

@@ -5,7 +5,8 @@
  */
 import { prisma, getSetting, setSetting } from "./db";
 import { activeScope, scopeName } from "./scope";
-import { getBotById, getPrimaryBotToken } from "./bots";
+import { getBotById, getPrimaryBotToken, listActiveBots } from "./bots";
+import { systemLog } from "./system-log";
 import { ensureSchemaOnce, isSchemaError } from "./ensure-schema";
 import { setLeadBlocked } from "./conversation";
 import { getPersona } from "./agents";
@@ -82,11 +83,12 @@ async function aiText(conv: any, name: string): Promise<string> {
   try {
     const persona = await getPersona(spec, conv.botId ?? null);
     const history = (conv.messages || [])
-      .filter((m: any) => m.role === "user" || m.role === "assistant")
+      .filter((m: any) => (m.role === "user" || m.role === "assistant") && !String(m.content).includes("000201"))
       .slice(0, 8).reverse()
       .map((m: any) => ({ role: (m.role === "user" ? "user" : "model") as "user" | "model", parts: [{ text: m.content }] }));
+    const idleMin = Math.max(1, Math.round((Date.now() - new Date(conv.lastMessageAt).getTime()) / 60000));
     return await generateWithPersona(
-      `${persona.systemPrompt}\n\n[REMARKETING]\nLead parou de responder. Reengaje curto e natural.\n${name ? `Use o nome "${name}" se fizer sentido.` : ""}\n1-2 frases no máximo. Sem desespero. Sem empurrar venda de cara.`,
+      `${persona.systemPrompt}\n\n[REMARKETING]\nO lead parou de responder há ${idleMin >= 120 ? `${Math.round(idleMin / 60)} h` : `${idleMin} min`}. Retome a conversa de onde parou (use o último assunto dele), curto e natural, como alguém que lembrou dele.\n${name ? `Use o nome "${name}" só se soar natural.\n` : ""}1 frase (no máximo 2) e uma pergunta leve no fim. Não repita nenhuma mensagem sua anterior. Sem preço, sem Pix, sem link, sem desespero.`,
       history,
       "[Lead sumiu. Mensagem curta de reengajamento]",
       { botId: conv.botId ?? null, leadKey: conv.id }
@@ -118,51 +120,113 @@ async function processDeletes(): Promise<number> {
   return n;
 }
 
-/** Roda 1 ciclo (chamar a cada ~1 min). Loop = infinito até o lead bloquear o bot ou comprar (stage won). Seguro para chamadas concorrentes. */
-export async function runRemarketing(): Promise<{ sent: number; deleted: number; checked: number }> {
-  const deleted = await processDeletes().catch(() => 0);
+export type RemarketingRun = {
+  at: string;
+  sent: number;
+  deleted: number;
+  checked: number;
+  /** robôs/fluxos com remarketing ligado neste ciclo */
+  enabledScopes: number;
+  failed: number;
+  errors: string[];
+};
+
+const LASTRUN_KEY = "remk:lastrun";
+export async function getRemarketingLastRun(): Promise<RemarketingRun | null> {
+  try {
+    const raw = await getSetting(LASTRUN_KEY);
+    return raw ? (JSON.parse(raw) as RemarketingRun) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Roda 1 ciclo (a cada ~1 min). Loop = até o lead bloquear o bot ou comprar (stage won).
+ * Seguro para chamadas concorrentes (reserva atômica) e limitado por ciclo (maxSends / budgetMs) para não estourar
+ * os limites do Worker — o que sobrar sai no próximo minuto.
+ */
+export async function runRemarketing(opts?: { maxSends?: number; budgetMs?: number }): Promise<RemarketingRun> {
+  const t0 = Date.now();
+  const maxSends = opts?.maxSends ?? 25;
+  const budgetMs = opts?.budgetMs ?? 40_000;
+  const run: RemarketingRun = { at: new Date().toISOString(), sent: 0, deleted: 0, checked: 0, enabledScopes: 0, failed: 0, errors: [] };
+  const note = (m: string) => { if (run.errors.length < 5) run.errors.push(m.slice(0, 160)); };
+
+  run.deleted = await processDeletes().catch(() => 0);
+
+  // 1) Só os robôs cujo fluxo ATIVO tem remarketing ligado entram na busca
+  //    (antes: take 200 de TODAS as conversas, e quem tinha remarketing desligado ocupava as vagas dos demais).
+  const botIds = new Set<string | null>([null]);
+  try {
+    for (const b of await listActiveBots()) botIds.add(b.id === "primary" ? null : b.id);
+  } catch { /* segue só com o principal */ }
+
+  const enabled: { botId: string | null; cfg: RemarketingCfg }[] = [];
+  for (const botId of botIds) {
+    try {
+      const cfg = await getRemarketingCfg(await activeScope(botId));
+      if (cfg.enabled) enabled.push({ botId, cfg });
+    } catch (e) {
+      note(`cfg ${botId || "main"}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  run.enabledScopes = enabled.length;
+
+  const finish = async () => {
+    await setSetting(LASTRUN_KEY, JSON.stringify(run)).catch(() => {});
+    return run;
+  };
+  if (enabled.length === 0) return finish();
+
   const now = Date.now();
   const convs = await prisma.conversation.findMany({
     where: {
       blockedAt: null,
       stage: { notIn: ["won", "cold"] },
       messages: { some: {} },
-      lastMessageAt: { lt: new Date(now - 60_000) },
+      OR: enabled.map((e) => ({
+        botId: e.botId,
+        lastMessageAt: { lt: new Date(now - Math.max(1, e.cfg.timeoutMin) * 60_000) },
+        ...(e.cfg.loop ? {} : { followUpCount: 0 }),
+      })),
     },
-    // loop infinito: quem espera há mais tempo sai primeiro
+    // quem espera há mais tempo sai primeiro
     orderBy: { lastFollowUpAt: { sort: "asc", nulls: "first" } },
     take: 200,
     include: { messages: { orderBy: { createdAt: "desc" }, take: 8 } },
   });
+  run.checked = convs.length;
 
-  const cfgs = new Map<string, RemarketingCfg>();
-  let sent = 0;
   for (const conv of convs) {
+    if (run.sent >= maxSends || Date.now() - t0 > budgetMs) break; // o resto sai no próximo ciclo
+    const cfg = enabled.find((e) => e.botId === (conv.botId ?? null))?.cfg;
+    if (!cfg) continue;
+    const n = conv.followUpCount;
+    let due = false;
+    if (n === 0) due = now - conv.lastMessageAt.getTime() >= cfg.timeoutMin * 60_000;
+    else if (cfg.loop) {
+      const last = (conv.lastFollowUpAt ?? conv.lastMessageAt).getTime();
+      due = now - last >= cfg.intervalMin * 60_000;
+    }
+    if (!due) continue;
+
+    // reserva atômica: só 1 execução envia
+    const claim = await prisma.conversation.updateMany({
+      where: { id: conv.id, followUpCount: n, lastFollowUpAt: conv.lastFollowUpAt },
+      data: { followUpCount: n + 1, lastFollowUpAt: new Date() },
+    });
+    if (claim.count !== 1) continue;
+    // se o envio falhar por motivo que não seja bloqueio, devolve a vez (antes a tentativa era "queimada" e o lead nunca mais recebia)
+    const giveBack = () =>
+      prisma.conversation.updateMany({
+        where: { id: conv.id, followUpCount: n + 1 },
+        data: { followUpCount: n, lastFollowUpAt: conv.lastFollowUpAt },
+      }).catch(() => {});
+
     try {
-      const scope = await activeScope(conv.botId);
-      const sk = scopeName(scope);
-      if (!cfgs.has(sk)) cfgs.set(sk, await getRemarketingCfg(scope));
-      const cfg = cfgs.get(sk)!;
-      if (!cfg.enabled) continue;
-
-      const n = conv.followUpCount;
-      let due = false;
-      if (n === 0) due = now - conv.lastMessageAt.getTime() >= cfg.timeoutMin * 60_000;
-      else if (cfg.loop) {
-        const last = (conv.lastFollowUpAt ?? conv.lastMessageAt).getTime();
-        due = now - last >= cfg.intervalMin * 60_000;
-      }
-      if (!due) continue;
-
-      // reserva atômica: só 1 execução envia
-      const claim = await prisma.conversation.updateMany({
-        where: { id: conv.id, followUpCount: n, lastFollowUpAt: conv.lastFollowUpAt },
-        data: { followUpCount: n + 1, lastFollowUpAt: new Date() },
-      });
-      if (claim.count !== 1) continue;
-
       const token = await tokenFor(conv.botId);
-      if (!token) continue;
+      if (!token) { await giveBack(); note(`sem token do robô ${conv.botId || "principal"}`); continue; }
       const name = conv.displayName || conv.firstName || "";
       const custom = cfg.messages.length ? cfg.messages[n % cfg.messages.length].replace(/\{nome\}/gi, name || "") : "";
       const text = custom || (await aiText(conv, name));
@@ -171,21 +235,35 @@ export async function runRemarketing(): Promise<{ sent: number; deleted: number;
       try {
         res = await tg(token, "sendMessage", { chat_id: conv.chatId, text, disable_web_page_preview: true });
       } catch (e) {
-        if (/blocked by the user|user is deactivated|chat not found/i.test(String(e))) await setLeadBlocked(conv.telegramUserId, conv.chatId, conv.botId, true);
+        const msg = e instanceof Error ? e.message : String(e);
+        if (/blocked by the user|user is deactivated|chat not found/i.test(msg)) {
+          await setLeadBlocked(conv.telegramUserId, conv.chatId, conv.botId, true);
+        } else {
+          await giveBack();
+          run.failed++;
+          note(`envio: ${msg}`);
+          if (/too many requests|retry after/i.test(msg)) break; // limite do Telegram: espera o próximo ciclo
+        }
         continue;
       }
-      sent++;
+      run.sent++;
+      await prisma.conversation.update({ where: { id: conv.id }, data: { lastRemarketingAt: new Date() } }).catch(() => {});
       await prisma.message.create({ data: { conversationId: conv.id, role: "assistant", content: text } }).catch(() => {});
       const mid = res?.result?.message_id;
       if (cfg.autoDelete && mid) {
-        const row = { conversationId: conv.id, botId: conv.botId, chatId: conv.chatId, messageId: Number(mid), deleteAt: new Date(now + cfg.deleteAfterMin * 60_000) };
+        const row = { conversationId: conv.id, botId: conv.botId, chatId: conv.chatId, messageId: Number(mid), deleteAt: new Date(Date.now() + cfg.deleteAfterMin * 60_000) };
         await prisma.remarketingSend.create({ data: row }).catch(async (e) => {
           if (isSchemaError(e) && (await ensureSchemaOnce())) await prisma.remarketingSend.create({ data: row }).catch(() => {});
         });
       }
     } catch (e) {
+      await giveBack();
+      run.failed++;
+      note(e instanceof Error ? e.message : String(e));
       console.error("remarketing:", e);
     }
   }
-  return { sent, deleted, checked: convs.length };
+
+  if (run.failed > 0) await systemLog("warn", "remarketing", `${run.failed} falha(s) no ciclo: ${run.errors.join(" | ")}`).catch(() => {});
+  return finish();
 }

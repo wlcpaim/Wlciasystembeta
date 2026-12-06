@@ -5,6 +5,7 @@ import { markPaymentPaid, markPaymentDelivered, getPlanConfig } from "@/lib/paym
 import { prisma } from "@/lib/db";
 import { getBotToken } from "@/lib/telegram";
 import { getBotById } from "@/lib/bots";
+import { registerSale } from "@/lib/registry";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +53,9 @@ export async function POST(req: NextRequest) {
       console.log("Payment não encontrado:", identifier);
       return NextResponse.json({ ok: true, notFound: true });
     }
+
+    // Canal de registro: "Pagamento Aprovado" (exatamente uma vez por pagamento; não atrapalha a entrega)
+    await registerSale(payment.id);
 
     // Já entregue?
     if (payment.deliveredAt) {

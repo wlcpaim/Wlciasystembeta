@@ -8,6 +8,7 @@ import { BotScopeSelect } from "@/components/BotScopeSelect";
 import { FlowSelect } from "@/components/FlowSelect";
 import { SalesPanel } from "@/components/SalesPanel";
 import { RemarketingPanel } from "@/components/RemarketingPanel";
+import { RegistryPanel } from "@/components/RegistryPanel";
 import { AuditPanel } from "@/components/AuditPanel";
 
 type Status = "idle" | "loading" | "success" | "error";
@@ -34,6 +35,7 @@ interface MediaItem {
   priority: number;
   label?: string | null;
   isActive: boolean;
+  channelId?: string | null;
 }
 
 interface OfferForm {
@@ -707,6 +709,8 @@ function ConfigurarInner() {
         {/* ========== MÍDIA ========== */}
         {mainTab === "midia" && (
           <div className="space-y-4">
+            <RegistryPanel />
+
             <div className="flex flex-wrap gap-1.5">
               {(Object.keys(SPECIALIST_META) as SpecialistKey[]).map((key) => (
                 <button
@@ -783,6 +787,7 @@ function ConfigurarInner() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 text-xs text-grok-text">
                         <span className="rounded bg-ink-700 px-1.5 py-0.5">{m.type}</span>
+                        {m.channelId && <span className="rounded bg-sky-900/40 px-1.5 py-0.5 text-sky-300">canal</span>}
                         <span className="rounded bg-rose-900/40 px-1.5 py-0.5 text-rose-300">P{m.priority}</span>
                         {m.label && <span className="truncate text-grok-muted">{m.label}</span>}
                       </div>

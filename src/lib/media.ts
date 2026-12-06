@@ -1,21 +1,31 @@
 import { prisma } from "./db";
 import { getMediaBucket, getSupabaseAdmin } from "@/lib/supabase/admin";
 
-export async function getBestMediaForHeat(specialistKey: string, heatLevel: number, excludeIds: string[] = []) {
-  const min = Math.max(1, heatLevel - 1);
-  const max = Math.min(10, heatLevel + 1);
-  const medias = await prisma.media.findMany({
-    where: { specialistKey, isActive: true, priority: { gte: min, lte: max }, ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}) },
-    orderBy: { priority: "desc" },
-    take: 4,
+export type MediaKind = "photo" | "video" | "any";
+
+/**
+ * Escolhe a mídia mais adequada ao calor do lead, que ele ainda NÃO recebeu.
+ * Antes: janela fixa de ±1 de prioridade e, se vazia, pegava a de MENOR prioridade (sempre a mesma).
+ * Agora: a prioridade mais próxima do calor, preferindo o tipo pedido (foto/vídeo), com sorteio entre empates.
+ */
+export async function pickMedia(specialistKey: string, heatLevel: number, excludeIds: string[] = [], kind: MediaKind = "any") {
+  const all = await prisma.media.findMany({
+    where: { specialistKey, isActive: true, ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}) },
   });
-  if (medias.length === 0) {
-    return prisma.media.findFirst({
-      where: { specialistKey, isActive: true, ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}) },
-      orderBy: { priority: "asc" },
-    });
-  }
-  return medias[Math.floor(Math.random() * medias.length)];
+  const usable = all.filter((m) => m.fileId || m.localPath || (m.channelId && m.channelMsgId));
+  if (usable.length === 0) return null;
+  const scored = usable
+    .map((m) => ({
+      m,
+      score: Math.abs(m.priority - heatLevel) + (kind !== "any" && m.type !== kind ? 2.5 : 0) + Math.random() * 0.9,
+    }))
+    .sort((a, b) => a.score - b.score);
+  return scored[0].m;
+}
+
+/** Compat: nome antigo */
+export async function getBestMediaForHeat(specialistKey: string, heatLevel: number, excludeIds: string[] = []) {
+  return pickMedia(specialistKey, heatLevel, excludeIds, "any");
 }
 
 export async function listMedia(specialistKey?: string) {
@@ -27,13 +37,16 @@ export async function listMedia(specialistKey?: string) {
 
 export async function addMedia(data: {
   specialistKey: string;
-  type: "photo" | "video";
+  type: "photo" | "video" | "animation";
   fileId?: string;
   localPath?: string;
   mimeType?: string;
   priority: number;
   caption?: string;
   label?: string;
+  /** Mídia guardada no canal de registro (HD) */
+  channelId?: string;
+  channelMsgId?: number;
 }) {
   return prisma.media.create({
     data: {
@@ -45,6 +58,8 @@ export async function addMedia(data: {
       priority: Math.min(10, Math.max(1, data.priority)),
       caption: data.caption,
       label: data.label,
+      channelId: data.channelId || null,
+      channelMsgId: data.channelMsgId ?? null,
     },
   });
 }

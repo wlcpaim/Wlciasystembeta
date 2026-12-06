@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { scopeFromReq, cfgKey, ensureBotConfig } from "@/lib/scope";
+import { scopeFromReq, botFromReq, cfgKey, ensureBotConfig } from "@/lib/scope";
+import { getRegistryCfg, postMediaToRegistry } from "@/lib/registry";
 import { listMedia, addMedia, deleteMediaMany, toggleMedia } from "@/lib/media";
 import { randomUUID } from "crypto";
 import { getMediaBucket, getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -43,6 +44,32 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: false, error: "specialistKey inválido" }, { status: 400 });
       }
 
+      const bot = scopeFromReq(req);
+      await ensureBotConfig(bot);
+
+      // Com canal de registro conectado, o arquivo vai para o canal (HD): sem limite do Supabase e sem URL pública.
+      // Se o canal falhar, cai no Supabase como antes.
+      const botId = botFromReq(req);
+      if (await getRegistryCfg(botId)) {
+        try {
+          const posted = await postMediaToRegistry(botId, file, { spec: specialistKey, priority, label, caption });
+          const item = await addMedia({
+            specialistKey: cfgKey(specialistKey, bot),
+            type: posted.type,
+            fileId: posted.fileId,
+            mimeType: file.type,
+            priority,
+            caption,
+            label,
+            channelId: posted.channelId,
+            channelMsgId: posted.channelMsgId,
+          });
+          return NextResponse.json({ ok: true, media: item, via: "canal" });
+        } catch (e) {
+          console.error("upload via canal falhou, usando Supabase:", e);
+        }
+      }
+
       const ext = file.name.includes(".") ? file.name.split(".").pop() : (file.type.startsWith("video") ? "mp4" : "jpg");
       const objectPath = `${specialistKey}/${randomUUID()}.${ext}`;
       const bucket = getMediaBucket();
@@ -57,8 +84,6 @@ export async function POST(req: NextRequest) {
 
       const type = file.type.startsWith("video") ? "video" : "photo";
 
-      const bot = scopeFromReq(req);
-      await ensureBotConfig(bot);
       const item = await addMedia({
         specialistKey: cfgKey(specialistKey, bot),
         type,

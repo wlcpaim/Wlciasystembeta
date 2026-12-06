@@ -9,6 +9,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBotToken } from "@/lib/telegram";
 import { getSetting, setSetting, prisma } from "@/lib/db";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ async function ensureOne(t: Target) {
   const hasError = !!info.last_error_message;
   const pending = info.pending_update_count || 0;
 
-  if (t.accepted.includes(currentUrl) && !hasError && (info.allowed_updates || []).includes("my_chat_member")) {
+  if (t.accepted.includes(currentUrl) && !hasError && (info.allowed_updates || []).includes("channel_post")) {
     return {
       ok: true,
       bot: t.label,
@@ -51,7 +52,7 @@ async function ensureOne(t: Target) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       url: t.reconnectTo,
-      allowed_updates: ["message", "callback_query", "my_chat_member"],
+      allowed_updates: ["message", "callback_query", "my_chat_member", "channel_post", "edited_channel_post"],
       drop_pending_updates: false,
       ...(secret ? { secret_token: secret } : {}),
     }),
@@ -156,10 +157,15 @@ async function ensureWebhook(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  // Remarketing + expiração de Pix rodam SEMPRE, em segundo plano (waitUntil), mesmo se a checagem do webhook falhar
+  // e sem depender de o cron externo esperar a resposta (o cron-job.org cancela em ~30s).
+  const tick = (async () => {
+    try { const { runPeriodicJobs } = await import("@/lib/periodic"); await runPeriodicJobs(); } catch (e) { console.error("periodic tick:", e); }
+  })();
+  try { getCloudflareContext().ctx.waitUntil(tick); } catch { /* fora do Cloudflare: segue sem aguardar */ }
+
   try {
     const result = await ensureWebhook(req);
-    // Aproveita o cron de 1 min para o remarketing (enviar + apagar mensagens vencidas)
-    try { const { runRemarketing } = await import("@/lib/remarketing"); await runRemarketing(); } catch (e) { console.error("remarketing tick:", e); }
     return NextResponse.json(result, { status: result.ok ? 200 : 503 });
   } catch (err) {
     console.error("keepalive:", err);

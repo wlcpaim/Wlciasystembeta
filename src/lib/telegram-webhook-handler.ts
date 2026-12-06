@@ -14,6 +14,7 @@ import { plansKeyboard, sendPixBlock, processCallback, type PlanView } from "@/l
 import { prisma } from "@/lib/db";
 import { withDbRetry, healSchema, isMissingSchema, isTransientDbError } from "@/lib/ensure-schema";
 import { maybeAudit } from "@/lib/audit";
+import { ingestChannelPost, noteDetectedChannel } from "@/lib/registry";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 export const dynamic = "force-dynamic";
@@ -102,33 +103,79 @@ type MediaOut = {
   localPath?: string | null;
   caption?: string | null;
   mediaId?: string | null;
+  channelId?: string | null;
+  channelMsgId?: number | null;
 } | null;
 
 async function typing(token: string, chatId: string | number, action = "typing") {
   try { await tgApi(token, "sendChatAction", { chat_id: chatId, action }); } catch {}
 }
 
-/** Mídia enviada UMA vez: reaproveita o file_id do Telegram (sem novo upload) e grava o file_id no 1º envio */
+/** Baixa o arquivo e sobe direto ao Telegram (multipart): contorna o limite de 20 MB (vídeo) / 5 MB (foto) do envio por URL. */
+async function uploadFromUrl(token: string, method: string, field: string, chatId: string | number, url: string, caption?: string | null) {
+  const src = await fetch(url);
+  if (!src.ok) throw new Error(`download ${src.status}`);
+  const len = Number(src.headers.get("content-length") || 0);
+  if (len > 48 * 1024 * 1024) throw new Error("arquivo acima de 48 MB");
+  const blob = await src.blob();
+  const fd = new FormData();
+  fd.append("chat_id", String(chatId));
+  if (caption) fd.append("caption", caption);
+  fd.append(field, blob, field === "video" ? "video.mp4" : field === "animation" ? "anim.mp4" : "foto.jpg");
+  const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: "POST", body: fd });
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) throw new Error(`Telegram ${method} upload: ${data.description || res.status}`);
+  return data;
+}
+
+/**
+ * Envia a mídia tentando, em ordem: file_id em cache → file_id do canal de registro → URL → upload direto → cópia do canal.
+ * Antes só tentava UMA via (a URL) e a falha ficava silenciosa; agora cai na próxima e registra o motivo.
+ */
 async function sendMedia(token: string, chatId: string | number, media: MediaOut, botId: string | null | undefined, conversationId?: string) {
   if (!media) return;
-  const cached = await getCachedFileId(botId, media.mediaId);
-  const src = cached || (media.localPath?.startsWith("http") ? media.localPath : media.fileId || null);
-  if (!src) return;
   const isVideo = media.type === "video";
-  await typing(token, chatId, isVideo ? "upload_video" : "upload_photo");
-  await sleep(rand(700, 1200));
-  try {
-    const res = await tgApi(token, isVideo ? "sendVideo" : "sendPhoto", {
-      chat_id: chatId,
-      [isVideo ? "video" : "photo"]: src,
-      caption: media.caption || undefined,
-    });
-    if (!cached) await cacheFileId(botId, media.mediaId, extractFileId(res, media.type));
-    if (conversationId) await appendMediaEvent(conversationId, "sent", media.type, { caption: media.caption, mediaId: media.mediaId, status: "sent" });
-  } catch (e) {
+  const isAnim = media.type === "animation";
+  const method = isAnim ? "sendAnimation" : isVideo ? "sendVideo" : "sendPhoto";
+  const field = isAnim ? "animation" : isVideo ? "video" : "photo";
+  const cached = await getCachedFileId(botId, media.mediaId);
+  const url = media.localPath?.startsWith("http") ? media.localPath : null;
+
+  type Via = { kind: "id" | "url" | "upload" | "copy"; value?: string };
+  const via: Via[] = [];
+  if (cached) via.push({ kind: "id", value: cached });
+  if (media.fileId && media.fileId !== cached) via.push({ kind: "id", value: media.fileId });
+  if (url) via.push({ kind: "url", value: url }, { kind: "upload", value: url });
+  if (media.channelId && media.channelMsgId) via.push({ kind: "copy" });
+  if (via.length === 0) {
     if (conversationId) await appendMediaEvent(conversationId, "sent", media.type, { caption: media.caption, mediaId: media.mediaId, status: "failed" });
-    await systemLog("warn", "webhook.media", String(e));
+    await systemLog("warn", "webhook.media", "mídia sem arquivo (sem file_id, URL ou canal)", { mediaId: media.mediaId });
+    return;
   }
+
+  await typing(token, chatId, isVideo || isAnim ? "upload_video" : "upload_photo");
+  await sleep(rand(700, 1200));
+
+  const errors: string[] = [];
+  for (const v of via) {
+    try {
+      let res: any;
+      if (v.kind === "id" || v.kind === "url") {
+        res = await tgApi(token, method, { chat_id: chatId, [field]: v.value, caption: media.caption || undefined, ...(isVideo ? { supports_streaming: true } : {}) });
+      } else if (v.kind === "upload") {
+        res = await uploadFromUrl(token, method, field, chatId, v.value as string, media.caption);
+      } else {
+        res = await tgApi(token, "copyMessage", { chat_id: chatId, from_chat_id: media.channelId, message_id: media.channelMsgId, caption: media.caption || "" });
+      }
+      if (v.kind !== "copy" && !cached) await cacheFileId(botId, media.mediaId, extractFileId(res, media.type));
+      if (conversationId) await appendMediaEvent(conversationId, "sent", media.type, { caption: media.caption, mediaId: media.mediaId, status: "sent" });
+      return;
+    } catch (e) {
+      errors.push(`${v.kind}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 160));
+    }
+  }
+  if (conversationId) await appendMediaEvent(conversationId, "sent", media.type, { caption: media.caption, mediaId: media.mediaId, status: "failed" });
+  await systemLog("warn", "webhook.media", errors.join(" | ").slice(0, 480), { mediaId: media.mediaId });
 }
 
 async function sendReply(
@@ -226,8 +273,22 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
     }
 
     // Lead bloqueou (kicked) ou desbloqueou (member) o bot: alimenta o funil "Saiu".
+    if (update.channel_post || update.edited_channel_post) {
+      try {
+        await ingestChannelPost(botId || null, token, update.channel_post || update.edited_channel_post, !!update.edited_channel_post);
+      } catch (err) {
+        await systemLog("warn", "webhook.channel", err instanceof Error ? err.message : String(err));
+      }
+      return NextResponse.json({ ok: true, channel: true });
+    }
+
     if (update.my_chat_member) {
       const m = update.my_chat_member;
+      if (m.chat?.type === "channel" && m.new_chat_member?.status === "administrator") {
+        // Bot virou admin de um canal: aparece no painel (Mídia → Canal de registro) para o dono confirmar
+        await noteDetectedChannel(botId || null, m.chat);
+        return NextResponse.json({ ok: true, member: true });
+      }
       if (m.chat?.type === "private" && m.from) {
         const status = m.new_chat_member?.status;
         await setLeadBlocked(String(m.from.id), String(m.chat.id), botId || null, status === "kicked" || status === "left");
@@ -255,13 +316,15 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
       text: text?.slice(0, 80) || (msg.photo ? "[photo]" : msg.sticker ? "[sticker]" : "[other]"),
     });
 
-    // /start
+    // /start  (o texto depois de "/start " é a campanha: t.me/bot?start=<campanha>)
     if (text === "/start" || (typeof text === "string" && text.startsWith("/start "))) {
+      const startCampaign = typeof text === "string" ? text.slice(7).trim().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || undefined : undefined;
       try {
         await withLeadLock(leadKey, async () => {
           const conv = await withDbRetry(() => getOrCreateConversation(String(from.id), String(chatId), {
             username: from.username, firstName: from.first_name, lastName: from.last_name,
             botId: botId || null, defaultSpecialist: bot?.defaultSpecialist,
+            languageCode: from.language_code, isPremium: !!from.is_premium, campaign: startCampaign,
           }));
           const result = await retryDb(() => handleIncomingMessage({
             telegramUserId: String(from.id),
@@ -273,6 +336,9 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
             isStart: true,
             botId: botId || null,
             defaultSpecialist: bot?.defaultSpecialist,
+            languageCode: from.language_code,
+            isPremium: !!from.is_premium,
+            campaign: startCampaign,
           }));
           await sendReply(token, chatId, result.text, null, null, conv.id, null, null, { isStart: true, botId });
         });
@@ -308,6 +374,8 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
             lastName: from.last_name,
             botId: botId || null,
             defaultSpecialist: bot?.defaultSpecialist,
+            languageCode: from.language_code,
+            isPremium: !!from.is_premium,
           });
           await sendReply(token, chatId, result.text, result.media, result.pixCode, conv.id, result.plans, result.paymentId, { botId });
         });

@@ -38,15 +38,37 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
   );
 }
 
+type LastRun = { at: string; sent: number; deleted: number; checked: number; enabledScopes: number; failed: number; errors: string[] };
+
+function RunStatus({ lastRun, serverNow }: { lastRun: LastRun | null; serverNow: number }) {
+  if (!lastRun) {
+    return <p className="rounded-lg border border-red-700/40 bg-red-900/20 px-3 py-2 text-xs text-red-300">Nenhum ciclo de remarketing rodou ainda. Faça o deploy com o Cron Trigger (custom-worker.ts) ou chame /api/cron/tick.</p>;
+  }
+  const ageS = Math.max(0, Math.round((serverNow - new Date(lastRun.at).getTime()) / 1000));
+  const stale = ageS > 180;
+  const when = ageS < 90 ? `${ageS}s` : `${Math.round(ageS / 60)} min`;
+  return (
+    <div className={`rounded-lg border px-3 py-2 text-xs ${stale ? "border-red-700/40 bg-red-900/20 text-red-300" : "border-emerald-700/40 bg-emerald-900/20 text-emerald-300"}`}>
+      {stale ? `⚠ Último ciclo há ${when} — o cron parou de chamar o remarketing.` : `Cron ativo · último ciclo há ${when}`}
+      <span className="block text-[11px] opacity-80">
+        {lastRun.enabledScopes === 0 ? "Nenhum robô/fluxo com remarketing ligado no último ciclo." : `${lastRun.checked} lead(s) analisado(s) · ${lastRun.sent} enviada(s)${lastRun.failed ? ` · ${lastRun.failed} falha(s)` : ""}`}
+        {lastRun.errors?.length ? ` · ${lastRun.errors[0]}` : ""}
+      </span>
+    </div>
+  );
+}
+
 const fmt = (m: number) => (m >= 60 && m % 60 === 0 ? `${m / 60} h` : `${m} min`);
 
 export function RemarketingPanel() {
   const [cfg, setCfg] = useState<Cfg | null>(null);
   const [text, setText] = useState("");
   const [msg, setMsg] = useState("");
+  const [lastRun, setLastRun] = useState<LastRun | null>(null);
+  const [serverNow, setServerNow] = useState(Date.now());
 
   useEffect(() => {
-    fetch("/api/remarketing", { cache: "no-store" }).then((r) => r.json()).then((d) => { if (d.ok) { setCfg(d.cfg); setText((d.cfg.messages || []).join("\n")); } }).catch(() => {});
+    fetch("/api/remarketing", { cache: "no-store" }).then((r) => r.json()).then((d) => { if (d.ok) { setCfg(d.cfg); setText((d.cfg.messages || []).join("\n")); setLastRun(d.lastRun || null); setServerNow(d.serverNow || Date.now()); } }).catch(() => {});
   }, []);
   if (!cfg) return <p className="text-xs text-grok-muted">Carregando…</p>;
   const set = (p: Partial<Cfg>) => setCfg((c) => (c ? { ...c, ...p } : c));
@@ -65,6 +87,7 @@ export function RemarketingPanel() {
   return (
     <section className="space-y-3 rounded-2xl border border-ink-700 bg-ink-900 p-4">
       <h2 className="text-sm font-medium text-grok-text">Remarketing</h2>
+      <RunStatus lastRun={lastRun} serverNow={serverNow} />
       <p className="text-xs text-grok-muted">{summary}</p>
       <Toggle on={cfg.enabled} onChange={(v) => set({ enabled: v })} label="Ativar remarketing" />
       <TimeField label="Timeout — tempo após a última mensagem" min={cfg.timeoutMin} onChange={(m) => set({ timeoutMin: m })} />
@@ -90,7 +113,7 @@ export function RemarketingPanel() {
       </div>
       <button onClick={save} className="rounded-lg bg-grok-accent px-4 py-2 text-sm font-medium text-white">Salvar remarketing</button>
       {msg && <p className="text-xs text-grok-muted">{msg}</p>}
-      <p className="text-[11px] text-grok-muted">Requer o cron de 1 min em /api/telegram/keepalive (ou /api/remarketing/run).</p>
+      <p className="text-[11px] text-grok-muted">Roda sozinho a cada 1 min pelo Cron do Cloudflare (também aceita /api/telegram/keepalive ou /api/remarketing/run).</p>
     </section>
   );
 }

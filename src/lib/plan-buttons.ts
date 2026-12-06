@@ -2,7 +2,9 @@
  * Botões de plano configuráveis (label, preço, cor) + montagem das mensagens PIX em bloco.
  */
 import { prisma } from "./db";
-import { createPaymentForLead, buildPixParts, getPendingPayment, normalizePixCode } from "./payment";
+import { createPaymentForLead, getPendingPayment, normalizePixCode } from "./payment";
+import { makePixParts } from "./pix-copy";
+import { registryFunnel } from "./registry";
 import { getSetting } from "./db";
 import { ensureSchemaOnce, isSchemaError } from "./ensure-schema";
 
@@ -98,10 +100,11 @@ export async function createPixForPlanButton(conversationId: string, buttonId: s
   const existing = await getPendingPayment(conv.id);
   if (existing?.pixCode && Math.abs(existing.amount - button.price) < 0.01) {
     const remaining = existing.expiresAt ? Math.max(1, Math.round((existing.expiresAt.getTime() - Date.now()) / 60000)) : 15;
-    const parts = buildPixParts({
+    const parts = await makePixParts({
+      conversationId: conv.id, botId: conv.botId, specialistKey: conv.specialistKey,
       displayName: conv.displayName, amount: existing.amount, planLabel: existing.planLabel || button.label,
-      pixCode: existing.pixCode, timeoutMinutes: remaining, specialistKey: conv.specialistKey,
-    });
+      pixCode: existing.pixCode, timeoutMinutes: remaining,
+    }, { ai: false });
     return { ok: true as const, intro: parts.intro, pixCode: parts.pixCode, paymentId: existing.id };
   }
 
@@ -116,10 +119,12 @@ export async function createPixForPlanButton(conversationId: string, buttonId: s
   if (!pay.ok) return { ok: false as const, error: pay.error };
 
   await prisma.conversation.update({ where: { id: conv.id }, data: { lastPlanType: button.label } });
-  const parts = buildPixParts({
+  const parts = await makePixParts({
+    conversationId: conv.id, botId: conv.botId, specialistKey: conv.specialistKey,
     displayName: conv.displayName, amount: pay.amount, planLabel: pay.planLabel,
-    pixCode: pay.pixCode, timeoutMinutes: pay.timeoutMinutes, specialistKey: conv.specialistKey,
-  });
+    pixCode: pay.pixCode, timeoutMinutes: pay.timeoutMinutes,
+  }, { ai: true });
+  await registryFunnel("pix", conv, { amount: pay.amount, planLabel: pay.planLabel });
   return { ok: true as const, intro: parts.intro, pixCode: parts.pixCode, paymentId: pay.payment.id };
 }
 

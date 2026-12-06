@@ -23,6 +23,7 @@ export function extractFileId(res: any, type: string): string | null {
   const r = res?.result;
   if (!r) return null;
   if (type === "video") return r.video?.file_id || null;
+  if (type === "animation") return r.animation?.file_id || r.document?.file_id || null;
   const photos = r.photo as { file_id: string }[] | undefined;
   return photos?.length ? photos[photos.length - 1].file_id : null;
 }

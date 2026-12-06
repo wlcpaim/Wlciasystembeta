@@ -80,6 +80,10 @@ model Conversation {
   followUpCount    Int       @default(0)
   lastFollowUpAt   DateTime?
   blockedAt        DateTime?
+  languageCode     String?
+  isPremium        Boolean   @default(false)
+  campaign         String?
+  lastRemarketingAt DateTime?
   messages         Message[]
   payments         Payment[]
   createdAt        DateTime  @default(now())
@@ -117,10 +121,13 @@ model Media {
   priority      Int
   label         String?
   isActive      Boolean  @default(true)
+  channelId     String?
+  channelMsgId  Int?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   @@index([specialistKey, priority])
+  @@index([channelId, channelMsgId])
 }
 
 model Offer {

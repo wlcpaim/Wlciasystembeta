@@ -21,6 +21,14 @@ export const SCHEMA_STEPS = [
     "deleteAt" TIMESTAMP(3), "deletedAt" TIMESTAMP(3), "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "RemarketingSend_pkey" PRIMARY KEY ("id"))`,
   `CREATE INDEX IF NOT EXISTS "RemarketingSend_deleteAt_deletedAt_idx" ON "RemarketingSend"("deleteAt","deletedAt")`,
+  // Canal de registro: dados do lead para o relatório de vendas + mídia guardada no canal
+  `ALTER TABLE "Conversation" ADD COLUMN IF NOT EXISTS "languageCode" TEXT`,
+  `ALTER TABLE "Conversation" ADD COLUMN IF NOT EXISTS "isPremium" BOOLEAN NOT NULL DEFAULT false`,
+  `ALTER TABLE "Conversation" ADD COLUMN IF NOT EXISTS "campaign" TEXT`,
+  `ALTER TABLE "Conversation" ADD COLUMN IF NOT EXISTS "lastRemarketingAt" TIMESTAMP(3)`,
+  `ALTER TABLE "Media" ADD COLUMN IF NOT EXISTS "channelId" TEXT`,
+  `ALTER TABLE "Media" ADD COLUMN IF NOT EXISTS "channelMsgId" INTEGER`,
+  `CREATE INDEX IF NOT EXISTS "Media_channelId_channelMsgId_idx" ON "Media"("channelId","channelMsgId")`,
 ];
 
 export async function runSchemaFix() {

@@ -53,6 +53,9 @@ export interface CognitiveResult {
   recommendedLength: "very_short" | "short" | "medium";
   mustSell: boolean;
   shouldSendMedia: boolean;
+  /** O lead pediu foto/vídeo/prévia explicitamente */
+  askedMedia: boolean;
+  mediaKind: "photo" | "video" | "any";
   notes: string[];
   userMessageLength: number;
   forceDownsell?: boolean;
@@ -86,6 +89,17 @@ const READY = [
 ];
 
 const GREET = ["oi", "olá", "ola", "eae", "e aí", "e ai", "bom dia", "boa tarde", "boa noite", "/start", "olaa", "oii"];
+
+/** Pedido explícito de foto/vídeo/prévia ("fotinha", "manda uma foto sua", "brinde", "mostra aí"...) */
+export const MEDIA_ASK =
+  /\b(foto|fotos|fotinha|fotinhas|selfie|imagem|imagens|v[ií]deo|v[ií]deos|videozinho|pr[eé]via|amostra|brinde|nude|nudes|pelad[ao]|mostra|mostrar)\b|deixa\s+eu\s+ver|quero\s+ver|me\s+mostra|ver\s+voc[eê]/i;
+
+export function detectMediaAsk(text: string): { asked: boolean; kind: "photo" | "video" | "any" } {
+  if (!MEDIA_ASK.test(text)) return { asked: false, kind: "any" };
+  if (/v[ií]deo|videozinho/i.test(text)) return { asked: true, kind: "video" };
+  if (/fot(o|inh)|selfie|imagem|nude|pelad/i.test(text)) return { asked: true, kind: "photo" };
+  return { asked: true, kind: "any" };
+}
 
 function containsAny(text: string, list: string[]) {
   return list.some((w) => text.includes(w));
@@ -222,10 +236,24 @@ export function analyzeMessage(
     }
   }
 
+  // Pedido explícito de foto/vídeo: SEMPRE tenta entregar (antes só saía por sorteio e "fotinha" nem era reconhecido)
+  const mediaAsk = detectMediaAsk(text);
+  if (mediaAsk.asked) {
+    heatDelta = Math.max(heatDelta, 1);
+    if (["greeting", "curiosity", "smalltalk", "unknown"].includes(intent)) {
+      intent = "ask_content";
+      strategy = currentHeat >= 4 ? "build_desire" : "tease";
+      technique = pickTechnique("desire", techniquesUsed);
+    }
+    notes.push("Lead pediu foto/vídeo → entregar uma mídia (se houver) e provocar, sem enrolar.");
+  }
+
   const desireCount = recentUser.filter((m) => containsAny(m.content.toLowerCase(), DESIRE)).length;
   if (desireCount >= 2) purchaseIntent = Math.min(10, purchaseIntent + 1.5);
 
-  if (mustSell && currentHeat >= 4 && Math.random() < 0.55) {
+  if (mediaAsk.asked) {
+    shouldSendMedia = true;
+  } else if (mustSell && currentHeat >= 4 && Math.random() < 0.55) {
     shouldSendMedia = true;
     notes.push("Momento estratégico para mídia.");
   } else if (strategy === "build_desire" && currentHeat >= 3 && Math.random() < 0.35) {
@@ -256,6 +284,8 @@ export function analyzeMessage(
     recommendedLength,
     mustSell,
     shouldSendMedia,
+    askedMedia: mediaAsk.asked,
+    mediaKind: mediaAsk.kind,
     notes,
     userMessageLength: len,
     forceDownsell,
