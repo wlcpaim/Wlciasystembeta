@@ -71,7 +71,7 @@ async function runJob(job: RetryJob): Promise<"done" | "stale"> {
       isStart: job.kind === "start", retry: true, failedAttempts: job.attempts + 1,
     });
     const c = await prisma.conversation.findFirst({ where: { telegramUserId: job.telegramUserId, chatId: job.chatId, botId: job.botId } });
-    await sendReply(token, job.chatId, result.text, result.media, result.pixCode, c?.id, result.plans, result.paymentId, { botId: job.botId, isStart: job.kind === "start" });
+    await sendReply(token, job.chatId, result.text, result.media, result.pixCode, c?.id, result.plans, result.paymentId, { botId: job.botId, isStart: job.kind === "start", readLen: (job.text || "").length });
   });
   return "done";
 }

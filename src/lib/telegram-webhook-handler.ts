@@ -204,6 +204,11 @@ async function sendMedia(token: string, chatId: string | number, media: MediaOut
   await warnRegistry(botId, "media-send", `Falha ao enviar mídia ao lead: ${errors.join(" | ").slice(0, 300)}`);
 }
 
+/** Tempo de "ler" a mensagem do lead antes de começar a digitar (sem mostrar "digitando"): mais texto = leitura mais longa. */
+function readMs(readLen = 0): number {
+  return Math.round(Math.min(5000, rand(1300, 2600) + Math.min(readLen, 140) * rand(14, 30)));
+}
+
 export async function sendReply(
   token: string,
   chatId: string | number,
@@ -213,21 +218,23 @@ export async function sendReply(
   conversationId?: string,
   plans?: PlanView[] | null,
   paymentId?: string | null,
-  opts?: { isStart?: boolean; botId?: string | null }
+  opts?: { isStart?: boolean; botId?: string | null; readLen?: number }
 ) {
   const call = (method: string, body: Record<string, unknown>) => tgApi(token, method, body);
 
+  // Nunca responde "na hora": primeiro lê (sem "digitando"), depois digita. No /start já existe uma espera própria.
+  if (!opts?.isStart) await sleep(readMs(opts?.readLen));
+
   // Planos: uma única mensagem com os botões configurados
   if (plans && plans.length > 0) {
-    await typing(token, chatId);
-    await sleep(rand(800, 1300));
+    await typeFor(token, chatId, typingMs(Math.min(text.length, 140), true));
     await tgApi(token, "sendMessage", { chat_id: chatId, text, reply_markup: { inline_keyboard: plansKeyboard(plans) } });
     return; // nunca envia mídia junto do menu de planos
   }
 
-  // PIX: um único bloco (texto + código copiável + botões). Sem texto extra, sem mídia.
+  // PIX: um único bloco (texto + código copiável + botões). Digita o texto de verdade e "gera o código" com uma pausa extra.
   if (pixCode) {
-    await typeFor(token, chatId, Math.min(3500, typingMs(Math.min(text.length, 120), true))); // "digitando…" como quem escreve o Pix
+    await typeFor(token, chatId, typingMs(Math.min(text.length, 160), true) + Math.round(rand(1800, 3200)));
     await sendPixBlock(call, chatId, text, pixCode, paymentId);
     return;
   }
@@ -400,7 +407,7 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
             languageCode: from.language_code,
             isPremium: !!from.is_premium,
           });
-          await sendReply(token, chatId, result.text, result.media, result.pixCode, conv.id, result.plans, result.paymentId, { botId });
+          await sendReply(token, chatId, result.text, result.media, result.pixCode, conv.id, result.plans, result.paymentId, { botId, readLen: text.length });
         });
         await systemLog("info", "webhook", `text ok ${Date.now() - started}ms`, { lead: leadKey });
         maybeAudit(defer); // Logs-Chat: a cada 20 leads sem venda, audita em segundo plano

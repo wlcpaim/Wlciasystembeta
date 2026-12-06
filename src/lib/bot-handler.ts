@@ -74,13 +74,15 @@ export async function sendHumanized(
   const call = (method: string, body: Record<string, unknown>) => ctx.telegram.callApi(method as any, body as any);
   let handled = false;
   if (plans && plans.length > 0) {
+    await sleep(1500 + Math.random() * 1500); // lê antes de digitar
     try { await ctx.sendChatAction("typing"); } catch {}
-    await sleep(800);
+    await sleep(Math.min(5000, 1500 + text.length * 40 + Math.random() * 800));
     await ctx.reply(text, { reply_markup: { inline_keyboard: plansKeyboard(plans) as any } });
     handled = true;
   } else if (pixCode && pixCode.trim()) {
+    await sleep(1500 + Math.random() * 1500); // lê antes de digitar
     try { await ctx.sendChatAction("typing"); } catch {}
-    await sleep(900);
+    await sleep(Math.min(7000, 2500 + text.length * 40 + Math.random() * 1500)); // digita o texto e "gera" o código
     await sendPixBlock(call, ctx.chat!.id, text, pixCode.trim(), paymentId);
     handled = true;
   }

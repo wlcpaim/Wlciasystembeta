@@ -16,6 +16,7 @@ import { postProcessReply } from "./postprocess";
 import { humanizeText, repeatsRecent } from "./humanize";
 import { HOT_STYLE } from "./hot-style";
 import { cognitiveHotReply } from "./cognitive-hot-store";
+import { getFlowMode, DEFAULT_FLOW_MODE, COG_FIRST_INTENTS, COG_FIRST_MAX_TURNS } from "./flow-mode";
 import { COG_AFTER_FAILS } from "./cognitive-hot";
 import { createPaymentForLead, getPendingPayment, normalizePixCode } from "./payment";
 import { makePixParts } from "./pix-copy";
@@ -332,8 +333,9 @@ export async function handleIncomingMessage(params: {
     if (isNewLead) await registryFunnel("lead", conv);
 
     // Recepção gerada pela IA a partir da persona (HOT/LINK HOT); se falhar, usa os textos prontos
+    const startFlow = specialistKey === "hot" || specialistKey === "linkhot" ? await getFlowMode(conv.botId) : DEFAULT_FLOW_MODE;
     const startText =
-      (await aiStartReply(specialistKey, persona, conv, gender, displayName)) ||
+      (startFlow.cogFirst ? null : await aiStartReply(specialistKey, persona, conv, gender, displayName)) ||
       buildStartReply(specialistKey, displayName, gender, persona.name);
 
     await appendMessage(conv.id, "assistant", startText);
@@ -505,28 +507,54 @@ Não repita estrutura nem frases.
   if (specialistKey === "hot" || specialistKey === "linkhot") {
     dynamicContext += "\n" + HOT_STYLE;  }
 
-  let rawReply: string;
-  try {
-    rawReply = await generateWithPersona(
-      persona.systemPrompt + dynamicContext,
-      history,
-      params.text,
-      { botId: conv.botId ?? params.botId ?? null, leadKey: conv.id }
-    );
-  } catch (e) {
-    // Nunca deixa o lead de pau duro esperando com "probleminha técnico": responde no clima e registra o erro.
-    const em = e instanceof Error ? e.message : String(e);
-    await systemLog("error", "gemini.fallback", em.slice(0, 200), { lead: conv.id }).catch(() => {});
-    // IA falhou várias vezes seguidas: o bloco Cognitive HOT assume (árvore de contexto) para manter o atendimento fluindo.
-    // Antes disso (ou fora do nicho HOT) a mensagem volta para a fila de reprocessamento, sem texto de erro para o lead.
-    if ((specialistKey === "hot" || specialistKey === "linkhot") && (params.failedAttempts ?? 0) >= COG_AFTER_FAILS) {
-      const recentBot = [...conv.messages].filter((m) => m.role === "assistant").slice(-5).map((m) => String(m.content));
-      rawReply = await cognitiveHotReply(conv.botId ?? null, {
-        intent: cog.intent, heat: newHeat, mustSell: cog.mustSell, technique: cog.technique, recentBot, leadName: displayName, leadText: params.text,
+  // Ordem do fluxo visual (Start → IA → Cognitive HOT, ou Start → Cognitive HOT → IA)
+  const isHotSpec = specialistKey === "hot" || specialistKey === "linkhot";
+  const flowMode = isHotSpec ? await getFlowMode(conv.botId) : DEFAULT_FLOW_MODE;
+  const sessionUserTurns = sessionMessages.filter((m) => m.role === "user").length + 1;
+  const cogOwnsTurn =
+    isHotSpec &&
+    flowMode.cogFirst &&
+    sessionUserTurns <= COG_FIRST_MAX_TURNS &&
+    COG_FIRST_INTENTS.includes(cog.intent) &&
+    !cog.mustSell &&
+    !cog.askedMedia &&
+    cog.purchaseIntent < 6;
+  if (cogOwnsTurn) mediaPick = null; // texto pronto não apresenta mídia
+
+  const recentBotForCog = () => [...conv.messages].filter((m) => m.role === "assistant").slice(-5).map((m) => String(m.content));
+  const cogReply = async () => {
+    try {
+      return await cognitiveHotReply(conv.botId ?? null, {
+        intent: cog.intent, heat: newHeat, mustSell: cog.mustSell, technique: cog.technique, recentBot: recentBotForCog(), leadName: displayName, leadText: params.text,
       });
-      await systemLog("warn", "cognitive-hot", `assumiu após ${params.failedAttempts} falha(s) da IA (intent=${cog.intent}, heat=${newHeat})`, { lead: conv.id }).catch(() => {});
-    } else {
-      throw e;
+    } catch {
+      return HOT_FALLBACKS[Math.floor(Math.random() * HOT_FALLBACKS.length)];
+    }
+  };
+
+  let rawReply: string;
+  if (cogOwnsTurn) {
+    rawReply = await cogReply();
+  } else {
+    try {
+      rawReply = await generateWithPersona(
+        persona.systemPrompt + dynamicContext,
+        history,
+        params.text,
+        { botId: conv.botId ?? params.botId ?? null, leadKey: conv.id }
+      );
+    } catch (e) {
+      // Nunca deixa o lead esperando com "probleminha técnico": registra o erro e, no nicho HOT, o Cognitive HOT assume na hora
+      // (se o nó estiver ligado no fluxo; senão, só após COG_AFTER_FAILS tentativas). Fora do HOT a mensagem volta para a fila.
+      const em = e instanceof Error ? e.message : String(e);
+      await systemLog("error", "gemini.fallback", em.slice(0, 200), { lead: conv.id }).catch(() => {});
+      const takeover = isHotSpec && (flowMode.cogConnected || (params.failedAttempts ?? 0) >= COG_AFTER_FAILS);
+      if (takeover) {
+        rawReply = await cogReply();
+        await systemLog("warn", "cognitive-hot", `assumiu (IA falhou; intent=${cog.intent}, heat=${newHeat}, tentativas=${params.failedAttempts ?? 0})`, { lead: conv.id }).catch(() => {});
+      } else {
+        throw e;
+      }
     }
   }
 
@@ -570,16 +598,34 @@ Não repita estrutura nem frases.
   // em vez de empurrar um Pix com desconto maior.
   const mediaGate = !!mediaPick && cog.askedMedia && cog.intent !== "ready_to_buy" && cog.intent !== "ask_price";
   // Lead quente que já pediu para ver 3x (ou 2x sem ter mídia para mandar) deve ir para o Pix, não ficar sendo enrolado
-  const recentAsks = (conv.messages || []).filter((m) => m.role === "user").slice(-8).filter((m) => detectMediaAsk(m.content).asked).length + (cog.askedMedia ? 1 : 0);
-  const repeatedAsk = newHeat >= 5 && (recentAsks >= 3 || (recentAsks >= 2 && !mediaPick));
+  // Anti-spam de Pix: depois de enviar um Pix, gatilhos IMPLÍCITOS (pedidos repetidos, estágio "closing", heat alto)
+  // só voltam a valer depois de um intervalo e de algumas mensagens do lead. Pedido EXPLÍCITO (preço/pix/comprar) sempre vale.
+  const PIX_MSG = /br\.gov\.bcb\.pix|(^|\n)000201/;
+  const allMsgs = conv.messages || [];
+  let lastPixIdx = -1;
+  for (let i = allMsgs.length - 1; i >= 0; i--) {
+    if (allMsgs[i].role === "assistant" && PIX_MSG.test(String(allMsgs[i].content))) { lastPixIdx = i; break; }
+  }
+  const lastPixAt = lastPixIdx >= 0 ? new Date(allMsgs[lastPixIdx].createdAt as any).getTime() : 0;
+  const userMsgsSincePix = lastPixIdx >= 0 ? allMsgs.slice(lastPixIdx + 1).filter((m) => m.role === "user").length + 1 : Infinity;
+  const PIX_COOLDOWN_MS = 10 * 60_000;
+  const MIN_USER_MSGS_AFTER_PIX = 4;
+  const implicitAllowed = lastPixIdx < 0 || (Date.now() - lastPixAt >= PIX_COOLDOWN_MS && userMsgsSincePix >= MIN_USER_MSGS_AFTER_PIX);
+
+  // Pedidos de mídia contam só os feitos DEPOIS do último Pix e só se a mensagem atual também pede (não dispara em "oi")
+  const sinceBase = lastPixIdx >= 0 ? allMsgs.slice(lastPixIdx + 1) : allMsgs;
+  const recentAsks = sinceBase.filter((m) => m.role === "user").slice(-8).filter((m) => detectMediaAsk(m.content).asked).length + (cog.askedMedia ? 1 : 0);
+  const repeatedAsk = cog.askedMedia && newHeat >= 5 && (recentAsks >= 3 || (recentAsks >= 2 && !mediaPick));
   const shouldCreatePix =
     !isLinkOnlyMode &&
     !mediaGate &&
-    (explicitBuy || repeatedAsk ||
-      (cog.mustSell &&
-        userMsgCount >= 5 &&
-        newHeat >= 6 &&
-        (cog.strategy === "close" || cog.purchaseIntent >= 8)));
+    (explicitBuy ||
+      (implicitAllowed &&
+        (repeatedAsk ||
+          (cog.mustSell &&
+            userMsgCount >= 5 &&
+            newHeat >= 6 &&
+            (cog.strategy === "close" || cog.purchaseIntent >= 8)))));
 
   const wantsResend = /\b(reenvia|reenviar|manda de novo|de novo|outro|novo pix|c[oó]digo|copia)\b/i.test(params.text);
   if (shouldCreatePix) {
@@ -588,7 +634,8 @@ Não repita estrutura nem frases.
     // Modo "IA": ignora botões e negocia entre mínimo e máximo; "manual": usa os botões criados
     const planButtons = existing || salesMode === "ai" ? [] : await listActivePlanButtons(rk);
     const lastWasPlans = /^(Escolhe o seu plano|Escolha o plano)/.test(lastAssistantMsg?.content || "");
-    const pixAlreadySent = !!existing?.pixCode && (lastAssistantMsg?.content || "").includes(normalizePixCode(existing.pixCode).slice(0, 40));
+    const pixHead = existing?.pixCode ? normalizePixCode(existing.pixCode).slice(0, 40) : "";
+    const pixAlreadySent = !!pixHead && allMsgs.filter((m) => m.role === "assistant").slice(-6).some((m) => String(m.content).includes(pixHead));
     if (!existing && planButtons.length > 0 && lastWasPlans) {
       // menu de planos já está na tela: não repete, só responde
     } else if (existing && pixAlreadySent && !wantsResend) {

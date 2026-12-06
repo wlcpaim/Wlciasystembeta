@@ -156,6 +156,9 @@ export async function processCallback(
     if (!res.ok) {
       return call("sendMessage", { chat_id: chatId, text: "Não consegui gerar o Pix agora. Tenta escolher o plano de novo em instantes?" });
     }
+    // Clique em plano: pequena pausa com "digitando…" (não despeja o Pix instantaneamente)
+    try { await call("sendChatAction", { chat_id: chatId, action: "typing" }); } catch {}
+    await new Promise((r) => setTimeout(r, 1800 + Math.random() * 1700));
     await sendPixBlock(call, chatId, res.intro, res.pixCode, res.paymentId);
     await prisma.message.create({ data: { conversationId: conv.id, role: "assistant", content: `${res.intro}\n\n${res.pixCode}` } });
     return;
