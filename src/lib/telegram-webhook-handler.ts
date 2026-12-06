@@ -14,6 +14,7 @@ import { plansKeyboard, sendPixBlock, processCallback, type PlanView } from "@/l
 import { prisma } from "@/lib/db";
 import { withDbRetry, healSchema, isMissingSchema, isTransientDbError } from "@/lib/ensure-schema";
 import { maybeAudit } from "@/lib/audit";
+import { enqueueRetry } from "@/lib/retry-queue";
 import { ingestChannelPost, noteDetectedChannel, warnRegistry } from "@/lib/registry";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
@@ -38,6 +39,11 @@ function defer(p: Promise<unknown>) {
  * (chave única), então vale mesmo entre instâncias diferentes. Em caso de dúvida (erro no banco) processa.
  */
 const seenUpdates = new Set<string>();
+async function unclaimUpdate(botId: string | undefined, updateId: number): Promise<void> {
+  seenUpdates.delete(`upd:${botId || "p"}:${updateId}`);
+  await prisma.setting.deleteMany({ where: { key: `upd:${botId || "p"}:${updateId}` } }).catch(() => {});
+}
+
 async function claimUpdate(botId: string | undefined, updateId: number): Promise<boolean> {
   const key = `upd:${botId || "p"}:${updateId}`;
   if (seenUpdates.has(key)) return false;
@@ -198,7 +204,7 @@ async function sendMedia(token: string, chatId: string | number, media: MediaOut
   await warnRegistry(botId, "media-send", `Falha ao enviar mídia ao lead: ${errors.join(" | ").slice(0, 300)}`);
 }
 
-async function sendReply(
+export async function sendReply(
   token: string,
   chatId: string | number,
   text: string,
@@ -221,8 +227,7 @@ async function sendReply(
 
   // PIX: um único bloco (texto + código copiável + botões). Sem texto extra, sem mídia.
   if (pixCode) {
-    await typing(token, chatId);
-    await sleep(rand(900, 1400));
+    await typeFor(token, chatId, Math.min(3500, typingMs(Math.min(text.length, 120), true))); // "digitando…" como quem escreve o Pix
     await sendPixBlock(call, chatId, text, pixCode, paymentId);
     return;
   }
@@ -361,13 +366,16 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
       } catch (err) {
         const m = err instanceof Error ? err.message : String(err);
         await systemLog("error", "webhook.start", m, { lead: leadKey });
-        try {
-          // Falha no /start: o lead nunca vê erro. Recebe a saudação e o erro fica só no log (SHOW_ERR=1 mostra no chat).
-          await tgApi(token, "sendMessage", {
-            chat_id: chatId,
-            text: ["Oi, que bom te ver por aqui 😘 já já te respondo, me manda um oi?", "Oii, chegou na hora 😏 me dá só um segundo e manda um oi", "Ei 🔥 já tô aqui, me manda um oi que eu te respondo"][Math.floor(Math.random() * 3)] + errTag(m),
-          });
-        } catch {}
+        const queued = await enqueueRetry(`${botId || "primary"}:${update.update_id}`, {
+          kind: "start", botId: botId || null, chatId: String(chatId), telegramUserId: String(from.id), text: "/start",
+          username: from.username, firstName: from.first_name, lastName: from.last_name,
+          defaultSpecialist: bot?.defaultSpecialist, languageCode: from.language_code, isPremium: !!from.is_premium,
+        }, m).catch(() => false);
+        if (!queued) {
+          // nem a fila gravou (banco fora): devolve 503 e libera o update para o Telegram reentregar até estabilizar
+          await unclaimUpdate(botId, update.update_id);
+          return NextResponse.json({ ok: false, error: "queue_unavailable" }, { status: 503 });
+        }
       }
       return NextResponse.json({ ok: true, ms: Date.now() - started });
     }
@@ -399,12 +407,16 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
       } catch (err) {
         const m = err instanceof Error ? err.message : String(err);
         await systemLog("error", "webhook.text", m, { lead: leadKey });
-        try {
-          const soft = /gemini|api key|quota|429|timeout/i.test(m)
-            ? "Tive um probleminha técnico rapidinho... me manda de novo que eu te respondo?"
-            : "Travou aqui. Me manda de novo?";
-          await tgApi(token, "sendMessage", { chat_id: chatId, text: soft + errTag(m) });
-        } catch {}
+        // Falhou: entra na fila e o cron responde em instantes (o lead não vê erro nem precisa reenviar)
+        const queued = await enqueueRetry(`${botId || "primary"}:${update.update_id}`, {
+          kind: "text", botId: botId || null, chatId: String(chatId), telegramUserId: String(from.id), text,
+          username: from.username, firstName: from.first_name, lastName: from.last_name,
+          defaultSpecialist: bot?.defaultSpecialist, languageCode: from.language_code, isPremium: !!from.is_premium,
+        }, m).catch(() => false);
+        if (!queued) {
+          await unclaimUpdate(botId, update.update_id);
+          return NextResponse.json({ ok: false, error: "queue_unavailable" }, { status: 503 });
+        }
       }
       return NextResponse.json({ ok: true, ms: Date.now() - started });
     }

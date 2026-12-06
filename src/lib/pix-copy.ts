@@ -6,6 +6,7 @@
 import { prisma } from "./db";
 import { getPersona, type SpecialistKey } from "./agents";
 import { generateWithPersona } from "./gemini";
+import { humanizeText, repeatsRecent } from "./humanize";
 import { normalizePixCode } from "./payment";
 import { MEDIA_ASK } from "./cognitive";
 import { HOT_STYLE } from "./hot-style";
@@ -106,7 +107,10 @@ Responda apenas com a mensagem.`;
     .trim();
   if (!text || text.length > 260) return null;
   if (/000201|https?:\/\/|R\$|\d+\s*%/i.test(text)) return null; // IA tentou colocar código/valor/link: descarta
-  return text;
+  const clean = humanizeText(text, { leadName: i.displayName, maxChars: 260 });
+  const recentBot = rows.filter((m) => m.role === "assistant").slice(0, 4).map((m) => m.content);
+  if (!clean || repeatsRecent(clean, recentBot, 0.75)) return null; // igual ao que o bot já disse: tenta de novo / usa outro texto
+  return clean;
 }
 
 /**
@@ -128,10 +132,12 @@ export async function makePixParts(i: PixCopyInput, opts: { ai: boolean }): Prom
 
   let lead: string | null = null;
   if (opts.ai) {
-    try {
-      lead = await aiIntro(i, lastUser);
-    } catch {
-      lead = null;
+    for (let attempt = 0; attempt < 2 && !lead; attempt++) {
+      try {
+        lead = await aiIntro(i, lastUser);
+      } catch {
+        lead = null;
+      }
     }
   }
   if (!lead) lead = fallbackIntro(i.specialistKey, name, lastUser);

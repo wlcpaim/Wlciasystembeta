@@ -14,6 +14,7 @@ import {
 } from "./cognitive";
 import { postProcessReply } from "./postprocess";
 import { humanizeText, repeatsRecent } from "./humanize";
+import { HOT_STYLE } from "./hot-style";
 import { createPaymentForLead, getPendingPayment, normalizePixCode } from "./payment";
 import { makePixParts } from "./pix-copy";
 import { registryFunnel, warnRegistry } from "./registry";
@@ -40,7 +41,7 @@ function chronological<T extends { messages: unknown[] }>(conv: T): T {
   return { ...conv, messages: [...conv.messages].reverse() };
 }
 
-const HOT_FALLBACKS = [
+export const HOT_FALLBACKS = [
   "hmm... fala de novo, travei aqui olhando você 😈",
   "ai, me distraí com a mão aqui... repete o que disse, amor",
   "kkk perdi o fio, tô muito molhada. fala de novo vai",
@@ -244,6 +245,23 @@ function buildStartReply(
   ]);
 }
 
+/** Recepção pós-/start gerada pela IA (contexto da persona + estilo HOT). Retorna null se não for HOT ou se a IA falhar/demorar. */
+async function aiStartReply(specialistKey: string, persona: any, conv: any, gender: string, displayName: string): Promise<string | null> {
+  if (specialistKey !== "hot" && specialistKey !== "linkhot") return null;
+  try {
+    const prompt = `${persona.systemPrompt}\n${HOT_STYLE}\n\n[RECEPÇÃO — PRIMEIRA MENSAGEM APÓS /START]\nO lead acabou de abrir a conversa (gênero dele: ${genderLabel(gender as any)}). Escreva a recepção em 2 a 3 balões curtos separados por LINHA EM BRANCO, tom de celular, já com provocação e clima quente, sem usar o nome dele, sem placeholders, sem preço e sem link. Termine com UMA pergunta que faça ele responder e entrar na cena. Varie a abertura a cada vez.`;
+    const raw = await Promise.race([
+      generateWithPersona(prompt, [], "/start", { botId: conv.botId ?? null, leadKey: conv.id }),
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout_start_ai")), 12_000)),
+    ]);
+    const t = humanizeText(raw, { leadName: displayName, maxChars: 420 });
+    return t.length >= 6 ? t : null;
+  } catch (e) {
+    await systemLog("warn", "start.ai", (e instanceof Error ? e.message : String(e)).slice(0, 160), { lead: conv.id }).catch(() => {});
+    return null;
+  }
+}
+
 export async function handleIncomingMessage(params: {
   telegramUserId: string;
   chatId: string;
@@ -252,6 +270,8 @@ export async function handleIncomingMessage(params: {
   firstName?: string;
   lastName?: string;
   isStart?: boolean;
+  /** reprocessamento da fila: a mensagem do lead já pode estar salva */
+  retry?: boolean;
   botId?: string | null;
   defaultSpecialist?: string;
   languageCode?: string;
@@ -307,12 +327,10 @@ export async function handleIncomingMessage(params: {
     await appendMessage(conv.id, "user", "/start");
     if (isNewLead) await registryFunnel("lead", conv);
 
-    const startText = buildStartReply(
-      specialistKey,
-      displayName,
-      gender,
-      persona.name
-    );
+    // Recepção gerada pela IA a partir da persona (HOT/LINK HOT); se falhar, usa os textos prontos
+    const startText =
+      (await aiStartReply(specialistKey, persona, conv, gender, displayName)) ||
+      buildStartReply(specialistKey, displayName, gender, persona.name);
 
     await appendMessage(conv.id, "assistant", startText);
 
@@ -340,7 +358,14 @@ export async function handleIncomingMessage(params: {
     };
   }
 
-  await appendMessage(conv.id, "user", params.text);
+  if (params.retry) {
+    // reprocessamento: se a mensagem do lead já foi salva na tentativa que falhou, não duplica
+    const lastM = conv.messages[conv.messages.length - 1];
+    if (lastM && lastM.role === "user" && lastM.content === params.text) conv.messages = conv.messages.slice(0, -1);
+    else await appendMessage(conv.id, "user", params.text);
+  } else {
+    await appendMessage(conv.id, "user", params.text);
+  }
 
   // Cada /start abre uma sessão lógica nova. O histórico anterior permanece
   // visível no painel, mas não contamina contexto, calor ou técnicas da sessão atual.
@@ -489,8 +514,7 @@ Não repita estrutura nem frases.
     // Nunca deixa o lead de pau duro esperando com "probleminha técnico": responde no clima e registra o erro.
     const em = e instanceof Error ? e.message : String(e);
     await systemLog("error", "gemini.fallback", em.slice(0, 200), { lead: conv.id }).catch(() => {});
-    if (specialistKey !== "hot" && specialistKey !== "linkhot") throw e;
-    rawReply = HOT_FALLBACKS[Math.floor(Math.random() * HOT_FALLBACKS.length)];
+    throw e; // a fila de reprocessamento (retry-queue) responde em seguida; nada de texto pronto "travei aqui"
   }
 
   const mustIncludeLink =

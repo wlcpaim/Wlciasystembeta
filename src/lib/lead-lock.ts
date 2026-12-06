@@ -59,10 +59,15 @@ export async function withLeadLock<T>(
   fn: () => Promise<T>
 ): Promise<T> {
   const release = await acquireLeadLock(leadKey);
+  let released = false;
+  const once = () => { if (!released) { released = true; release(); } };
+  // watchdog: se a execução pendurar, libera o lead após 75 s para ele nunca ficar travado
+  const wd = setTimeout(once, 75_000);
   try {
     return await fn();
   } finally {
-    release();
+    clearTimeout(wd);
+    once();
   }
 }
 

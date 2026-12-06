@@ -5,6 +5,7 @@
  */
 import { expireOldPayments } from "./payment";
 import { runRemarketing } from "./remarketing";
+import { processRetryQueue } from "./retry-queue";
 
 export async function runPeriodicJobs() {
   let expired = 0;
@@ -13,6 +14,13 @@ export async function runPeriodicJobs() {
   } catch (e) {
     console.error("expireOldPayments:", e);
   }
-  const remarketing = await runRemarketing();
-  return { expired, remarketing };
+  // respostas que falharam (IA/banco/Telegram) são reprocessadas primeiro
+  let retry: Awaited<ReturnType<typeof processRetryQueue>> | null = null;
+  try {
+    retry = await processRetryQueue();
+  } catch (e) {
+    console.error("processRetryQueue:", e);
+  }
+  const remarketing = await runRemarketing({ budgetMs: 30_000 });
+  return { expired, retry, remarketing };
 }
