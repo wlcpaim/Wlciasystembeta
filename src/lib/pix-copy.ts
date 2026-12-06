@@ -8,6 +8,7 @@ import { getPersona, type SpecialistKey } from "./agents";
 import { generateWithPersona } from "./gemini";
 import { normalizePixCode } from "./payment";
 import { MEDIA_ASK } from "./cognitive";
+import { HOT_STYLE } from "./hot-style";
 
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
@@ -46,21 +47,21 @@ function fallbackIntro(spec: string, name: string, lastUser: string): string {
     ]);
   }
   if (MEDIA_ASK.test(t)) {
-    return ptBr(pick([
-      `Prévia eu guardo pro privado${n}… lá dentro tem muito mais que uma foto 😏 Copia o código aqui embaixo que eu libero na hora`,
-      `Aqui eu não solto${n}, mas no VIP você vê tudo sem censura 😈 É só copiar o código abaixo`,
-    ]));
+    return pick([
+      `Aqui no chat eu não mostro${n}… mas lá dentro você vê tudo, sem censura, eu me tocando pra você 😈 copia o código aqui embaixo`,
+      `Quer ver de verdade${n}? Lá no VIP eu mostro tudinho 🔥 é só copiar o código aqui embaixo`,
+    ]);
   }
   if (/desconto|barato|caro|sem grana|n[aã]o tenho|menos/.test(t)) {
     return pick([
-      `Ajeitei um preço só pra você${n} 😈 Copia o código aqui embaixo e eu libero na hora`,
-      `Tá bom, fiz uma condição especial${n}… copia o código abaixo e vem comigo 😏`,
+      `Fiz um preço só pra você${n} 😈 paga o código aqui embaixo e eu te mostro tudo, bem de perto`,
+      `Tá bom, baixei pra você${n}… copia o código abaixo que eu tô doida pra te mostrar 🔥`,
     ]);
   }
   return pick([
-    `Pronto${n} 😈 O código tá aqui embaixo, é só copiar e colar no banco que eu libero na hora`,
-    `Liberei pra você${n} 🔥 Copia o código abaixo e paga rapidinho, eu te aviso assim que cair`,
-    `Fechou${n}? Então é só copiar o código aqui embaixo 😏`,
+    `Tô aqui molhada te esperando${n} 😈 copia o código aqui embaixo e vem me ver sem censura`,
+    `Paga rapidinho${n} que eu já te libero tudo, tô louca pra você me ver 🔥 o código tá aqui embaixo`,
+    `Fechou${n}? Copia o código aqui embaixo e eu te mostro tudo agora 😏`,
   ]);
 }
 
@@ -77,15 +78,16 @@ async function aiIntro(i: PixCopyInput, lastUser: string): Promise<string | null
     .filter((m) => !m.content.includes("000201")) // não devolve códigos Pix antigos para a IA
     .map((m) => ({ role: (m.role === "user" ? "user" : "model") as "user" | "model", parts: [{ text: m.content.slice(0, 400) }] }));
 
-  const task = `
+  const style = spec === "hot" || spec === "linkhot" ? `\n${HOT_STYLE}` : "";
+  const task = `${style}
 
 [TAREFA: MENSAGEM DO PIX]
 O lead vai pagar agora. Escreva SÓ a frase que acompanha o código Pix, no seu jeito de falar.
-- 1 a 2 frases curtas (no máximo 200 caracteres), português do Brasil, tom de conversa de celular.
+- 1 a 2 frases curtas (no máximo 220 caracteres), português do Brasil, tom de conversa de celular, no mesmo clima quente da conversa (explícita como o lead).
 - Responda ao que o lead disse por último ("${lastUser.slice(0, 120)}"): se pediu foto, desconto ou hesitou, mostre que leu e conduza com naturalidade.
 - Termine apontando para o código logo abaixo (ex.: "é só copiar o código aqui embaixo").
 - NÃO escreva o código Pix, valor, preço, porcentagem, link nem "R$" (o valor aparece em outra linha).
-- Sem lista, sem aspas, sem markdown, no máximo 1 emoji. Não prometa foto/vídeo. Não diga que é IA.
+- Sem lista, sem aspas, sem markdown, no máximo 2 emojis. Não prometa foto/vídeo específico.
 ${i.displayName ? `- Nome do lead: ${i.displayName} (use só se soar natural).` : ""}
 Responda apenas com a mensagem.`;
 

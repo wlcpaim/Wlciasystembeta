@@ -10,13 +10,24 @@
  * - Leitura das keys em cache curto (menos consultas ao banco por mensagem)
  */
 
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } from "@google/generative-ai";
 import { getSetting, setSetting } from "./db";
 
 // Modelos em ordem de preferência. Se um for desligado (404), o próximo é usado automaticamente.
 export const GEMINI_MODELS = ["gemini-3.5-flash", "gemini-3.1-flash-lite"];
 let modelIdx = 0;
 export const GEMINI_MODEL = GEMINI_MODELS[0];
+
+/**
+ * Nicho adulto +18 entre adultos: sem isso o Gemini bloqueia ou suaviza a resposta (o bot cai em "problema técnico").
+ * O conteúdo envolvendo menores continua bloqueado pelo próprio Google, independente destes limites.
+ */
+const SAFETY = [
+  HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+  HarmCategory.HARM_CATEGORY_HARASSMENT,
+  HarmCategory.HARM_CATEGORY_HATE_SPEECH,
+  HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
+].map((category) => ({ category, threshold: HarmBlockThreshold.BLOCK_NONE }));
 function currentModel() {
   return GEMINI_MODELS[Math.min(modelIdx, GEMINI_MODELS.length - 1)];
 }
@@ -316,6 +327,8 @@ export async function generateWithPersona(
         const model = client.getGenerativeModel({
           model: modelName,
           systemInstruction: systemPrompt,
+          safetySettings: SAFETY,
+          generationConfig: { temperature: 1.1, topP: 0.95 },
         });
         return Promise.race([
           (async () => {
@@ -337,7 +350,13 @@ export async function generateWithPersona(
         ]);
       });
 
-      const text = result.response.text();
+      let text = "";
+      try {
+        text = result.response.text();
+      } catch (e) {
+        // resposta barrada pelo filtro do Google: não é culpa da key
+        throw new Error("safety_block: " + (e instanceof Error ? e.message : String(e)).slice(0, 120));
+      }
       if (!text || !text.trim()) {
         markFailure(key, false);
         continue;
@@ -356,7 +375,8 @@ export async function generateWithPersona(
         msg.includes("resource") ||
         msg.includes("timeout_gemini");
 
-      const isInvalid = /403|401|api key not valid|api_key_invalid|permission|blocked|dormant/i.test(msg);
+      if (msg.startsWith("safety_block")) { if (attempt >= 1) break; continue; } // tenta mais uma vez; nunca marca a key como ruim
+      const isInvalid = /403|401|api key not valid|api_key_invalid|permission|dormant/i.test(msg);
       markFailure(key, isQuota, isInvalid);
       continue;
     }

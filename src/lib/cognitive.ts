@@ -298,7 +298,7 @@ export function analyzeMessage(
 
 export function buildCognitiveInstruction(cog: CognitiveResult, specialistKey: string): string {
   const lengthMap = {
-    very_short: "1 frase curta (até 2). Curta NÃO é vazia: sempre com conteúdo concreto e respondendo ao que ele disse. Nunca algo tipo 'Tão apressada assim?'.",
+    very_short: "1 frase curta (até 2), crua e com ação concreta. Curta NÃO é vazia: sempre com conteúdo concreto e respondendo ao que ele disse. Nunca algo tipo 'Tão apressada assim?'.",
     short: "1 a 3 frases. Direto, natural e com detalhe concreto.",
     medium: "Até 4 frases curtas. Quente, específico, sem enrolar.",
   };
@@ -324,7 +324,7 @@ export function buildCognitiveInstruction(cog: CognitiveResult, specialistKey: s
   if (cog.mustSell) {
     sellBlock =
       specialistKey === "hot" || specialistKey === "linkhot"
-        ? `\nOBRIGATÓRIO: conduza para a conversão. Use desejo + a oferta. Não fique só flertando.`
+        ? `\nO lead está pronto: continue DENTRO da cena, no mesmo tom sujo, e convide pro VIP/Pix a partir dela (ele vê o resto sem censura lá dentro).`
         : `\nOBRIGATÓRIO: avance a venda. Qualifique ou apresente a oferta.`;
   }
 

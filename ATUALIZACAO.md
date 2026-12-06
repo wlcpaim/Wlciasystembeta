@@ -31,3 +31,10 @@ Sem tags: categoria padrão do robô, prioridade 5. Editar a legenda atualiza a 
 
 ## Rodada 4 — horário exato do remarketing
 - 1º envio = última atividade + timeout; seguintes = envio anterior + intervalo (ancorado no horário programado, sem acumular atraso). Precisão ±30 s (cron de 1 min). Simulado: timeout 2 min / loop 2 min → envios a cada 120 s.
+
+## Rodada 5 — nicho +18 explícito
+- `hot-style.ts`: estilo explícito e humanizado (1ª pessoa/presente, sem eufemismo, vocabulário do lead, minúsculas/"kkk"/"tô"), usado no atendimento, na frase do Pix e no remarketing (HOT e LINK HOT).
+- Fallbacks do Pix mais diretos. A persona salva no painel continua valendo; o estilo vem por cima.
+- Rodada 6: MODO PUTARIA no hot-style (conduz a cena, palavrão liberado, venda no auge).
+- Rodada 7: balões com tempo de digitação proporcional (mín 1,8s, máx 7s, 'digitando' contínuo), máx 3 balões, pausa entre eles, mídia com atraso; HOT_STYLE: tesão como produto, venda só quando ele pedir/no auge.
+- Rodada 8 (auditoria): Gemini com safetySettings BLOCK_NONE (adulto) + temperatura 1.1; bloqueio de segurança não invalida mais a key; falha da IA responde em personagem (não 'probleminha técnico'); regra de venda do motor cognitivo não corta mais o clima.

@@ -39,6 +39,13 @@ function chronological<T extends { messages: unknown[] }>(conv: T): T {
   return { ...conv, messages: [...conv.messages].reverse() };
 }
 
+const HOT_FALLBACKS = [
+  "hmm... fala de novo, travei aqui olhando você 😈",
+  "ai, me distraí com a mão aqui... repete o que disse, amor",
+  "kkk perdi o fio, tô muito molhada. fala de novo vai",
+  "espera, a net caiu aqui. me conta de novo o que você quer que eu faça",
+];
+
 export async function getOrCreateConversation(
   telegramUserId: string,
   chatId: string,
@@ -469,12 +476,21 @@ Não repita estrutura nem frases.
   if (specialistKey === "hot" || specialistKey === "linkhot") {
     dynamicContext += "\n" + HOT_STYLE;  }
 
-  const rawReply = await generateWithPersona(
-    persona.systemPrompt + dynamicContext,
-    history,
-    params.text,
-    { botId: conv.botId ?? params.botId ?? null, leadKey: conv.id }
-  );
+  let rawReply: string;
+  try {
+    rawReply = await generateWithPersona(
+      persona.systemPrompt + dynamicContext,
+      history,
+      params.text,
+      { botId: conv.botId ?? params.botId ?? null, leadKey: conv.id }
+    );
+  } catch (e) {
+    // Nunca deixa o lead de pau duro esperando com "probleminha técnico": responde no clima e registra o erro.
+    const em = e instanceof Error ? e.message : String(e);
+    await systemLog("error", "gemini.fallback", em.slice(0, 200), { lead: conv.id }).catch(() => {});
+    if (specialistKey !== "hot" && specialistKey !== "linkhot") throw e;
+    rawReply = HOT_FALLBACKS[Math.floor(Math.random() * HOT_FALLBACKS.length)];
+  }
 
   const mustIncludeLink =
     cog.mustSell &&

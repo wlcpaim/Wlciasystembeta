@@ -81,12 +81,12 @@ async function tgApi(token: string, method: string, body: Record<string, unknown
 
 function splitMessage(text: string): string[] {
   const cleaned = (text || "").trim();
-  if (cleaned.length <= 140) return [cleaned];
+  if (cleaned.length <= 190) return [cleaned];
   const sentences = cleaned.split(/(?<=[.!?…])\s+/);
   const chunks: string[] = [];
   let current = "";
   for (const s of sentences) {
-    if ((current + " " + s).trim().length > 155) {
+    if ((current + " " + s).trim().length > 200) {
       if (current) chunks.push(current.trim());
       current = s;
     } else {
@@ -94,7 +94,26 @@ function splitMessage(text: string): string[] {
     }
   }
   if (current.trim()) chunks.push(current.trim());
+  // no máximo 3 balões: junta o excedente no último
+  while (chunks.length > 3) { const last = chunks.pop()!; chunks[chunks.length - 1] += " " + last; }
   return chunks.length ? chunks : [cleaned];
+}
+
+/** Tempo de "digitando…" de quem escreve no celular: ~55 ms por letra, com variação, mín. 1,8 s e máx. 7 s. */
+function typingMs(len: number, first: boolean): number {
+  const base = (first ? 1400 : 1100) + len * rand(45, 70);
+  return Math.round(Math.min(7000, Math.max(1800, base)));
+}
+
+/** Mantém o "digitando…" aceso (o Telegram apaga a cada ~5 s) durante toda a espera. */
+async function typeFor(token: string, chatId: string | number, ms: number, action = "typing") {
+  let left = ms;
+  while (left > 0) {
+    await typing(token, chatId, action);
+    const step = Math.min(left, 4000);
+    await sleep(step);
+    left -= step;
+  }
 }
 
 type MediaOut = {
@@ -154,7 +173,7 @@ async function sendMedia(token: string, chatId: string | number, media: MediaOut
   }
 
   await typing(token, chatId, isVideo || isAnim ? "upload_video" : "upload_photo");
-  await sleep(rand(700, 1200));
+  await sleep(rand(1800, 3200));
 
   const errors: string[] = [];
   for (const v of via) {
@@ -218,13 +237,8 @@ async function sendReply(
   }
 
   for (let i = 0; i < parts.length; i++) {
-    await typing(token, chatId);
-    if (opts?.isStart) {
-      // tempo de "digitação" proporcional ao tamanho; a 1ª fala é a mais lenta
-      await sleep(Math.min(3200, (i === 0 ? 1500 : 1000) + parts[i].length * rand(28, 45)));
-    } else {
-      await sleep(i === 0 ? rand(1200, 1900) : rand(450, 800));
-    }
+    if (i > 0) await sleep(rand(600, 1500)); // respiro entre um balão e outro (pausa pra "pensar")
+    await typeFor(token, chatId, typingMs(parts[i].length, i === 0));
     await tgApi(token, "sendMessage", { chat_id: chatId, text: parts[i], disable_web_page_preview: true });
   }
 
