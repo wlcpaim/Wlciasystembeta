@@ -92,7 +92,7 @@ const GREET = ["oi", "olá", "ola", "eae", "e aí", "e ai", "bom dia", "boa tard
 
 /** Pedido explícito de foto/vídeo/prévia ("fotinha", "manda uma foto sua", "brinde", "mostra aí"...) */
 export const MEDIA_ASK =
-  /\b(foto|fotos|fotinha|fotinhas|selfie|imagem|imagens|v[ií]deo|v[ií]deos|videozinho|pr[eé]via|amostra|brinde|nude|nudes|pelad[ao]|mostra|mostrar)\b|deixa\s+eu\s+ver|quero\s+ver|me\s+mostra|ver\s+voc[eê]/i;
+  /\b(foto|fotos|fotinha|fotinhas|selfie|imagem|imagens|v[ií]deo|v[ií]deos|videozinho|pr[eé]via|amostra|brinde|nude|nudes|pelad[ao]|mostra|mostrar)\b|deixa\s+eu\s+ver|quero\s+ver|me\s+mostra|ver\s+voc[eê]|\bvai\s+(me\s+)?mand(a|ar)\b/i;
 
 export function detectMediaAsk(text: string): { asked: boolean; kind: "photo" | "video" | "any" } {
   if (!MEDIA_ASK.test(text)) return { asked: false, kind: "any" };
@@ -100,6 +100,10 @@ export function detectMediaAsk(text: string): { asked: boolean; kind: "photo" | 
   if (/fot(o|inh)|selfie|imagem|nude|pelad/i.test(text)) return { asked: true, kind: "photo" };
   return { asked: true, kind: "any" };
 }
+
+/** "me passa o vip", "manda o link", "quero entrar", "como entro": quer comprar/entrar */
+export const ACCESS_ASK =
+  /\b(passa|manda|envia|libera|cad[eê]|onde|qual|como)\b.{0,18}\b(vip|link|acesso|grupo|privado|pack|entrar|assinar|pagar)\b|\b(quero|vou|bora)\s+(entrar|assinar|pagar|comprar)\b|\bpassa\s+((o|seu|teu)\s+)?pix\b/i;
 
 function containsAny(text: string, list: string[]) {
   return list.some((w) => text.includes(w));
@@ -162,7 +166,7 @@ export function analyzeMessage(
     strategy = "handle_objection";
     technique = pickTechnique("objection_trust", techniquesUsed);
     notes.push("Desconfiança → prova social / empatia.");
-  } else if (containsAny(text, READY)) {
+  } else if (containsAny(text, READY) || ACCESS_ASK.test(text)) {
     intent = "ready_to_buy";
     strategy = "close";
     technique = pickTechnique("ready_to_buy", techniquesUsed);
@@ -294,9 +298,9 @@ export function analyzeMessage(
 
 export function buildCognitiveInstruction(cog: CognitiveResult, specialistKey: string): string {
   const lengthMap = {
-    very_short: "MÁXIMO 1 frase curta. Pode ser só provocação + emoji. Nada de texto longo.",
-    short: "1 a 2 frases. Direto e natural.",
-    medium: "No máximo 3 frases. Prefira concisão.",
+    very_short: "1 frase curta (até 2). Curta NÃO é vazia: sempre com conteúdo concreto e respondendo ao que ele disse. Nunca algo tipo 'Tão apressada assim?'.",
+    short: "1 a 3 frases. Direto, natural e com detalhe concreto.",
+    medium: "Até 4 frases curtas. Quente, específico, sem enrolar.",
   };
 
   const techniqueGuide: Record<Technique, string> = {

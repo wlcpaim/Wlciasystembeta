@@ -136,6 +136,18 @@ export async function postRegistry(botId: string | null | undefined, text: strin
   }
 }
 
+/** Aviso operacional no canal (no máximo 1 a cada `minutes` por chave) — ex.: mídia que não saiu. Nunca lança. */
+export async function warnRegistry(botId: string | null | undefined, key: string, text: string, minutes = 10) {
+  try {
+    if (!(await getRegistryCfg(botId))) return;
+    const k = `reg:warn:${botKey(botId)}:${key}`;
+    const last = Number((await getSetting(k)) || 0);
+    if (Date.now() - last < minutes * 60_000) return;
+    await setSetting(k, String(Date.now()));
+    await postRegistry(botId, `⚠️ ${text}`);
+  } catch {}
+}
+
 // ---------------------------------------------------------------- mídia
 
 type ParsedCaption = { spec: string; priority: number; label: string; caption: string };

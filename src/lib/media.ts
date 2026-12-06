@@ -8,10 +8,20 @@ export type MediaKind = "photo" | "video" | "any";
  * Antes: janela fixa de ±1 de prioridade e, se vazia, pegava a de MENOR prioridade (sempre a mesma).
  * Agora: a prioridade mais próxima do calor, preferindo o tipo pedido (foto/vídeo), com sorteio entre empates.
  */
-export async function pickMedia(specialistKey: string, heatLevel: number, excludeIds: string[] = [], kind: MediaKind = "any") {
-  const all = await prisma.media.findMany({
-    where: { specialistKey, isActive: true, ...(excludeIds.length ? { id: { notIn: excludeIds } } : {}) },
-  });
+export async function pickMedia(
+  specialistKey: string | string[],
+  heatLevel: number,
+  excludeIds: string[] = [],
+  kind: MediaKind = "any",
+  /** Último recurso: qualquer mídia ativa deste robô (qualquer categoria/fluxo) */
+  anyOfBot?: string | null
+) {
+  const keys = Array.isArray(specialistKey) ? specialistKey : [specialistKey];
+  const notIn = excludeIds.length ? { id: { notIn: excludeIds } } : {};
+  let all = await prisma.media.findMany({ where: { specialistKey: { in: keys }, isActive: true, ...notIn } });
+  if (all.length === 0 && anyOfBot) {
+    all = await prisma.media.findMany({ where: { specialistKey: { contains: `@${anyOfBot}` }, isActive: true, ...notIn } });
+  }
   const usable = all.filter((m) => m.fileId || m.localPath || (m.channelId && m.channelMsgId));
   if (usable.length === 0) return null;
   const scored = usable
@@ -24,6 +34,13 @@ export async function pickMedia(specialistKey: string, heatLevel: number, exclud
 }
 
 /** Compat: nome antigo */
+/** Quantas mídias ativas existem nas chaves/robô (diagnóstico) */
+export async function countMedia(keys: string[], anyOfBot?: string | null) {
+  const inKeys = await prisma.media.count({ where: { specialistKey: { in: keys }, isActive: true } });
+  const inBot = anyOfBot ? await prisma.media.count({ where: { specialistKey: { contains: `@${anyOfBot}` }, isActive: true } }) : 0;
+  return { inKeys, inBot };
+}
+
 export async function getBestMediaForHeat(specialistKey: string, heatLevel: number, excludeIds: string[] = []) {
   return pickMedia(specialistKey, heatLevel, excludeIds, "any");
 }

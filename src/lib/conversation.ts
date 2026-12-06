@@ -2,8 +2,9 @@ import { prisma } from "./db";
 import { ensureSchemaOnce, isSchemaError, withDbRetry } from "./ensure-schema";
 import { generateWithPersona } from "./gemini";
 import { getPersona, getActiveSpecialistKey, SpecialistKey } from "./agents";
-import { pickMedia } from "./media";
-import { runtimeKey } from "./scope";
+import { pickMedia, countMedia } from "./media";
+import { detectMediaAsk } from "./cognitive";
+import { runtimeKey, activeScope, cfgKey } from "./scope";
 import {
   analyzeMessage,
   buildCognitiveInstruction,
@@ -14,7 +15,8 @@ import {
 import { postProcessReply } from "./postprocess";
 import { createPaymentForLead, getPendingPayment, normalizePixCode } from "./payment";
 import { makePixParts } from "./pix-copy";
-import { registryFunnel } from "./registry";
+import { registryFunnel, warnRegistry } from "./registry";
+import { systemLog } from "./system-log";
 import { getSalesCfg } from "./sales";
 import { listActivePlanButtons, buildPlansIntro, type PlanView } from "./plan-buttons";
 import { getSentMediaIds } from "./delivery";
@@ -429,18 +431,51 @@ Não repita estrutura nem frases.
 
   // Mídia: decidida ANTES da IA (ela precisa saber se vai mandar algo para não prometer o que não tem)
   const rk = await runtimeKey(specialistKey, conv.botId);
+  // Procura a mídia em TODAS as chaves possíveis (fluxo ativo, robô, base) e, se nada, em qualquer mídia do robô.
+  // Antes só olhava a chave do contêiner; se o clone da config falhasse, caía na base vazia e "tinha foto cadastrada e não enviava".
+  const scopeNow = await activeScope(conv.botId);
+  const mediaKeys = Array.from(new Set([rk, ...(scopeNow ? [cfgKey(specialistKey, scopeNow)] : []), ...(conv.botId ? [cfgKey(specialistKey, conv.botId)] : []), specialistKey]));
+  const FREE_MEDIA_PER_LEAD = 1; // prévia grátis: 1 por lead; depois disso só no VIP (Pix)
+  let freeLimitReached = false;
   let mediaPick: Awaited<ReturnType<typeof pickMedia>> = null;
   if (cog.askedMedia || cog.shouldSendMedia || (newHeat >= 4 && Math.random() < newHeat * 0.07)) {
     try {
-      mediaPick = await pickMedia(rk, newHeat, await getSentMediaIds(conv.id), cog.askedMedia ? cog.mediaKind : "any");
+      const sent = await getSentMediaIds(conv.id);
+      freeLimitReached = sent.length >= FREE_MEDIA_PER_LEAD;
+      if (!(cog.askedMedia && freeLimitReached)) {
+        mediaPick = await pickMedia(mediaKeys, newHeat, sent, cog.askedMedia ? cog.mediaKind : "any", conv.botId);
+      }
+      if (!mediaPick && cog.askedMedia && !freeLimitReached) {
+        const c = await countMedia(mediaKeys, conv.botId);
+        const why = c.inKeys + c.inBot === 0 ? "nenhuma mídia cadastrada para este robô/categoria" : `todas as ${c.inKeys + c.inBot} mídia(s) já foram enviadas a este lead`;
+        await systemLog("warn", "media.pick", `Lead pediu mídia e nada foi enviado: ${why}. Chaves: ${mediaKeys.join(", ")}`, { botId: conv.botId || "main" });
+        if (c.inKeys + c.inBot === 0) await warnRegistry(conv.botId, "media-none", `Lead pediu foto/vídeo mas não há mídia cadastrada (categoria ${specialistKey.toUpperCase()}). Poste no canal com #${specialistKey} p5 Nome.`);
+      }
     } catch (e) {
       console.error("pickMedia:", e);
+      await systemLog("error", "media.pick", e instanceof Error ? e.message : String(e)).catch(() => {});
     }
   }
   if (cog.askedMedia) {
-    dynamicContext += mediaPick
+    dynamicContext += freeLimitReached && !mediaPick
+      ? `\n[MÍDIA] Você JÁ mandou uma prévia grátis para ele. NÃO mande mais nem prometa. Responda quente ao que ele disse, diga que o resto, sem censura, é só lá dentro do VIP, e pergunte se manda o Pix agora.\n`
+      : mediaPick
       ? `\n[MÍDIA] O lead pediu foto/vídeo. Você VAI enviar ${mediaPick.type === "photo" ? "uma foto" : "um vídeo"} logo depois desta mensagem. Escreva só 1 frase curta e provocante apresentando (ex.: um gostinho), sem dizer que não pode, sem falar de preço e sem descrever o conteúdo.\n`
       : `\n[MÍDIA] O lead pediu foto/vídeo, mas você NÃO tem nada para enviar agora. NÃO prometa mandar. Provoque e leve para o VIP, onde fica o conteúdo completo.\n`;
+  }
+
+  // Estilo de venda (HOT/LINK HOT): prioridade sobre a persona gravada, que costuma sair fraca/evasiva
+  if (specialistKey === "hot" || specialistKey === "linkhot") {
+    dynamicContext += `
+
+[ESTILO DE VENDA — PRIORIDADE MÁXIMA]
+- Você é mulher real no celular, safada e DIRETA. Espelhe o nível do lead: se ele fala sacanagem explícita, responda no mesmo nível, com linguagem crua e detalhe concreto (cena, sensação, cheiro, gosto, som, o que você faz). Nada de metáfora vaga nem frase de vendedora.
+- Responda PRIMEIRO exatamente o que ele disse ou perguntou (se perguntou se você gosta de algo, diga que sim e como). PROIBIDO desviar com frases vazias ("você é apressado", "tão ansioso assim?", "duvido que aguenta") ou devolver só pergunta.
+- Fale como no WhatsApp: "tô", "tá", "pra", "kkk" às vezes. 1 a 3 frases. Não comece sempre pelo nome dele e não repita estrutura nem a mesma saída ("só no VIP") duas vezes seguidas.
+- Cada resposta sobe um degrau: deixa ele mais quente e termina com um gancho que leve ao próximo passo (ver, entrar, pagar).
+- Quando ele já está quente (pede pra ver, pede o VIP, fala em bater uma, repete o pedido) PARE de enrolar: diga que lá dentro ele vê tudo sem censura e feche perguntando se manda o Pix agora. Nunca mande ele "procurar o link no perfil".
+- Não invente preço nem link.
+`;
   }
 
   const rawReply = await generateWithPersona(
@@ -480,10 +515,13 @@ Não repita estrutura nem frases.
   // Lead condicionou ("sem foto sem pix", "manda foto antes") e há mídia para enviar: entrega a mídia primeiro,
   // em vez de empurrar um Pix com desconto maior.
   const mediaGate = !!mediaPick && cog.askedMedia && cog.intent !== "ready_to_buy" && cog.intent !== "ask_price";
+  // Lead quente que já pediu para ver 3x (ou 2x sem ter mídia para mandar) deve ir para o Pix, não ficar sendo enrolado
+  const recentAsks = (conv.messages || []).filter((m) => m.role === "user").slice(-8).filter((m) => detectMediaAsk(m.content).asked).length + (cog.askedMedia ? 1 : 0);
+  const repeatedAsk = newHeat >= 5 && (recentAsks >= 3 || (recentAsks >= 2 && !mediaPick));
   const shouldCreatePix =
     !isLinkOnlyMode &&
     !mediaGate &&
-    (explicitBuy ||
+    (explicitBuy || repeatedAsk ||
       (cog.mustSell &&
         userMsgCount >= 5 &&
         newHeat >= 6 &&

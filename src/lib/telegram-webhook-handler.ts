@@ -14,7 +14,7 @@ import { plansKeyboard, sendPixBlock, processCallback, type PlanView } from "@/l
 import { prisma } from "@/lib/db";
 import { withDbRetry, healSchema, isMissingSchema, isTransientDbError } from "@/lib/ensure-schema";
 import { maybeAudit } from "@/lib/audit";
-import { ingestChannelPost, noteDetectedChannel } from "@/lib/registry";
+import { ingestChannelPost, noteDetectedChannel, warnRegistry } from "@/lib/registry";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 export const dynamic = "force-dynamic";
@@ -176,6 +176,7 @@ async function sendMedia(token: string, chatId: string | number, media: MediaOut
   }
   if (conversationId) await appendMediaEvent(conversationId, "sent", media.type, { caption: media.caption, mediaId: media.mediaId, status: "failed" });
   await systemLog("warn", "webhook.media", errors.join(" | ").slice(0, 480), { mediaId: media.mediaId });
+  await warnRegistry(botId, "media-send", `Falha ao enviar mídia ao lead: ${errors.join(" | ").slice(0, 300)}`);
 }
 
 async function sendReply(
