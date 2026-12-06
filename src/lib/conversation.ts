@@ -13,6 +13,7 @@ import {
   Technique,
 } from "./cognitive";
 import { postProcessReply } from "./postprocess";
+import { humanizeText, repeatsRecent } from "./humanize";
 import { createPaymentForLead, getPendingPayment, normalizePixCode } from "./payment";
 import { makePixParts } from "./pix-copy";
 import { registryFunnel, warnRegistry } from "./registry";
@@ -409,7 +410,7 @@ Especialista: ${specialistKey.toUpperCase()}
   if (displayName) {
     dynamicContext += `
 [USO DO NOME]
-Use o nome "${displayName}" de forma natural e esparsa (não em toda mensagem). 
+NÃO use o nome do lead nas respostas (nem placeholders como {nome}). 
 Trate de acordo com o gênero (${genderLabel(gender)}).
 `;
   }
@@ -507,6 +508,15 @@ Não repita estrutura nem frases.
     offer?.link,
     lastAssistantMsg?.content
   );
+  // Motor de humanização: sem marcadores/nome/tom de atendente; registra repetição do que o bot já disse
+  {
+    const recentBot = [...conv.messages].filter((m) => m.role === "assistant").slice(-5).map((m) => String(m.content));
+    const cleaned = humanizeText(finalReply, { leadName: displayName, maxChars: 600 });
+    if (cleaned) finalReply = cleaned;
+    if (repeatsRecent(finalReply, recentBot, 0.8)) {
+      await systemLog("warn", "humanize", "resposta muito parecida com anterior do bot", { lead: conv.id }).catch(() => {});
+    }
+  }
 
   // ===== GERAÇÃO DE PIX INTELIGENTE =====
   // LINK HOT prioriza o link do evento; PIX só se o lead pedir preço/pagamento
@@ -517,7 +527,7 @@ Não repita estrutura nem frases.
   const explicitBuy =
     cog.intent === "ready_to_buy" ||
     cog.intent === "ask_price" ||
-    /\b(quanto|preço|preco|valor|pix|pagar|comprar|assinar)\b/i.test(params.text);
+    /\b(quanto\s+(custa|fica|sai|cobra|[ée]\s+(o\s+)?(valor|pre[cç]o|vip|acesso|pack|plano))|pre[cç]o|valor|pix|pagar|comprar|assinar)\b/i.test(params.text);
   // Só gera PIX se: pediu preço/compra OU (já conversou o bastante + heat alto + mustSell)
   // Lead condicionou ("sem foto sem pix", "manda foto antes") e há mídia para enviar: entrega a mídia primeiro,
   // em vez de empurrar um Pix com desconto maior.

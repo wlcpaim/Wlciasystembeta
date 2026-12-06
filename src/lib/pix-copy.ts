@@ -88,7 +88,7 @@ O lead vai pagar agora. Escreva SÓ a frase que acompanha o código Pix, no seu 
 - Termine apontando para o código logo abaixo (ex.: "é só copiar o código aqui embaixo").
 - NÃO escreva o código Pix, valor, preço, porcentagem, link nem "R$" (o valor aparece em outra linha).
 - Sem lista, sem aspas, sem markdown, no máximo 2 emojis. Não prometa foto/vídeo específico.
-${i.displayName ? `- Nome do lead: ${i.displayName} (use só se soar natural).` : ""}
+- Não use o nome do lead nem placeholders como {nome}.
 Responda apenas com a mensagem.`;
 
   const raw = await Promise.race([
@@ -115,7 +115,7 @@ Responda apenas com a mensagem.`;
  */
 export async function makePixParts(i: PixCopyInput, opts: { ai: boolean }): Promise<{ intro: string; pixCode: string }> {
   const code = normalizePixCode(i.pixCode);
-  const name = (i.displayName || "").trim();
+  const name = ""; // sem nome do lead nas mensagens
 
   let lastUser = "";
   try {

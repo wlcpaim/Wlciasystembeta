@@ -291,7 +291,7 @@ export function buildPixParts(opts: {
   timeoutMinutes: number;
   specialistKey: string;
 }): { intro: string; pixCode: string } {
-  const name = opts.displayName ? ` ${opts.displayName}` : "";
+  const name = ""; // sem nome do lead nas mensagens
   const value = opts.amount.toLocaleString("pt-BR", {
     style: "currency",
     currency: "BRL",

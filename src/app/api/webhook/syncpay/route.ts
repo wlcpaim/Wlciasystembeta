@@ -15,6 +15,12 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: NextRequest) {
   try {
+    // Segredo opcional: defina SYNCPAY_WEBHOOK_SECRET e use .../api/webhook/syncpay?secret=SEU_SEGREDO (evita "pago" forjado)
+    const secret = process.env.SYNCPAY_WEBHOOK_SECRET;
+    if (secret) {
+      const got = new URL(req.url).searchParams.get("secret") || req.headers.get("x-webhook-secret");
+      if (got !== secret) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+    }
     const body = await req.json().catch(() => ({}));
 
     // Aceita vários formatos comuns de payload
@@ -30,13 +36,16 @@ export async function POST(req: NextRequest) {
       body.status || body.event || body.type || body.data?.status || ""
     ).toLowerCase();
 
+    // "unpaid", "not_paid", "unconfirmed", "failed"... NÃO podem contar como pago (antes "includes('paid')" liberava o acesso)
+    const negative = /(^|[^a-z])(un|not|non)[_\s-]?(paid|completed|approved|confirmed)|pending|waiting|expired|cancel|refund|fail|denied|reject/.test(status);
     const isPaid =
-      status.includes("paid") ||
-      status.includes("completed") ||
-      status.includes("approved") ||
-      status.includes("confirmed") ||
-      status === "success" ||
-      body.paid === true;
+      !negative &&
+      (status.includes("paid") ||
+        status.includes("completed") ||
+        status.includes("approved") ||
+        status.includes("confirmed") ||
+        status === "success" ||
+        body.paid === true);
 
     if (!identifier) {
       console.log("Webhook SyncPay sem identifier:", JSON.stringify(body).slice(0, 300));
@@ -73,7 +82,7 @@ export async function POST(req: NextRequest) {
     const msgs: string[] = items.length
       ? items.map((d) => [d.text, d.link].filter((x) => x && x.trim()).join("\n\n"))
       : [[cfg.deliveryText || "Pagamento confirmado! Aqui está o seu acesso:", cfg.deliveryLink].filter(Boolean).join("\n\n")];
-    if (name) msgs[0] = `Pronto, ${name}! 🔥\n\n${msgs[0]}`;
+    msgs[0] = `Pronto! 🔥\n\n${msgs[0]}`;
     const deliveryText = msgs.join("\n\n");
 
     // Envia no Telegram
