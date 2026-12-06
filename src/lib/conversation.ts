@@ -15,6 +15,8 @@ import {
 import { postProcessReply } from "./postprocess";
 import { humanizeText, repeatsRecent } from "./humanize";
 import { HOT_STYLE } from "./hot-style";
+import { cognitiveHotReply } from "./cognitive-hot-store";
+import { COG_AFTER_FAILS } from "./cognitive-hot";
 import { createPaymentForLead, getPendingPayment, normalizePixCode } from "./payment";
 import { makePixParts } from "./pix-copy";
 import { registryFunnel, warnRegistry } from "./registry";
@@ -272,6 +274,8 @@ export async function handleIncomingMessage(params: {
   isStart?: boolean;
   /** reprocessamento da fila: a mensagem do lead já pode estar salva */
   retry?: boolean;
+  /** quantas vezes a IA já falhou para esta mensagem (a partir de COG_AFTER_FAILS o Cognitive HOT assume) */
+  failedAttempts?: number;
   botId?: string | null;
   defaultSpecialist?: string;
   languageCode?: string;
@@ -514,7 +518,17 @@ Não repita estrutura nem frases.
     // Nunca deixa o lead de pau duro esperando com "probleminha técnico": responde no clima e registra o erro.
     const em = e instanceof Error ? e.message : String(e);
     await systemLog("error", "gemini.fallback", em.slice(0, 200), { lead: conv.id }).catch(() => {});
-    throw e; // a fila de reprocessamento (retry-queue) responde em seguida; nada de texto pronto "travei aqui"
+    // IA falhou várias vezes seguidas: o bloco Cognitive HOT assume (árvore de contexto) para manter o atendimento fluindo.
+    // Antes disso (ou fora do nicho HOT) a mensagem volta para a fila de reprocessamento, sem texto de erro para o lead.
+    if ((specialistKey === "hot" || specialistKey === "linkhot") && (params.failedAttempts ?? 0) >= COG_AFTER_FAILS) {
+      const recentBot = [...conv.messages].filter((m) => m.role === "assistant").slice(-5).map((m) => String(m.content));
+      rawReply = await cognitiveHotReply(conv.botId ?? null, {
+        intent: cog.intent, heat: newHeat, mustSell: cog.mustSell, technique: cog.technique, recentBot, leadName: displayName, leadText: params.text,
+      });
+      await systemLog("warn", "cognitive-hot", `assumiu após ${params.failedAttempts} falha(s) da IA (intent=${cog.intent}, heat=${newHeat})`, { lead: conv.id }).catch(() => {});
+    } else {
+      throw e;
+    }
   }
 
   const mustIncludeLink =

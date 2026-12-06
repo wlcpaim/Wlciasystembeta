@@ -66,7 +66,9 @@ function CutEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targe
 const nodeTypes = { ia: IaNode };
 const edgeTypes = { cut: CutEdge };
 const nodeBox = { background: "#1a1a1a", border: "2px solid #333", borderRadius: 12, color: "#ececec", padding: 12, minWidth: 140, fontWeight: 500 };
-const EXTRA_NODES = ["Pix", "Entrega", "Remarketing"];
+const EXTRA_NODES = ["Cognitive HOT", "Pix", "Remarketing", "Entrega"];
+const cogStyle = { ...nodeBox, border: "2px solid #d946ef" };
+const nodeStyleFor = (label: string) => (label === "Cognitive HOT" ? cogStyle : nodeBox);
 
 const initialNodes: Node[] = [
   {
@@ -101,12 +103,46 @@ const initialNodes: Node[] = [
   },
 ];
 
-const initialEdges: Edge[] = [];
+const chain = [
+  { id: "cog", label: "Cognitive HOT", x: 720, style: cogStyle },
+  { id: "remk", label: "Remarketing", x: 1020, style: nodeBox },
+  { id: "entrega", label: "Entrega", x: 1320, style: nodeBox },
+];
+for (const c of chain) initialNodes.push({ id: c.id, position: { x: c.x, y: 180 }, data: { label: c.label }, style: c.style });
+const edgeStyle = { stroke: "#10a37f", strokeWidth: 2 };
+const initialEdges: Edge[] = [["start", "ia"], ["ia", "cog"], ["cog", "remk"], ["remk", "entrega"]].map(([source, target]) => ({
+  id: `e-${source}-${target}`, source, target, type: "cut", animated: true, style: edgeStyle, markerEnd: { type: MarkerType.ArrowClosed, color: "#10a37f" },
+}));
 
 function N8nInner() {
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
   const [saved, setSaved] = useState(false);
+  const [treeOpen, setTreeOpen] = useState(false);
+  const [treeText, setTreeText] = useState("");
+  const [treeMsg, setTreeMsg] = useState("");
+
+  async function openTree() {
+    setTreeMsg("");
+    try {
+      const r = await fetch("/api/cognitive-hot");
+      const d = await r.json();
+      const hasCustom = d?.custom && Object.keys(d.custom).length > 0;
+      setTreeText(JSON.stringify(hasCustom ? d.custom : d.defaults, null, 2));
+    } catch {
+      setTreeText("{}");
+    }
+    setTreeOpen(true);
+  }
+  async function saveTree() {
+    try {
+      const tree = JSON.parse(treeText);
+      const r = await fetch("/api/cognitive-hot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tree }) });
+      setTreeMsg(r.ok ? "Árvore salva ✓" : "Não foi possível salvar");
+    } catch {
+      setTreeMsg("JSON inválido");
+    }
+  }
 
   useEffect(() => {
     async function load() {
@@ -143,7 +179,7 @@ function N8nInner() {
   );
 
   function addNode(label: string) {
-    setNodes((ns) => [...ns, { id: `n${Date.now().toString(36)}`, position: { x: 700, y: 80 + ns.length * 70 }, data: { label }, style: nodeBox }]);
+    setNodes((ns) => [...ns, { id: `n${Date.now().toString(36)}`, position: { x: 700, y: 80 + ns.length * 70 }, data: { label }, style: nodeStyleFor(label) }]);
   }
 
   async function saveFlow() {
@@ -173,7 +209,7 @@ function N8nInner() {
           </Link>
           <div className="min-w-0">
             <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">Fluxo de automação</h1>
-            <p className="hidden text-xs text-grok-muted sm:block">Início → IA</p>
+            <p className="hidden text-xs text-grok-muted sm:block">Início → IA → Cognitive HOT → Remarketing → Entrega</p>
           </div>
         </div>
         <button
@@ -186,10 +222,25 @@ function N8nInner() {
 
       <div className="flex flex-wrap items-center gap-2 border-b border-ink-700 px-4 py-2 md:px-8">
         <div className="min-w-[220px] flex-1"><FlowSelect /></div>
+        <button onClick={openTree} className="rounded-lg border border-fuchsia-500 bg-ink-900 px-2.5 py-1.5 text-xs text-fuchsia-300">Árvore Cognitive HOT</button>
         {EXTRA_NODES.map((l) => (
           <button key={l} onClick={() => addNode(l)} className="rounded-lg border border-ink-700 bg-ink-900 px-2.5 py-1.5 text-xs text-grok-text">＋ {l}</button>
         ))}
       </div>
+
+      {treeOpen && (
+        <div className="border-b border-ink-700 bg-ink-900 px-4 py-3 md:px-8">
+          <p className="mb-2 text-xs text-grok-muted">
+            Assume quando a IA falha várias vezes. Formato: intenção → fria/morna/quente (cold/warm/hot) → react (reação), pull (puxada) e close (fechamento). Suas linhas têm prioridade sobre o padrão.
+          </p>
+          <textarea value={treeText} onChange={(e) => setTreeText(e.target.value)} spellCheck={false} className="h-56 w-full rounded-lg border border-ink-700 bg-ink-950 p-2 font-mono text-xs text-grok-text" />
+          <div className="mt-2 flex items-center gap-2">
+            <button onClick={saveTree} className="rounded-lg bg-grok-accent px-3 py-1.5 text-xs font-medium text-white">Salvar árvore</button>
+            <button onClick={() => setTreeOpen(false)} className="rounded-lg border border-ink-700 px-3 py-1.5 text-xs text-grok-text">Fechar</button>
+            <span className="text-xs text-grok-muted">{treeMsg}</span>
+          </div>
+        </div>
+      )}
 
       <div className="flex-1">
         <ReactFlow
@@ -210,6 +261,7 @@ function N8nInner() {
             nodeColor={(n) => {
               if (n.id === "start") return "#10a37f";
               if (n.id === "ia") return "#f43f5e";
+              if (n.id === "cog") return "#d946ef";
               return "#333";
             }}
             maskColor="rgba(0,0,0,0.7)"

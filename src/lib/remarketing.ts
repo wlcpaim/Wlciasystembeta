@@ -12,6 +12,7 @@ import { ensureSchemaOnce, isSchemaError } from "./ensure-schema";
 import { setLeadBlocked } from "./conversation";
 import { getPersona } from "./agents";
 import { generateWithPersona } from "./gemini";
+import { cognitiveHotReply } from "./cognitive-hot-store";
 import { humanizeText, repeatsRecent, typingDelayMs, stripNamePlaceholders } from "./humanize";
 import type { SpecialistKey } from "./agents";
 
@@ -116,6 +117,12 @@ async function composeText(conv: any, cfg: RemarketingCfg, n: number, name: stri
   for (let i = 0; i < 2; i++) {
     const t = humanizeText(await aiText(conv, hints, recent), { leadName: name });
     if (t && !repeatsRecent(t, recent)) return t;
+  }
+  // IA sem resposta nova: o Cognitive HOT escreve a partir do contexto (calor/etapa) em vez de pular o envio
+  const spec = conv.specialistKey || "hot";
+  if (spec === "hot" || spec === "linkhot") {
+    const t = await cognitiveHotReply(conv.botId ?? null, { intent: "remarketing", heat: conv.heatLevel || 1, recentBot: recent, leadName: name });
+    if (t) return t;
   }
   return "";
 }
