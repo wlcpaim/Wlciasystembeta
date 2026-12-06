@@ -1,8 +1,0 @@
-/* Styles scoped to the viewer: safe to include in an existing project. */
-:root { --cs-floor-surface: oklch(.64 .025 80); }
-html.cs-page, .cs-page body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
-.cs-page #cenario { width: 100%; height: 100vh; height: 100dvh; }
-.cs-stage { position: relative; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; isolation: isolate; background-color: var(--cs-floor-surface); background-repeat: repeat; touch-action: none; cursor: grab; }
-.cs-stage:active { cursor: grabbing; }
-.cs-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
-.cs-object { position: absolute; display: block; overflow: hidden; pointer-events: none; }
