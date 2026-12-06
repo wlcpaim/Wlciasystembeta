@@ -1,136 +1,143 @@
-TBOT$Workers.dev
+# WlcBot Official 11
 
-🚀 PLATAFORMA DE CONVERSÃO E ATENDIMENTO VIP +18
+Sistema de vendas no Telegram com agentes de IA, múltiplas chaves Gemini, PIX SyncPay e gestão de leads.
 
-1. Conceito do projeto
+## Stack e deploy
 
-Sistema profissional de atendimento automatizado com inteligência artificial, desenvolvido para converter leads adultos previamente qualificados em clientes VIP.
+- Next.js 15 + React 19
+- Prisma ORM 6.19 com PostgreSQL
+- Supabase PostgreSQL e Storage
+- Cloudflare Workers via OpenNext (não usar o adaptador legado `@cloudflare/next-on-pages`)
+- Runner Telegram em processo separado (VPS/serviço persistente)
 
-A plataforma atua exclusivamente na etapa pós-captação, recebendo leads provenientes de fontes externas e conduzindo todo o processo de atendimento, relacionamento, negociação, conversão e liberação VIP.
+## Configuração local
 
-2. Origem dos leads — Operação externa
+```bash
+npm install
+cp .env.example .env
+# Preencha DATABASE_URL com a senha real do PostgreSQL Supabase.
+# Preencha SUPABASE_SERVICE_ROLE_KEY para habilitar upload de mídia.
+npm run db:generate
+npm run db:migrate
+npm run dev
+```
 
-A divulgação e captação NÃO fazem parte deste projeto.
+O arquivo `.env` nunca deve ser enviado ao Git. A `SUPABASE_SERVICE_ROLE_KEY` e a senha PostgreSQL são segredos de servidor.
 
-São realizadas por estruturas independentes, utilizando:
+## Supabase
 
-- Tráfego pago.
-- Divulgação orgânica.
-- Campanhas externas.
-- Estratégias avançadas de aquisição.
-- Identificação e segmentação de público.
-- Qualificação avançada de leads maiores de 18 anos.
+1. Abra o projeto `dafaaqwlaqvwntevhjhp` no Supabase.
+2. Em **Project Settings → Database**, copie a connection string PostgreSQL e substitua `YOUR_DATABASE_PASSWORD` em `DATABASE_URL`.
+3. Aplique as migrations versionadas com `npx prisma migrate deploy`.
+4. Em **Storage**, crie um bucket público chamado `wlc-media` (ou altere `SUPABASE_STORAGE_BUCKET`).
+5. Em **Project Settings → API**, copie a `service_role` key para `SUPABASE_SERVICE_ROLE_KEY`. Ela é somente servidor e nunca pode receber prefixo `NEXT_PUBLIC_`.
 
-Regra fundamental: somente leads previamente qualificados como +18 são encaminhados ao bot.
+A `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` fornecida é usada pelos helpers SSR/browser. A aplicação mantém o Prisma como camada principal de acesso aos dados; não foi feita uma reescrita de todas as consultas para Supabase JS.
 
-O sistema de aquisição é totalmente independente da arquitetura deste projeto.
+## Migração do banco atual
 
-3. Entrada no bot — Início imediato
+O projeto recebido continha um único `prisma/schema.prisma` usando SQLite. Ele foi convertido para PostgreSQL e a migration inicial está em `prisma/migrations/20261201000000_init_postgresql/`.
 
-Ao receber um lead qualificado, o bot inicia imediatamente o atendimento.
+Se já houver dados no `dev.db`, exporte-os e migre-os antes de apontar a aplicação para produção. `prisma migrate deploy` cria a estrutura, mas não copia automaticamente os dados do SQLite.
 
-Não existe dentro do projeto:
+## Cloudflare Workers
 
-- Captação de tráfego.
-- Campanhas publicitárias.
-- Formulários de qualificação.
-- Repetição da verificação de idade.
-- Etapas desnecessárias antes da conversa.
+Este projeto usa Next.js com APIs dinâmicas, Prisma e dependências Node. Para preservar essas funcionalidades, o alvo configurado é **Cloudflare Workers com OpenNext**, não um Pages estático nem o adaptador legado `@cloudflare/next-on-pages`.
 
-O primeiro contato já é direcionado à experiência de atendimento.
+```bash
+npm run preview
+npm run deploy
+```
 
-4. Atendimento inteligente e humanizado
+Configure no Worker, em **Settings → Variables and Secrets**:
 
-Agentes especializados em atendimento adulto, relacionamento e conversão comercial.
+- `DATABASE_URL` — secret com a connection string PostgreSQL Supabase.
+- `NEXT_PUBLIC_SUPABASE_URL` — URL do projeto (já declarada como variável pública no `wrangler.jsonc`).
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` — publishable key (já declarada como variável pública no `wrangler.jsonc`).
+- `SUPABASE_SERVICE_ROLE_KEY` — secret de servidor para Storage.
+- `SUPABASE_STORAGE_BUCKET` — `wlc-media` (já declarado no `wrangler.jsonc`).
 
-Características:
+Para builds executados em CI, cadastre também as duas variáveis `NEXT_PUBLIC_*` no ambiente de build, pois o Next.js incorpora variáveis públicas no bundle durante a compilação.
+- As demais chaves de Gemini/SyncPay conforme os módulos usados.
 
-- Conversação natural e personalizada.
-- Linguagem adaptada ao nicho.
-- Atendimento adulto explícito, dentro dos limites legais e das políticas aplicáveis.
-- Personalidades configuráveis.
-- Contexto e memória de conversação.
-- Psicologia comportamental aplicada à comunicação e vendas.
-- Identificação de interesses e intenção de compra.
-- Argumentação comercial avançada.
-- Tratamento de objeções.
-- Atendimento contínuo e contextualizado.
+Também é possível cadastrar segredos via Wrangler:
 
-5. Estratégia de conversão
+```bash
+npx wrangler secret put DATABASE_URL
+npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+```
 
-O agente conduz naturalmente o relacionamento comercial.
+## Cenário da landing (Cenário Studio → landing)
 
-Fluxo:
+A landing (`/`) é o cenário isométrico criado no **Cenário Studio** (projeto `wallacebuilderiso`) ligado a dados reais de `/api/cenario`.
 
-1. Recepção imediata do lead.
-2. Início da interação personalizada.
-3. Identificação de interesses.
-4. Apresentação da experiência e dos benefícios.
-5. Construção de relacionamento.
-6. Apresentação da oferta.
-7. Conversão em cliente.
+```bash
+# 1. No Cenário Studio: Compartilhar → Abrir e baixar página → "Baixar página" (ZIP). Extraia numa pasta.
+# 2. Na landing:
+npm run cenario:install -- ./pasta-extraida   # copia scene-data.json + assets para public/cenario e valida
+npm run cenario:check                         # confere PNGs, papéis do cenário, conexão e rota de dados
+```
 
-6. Sistema VIP
+- `public/cenario/scene-data.json` (formatVersion 2) leva o cenário completo e o bloco `connection` (`endpoint`, `pollMs`, `retryMs`, `pauseWhenHidden`).
+- A landing mostra o status "Ao vivo / Reconectando… / Modo demonstração" e a receita em tempo real.
+- `/cenario/` serve também a página standalone exportada (com `connector.js`, mesma conexão).
+- Formato antigo (v1) continua funcionando; o instalador exige a página v2 do Studio atualizado.
 
-Após a confirmação do pagamento:
+## Bot do Telegram (duas formas)
 
-- Validação automática da transação.
-- Identificação do comprador.
-- Liberação automática do acesso VIP.
-- Controle de permissões.
-- Gerenciamento de assinaturas.
-- Histórico de pagamentos.
-- Controle de expiração e renovação.
+### 1. Webhook no Cloudflare (recomendado para deploy)
 
-Apenas clientes com pagamento confirmado recebem acesso VIP.
+Após o deploy:
 
-7. Arquitetura de agentes
+1. Vá em `/configurar` → cole e **Conecte** o token do BotFather.
+2. Clique em **Ativar Webhook**.
 
-Cada agente deve ser altamente especializado em seu respectivo nicho.
+Isso registra `https://SEU_DOMINIO/api/telegram/webhook` no Telegram.
+Mensagens (`/start`, texto, mídia) passam a ser processadas pelo Worker.
 
-Configurações:
+Endpoint manual:
+```bash
+curl -X POST https://SEU_DOMINIO/api/telegram/set-webhook
+```
 
-- Personalidade própria.
-- Instruções especializadas.
-- Base de conhecimento independente.
-- Contexto persistente.
-- Linguagem personalizada.
-- Estratégias comerciais específicas.
-- Respostas naturais e contextualizadas.
-- Integração com ferramentas e automações.
+#### Keepalive 24h (reconecta sozinho a cada 1 min)
 
-8. Engenharia e otimização
+O endpoint `/api/telegram/keepalive` verifica se o webhook está online e reconecta se necessário.
 
-Arquitetura profissional priorizando:
+**Opção mais fácil (sem servidor):**  
+Crie um job em [cron-job.org](https://cron-job.org) (grátis) apontando:
 
-- Consumo mínimo de tokens.
-- Baixa latência.
-- Respostas objetivas.
-- Modularidade.
-- Escalabilidade.
-- Alta disponibilidade.
-- Processamento eficiente.
-- Controle de custos.
-- Segurança e privacidade.
+- URL: `https://SEU_DOMINIO/api/telegram/keepalive`
+- Intervalo: a cada 1 minuto
+- Método: GET
 
-9. Indicadores administrativos
+**Ou script local/VPS:**
+```bash
+* * * * * node /caminho/scripts/keep-bot-alive.mjs https://SEU_DOMINIO
+```
 
-- Leads recebidos.
-- Atendimentos iniciados.
-- Conversas em andamento.
-- Taxa de conversão.
-- Vendas concluídas.
-- Receita gerada.
-- Clientes VIP ativos.
-- Assinaturas e renovações.
-- Desempenho dos agentes.
+### 2. Runner com polling (VPS / serviço persistente)
 
-10. Objetivo final
+Necessário se você quiser **follow-ups automáticos** e expiração periódica de PIX em background.
 
-Criar uma máquina profissional de atendimento e conversão comercial baseada em inteligência artificial, recebendo leads já qualificados e transformando oportunidades em clientes VIP.
+```bash
+npm run bot
+```
 
-FLUXO OFICIAL:
+O runner remove o webhook automaticamente e usa long-polling.
+A API web e o runner compartilham o mesmo PostgreSQL.
 
-LEAD QUALIFICADO EXTERNAMENTE → ENTRADA NO BOT → ATENDIMENTO IA → RELACIONAMENTO → OFERTA → VENDA → PAGAMENTO → ACESSO VIP
+### SyncPay (PIX)
 
-Importante: captação, divulgação e qualificação de idade são operações externas e não fazem parte deste projeto.
+Campos obrigatórios da API (`name`, `document/CPF`, `email`, `phone`) são preenchidos automaticamente com dados fictícios válidos.  
+Não é necessário pedir CPF/e-mail/telefone ao lead. Basta ter `client_id` + `client_secret` salvos no painel.
+
+O webhook de pagamento fica em `/api/webhook/syncpay` e usa a URL pública salva ao ativar o webhook do Telegram.
+
+## Armazenamento de mídia
+
+Uploads novos são enviados ao Supabase Storage e a URL pública é salva no campo `Media.localPath`. O runner envia a URL ao Telegram. Registros antigos que apontam para `public/uploads` continuam sendo legados locais e precisam ser enviados ao Storage se forem necessários no ambiente de produção.
+
+## Mais bancos/esquemas
+
+O ZIP recebido contém apenas um schema Prisma (SQLite), não nove arquivos ou nove schemas independentes. A migration incluída cobre somente os modelos encontrados nesse arquivo. Os demais oito schemas precisam ser enviados para que sejam integrados sem inventar tabelas nem misturar estruturas.

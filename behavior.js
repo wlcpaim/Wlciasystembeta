@@ -1,4 +1,6 @@
-/* Motor de comportamento (teste): lead entra -> agente vai até ele -> frente a frente -> diálogo -> timeout -> ambos andam aleatório.
+/* Motor de comportamento v3: Lead spawna no Spawn Point -> caminha até recepção (path inteligente, sem atravessar assets) ->
+ * saudação do bot -> se responder vai até o bot, senta, diálogo -> timeout vai pro sofá/TV -> reply/remarketing volta mesa ->
+ * pagamento -> escada -> VIP. Porta=portal, escada=andar. Depth por Y. Transparência de andares + botão olho.
  * Os "personas" do cenário são os LADOS de um mesmo personagem; aqui cada lado vira um frame do ator.
  * API: SceneBehavior.start() | .stop() | .state() | .config   (URL: ?fast=3 acelera, ?auto=1 inicia sozinho)
  */

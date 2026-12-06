@@ -100,6 +100,35 @@
   document.getElementById('zoom-reset').addEventListener('click', fit);
   window.addEventListener('resize', fit);
 
+
+  // Registra obstáculos dos assets para path inteligente (não atravessar)
+  if (window.SceneEngine && window.SceneEngine.registerObstacle) {
+    for (const item of data.layers) {
+      if (item.category === 'asset' || !item.category) {
+        window.SceneEngine.registerObstacle({
+          x: item.left, y: item.top + item.height * 0.55,
+          w: item.width, h: item.height * 0.35,
+          floor: item.floor || 0
+        });
+      }
+    }
+  }
+  // Botão olho: ativa/desativa transparência de andares inferiores
+  (function(){
+    var btn = document.createElement('button');
+    btn.id = 'floor-eye';
+    btn.title = 'Transparência de andares';
+    btn.textContent = '👁';
+    btn.style.cssText = 'position:fixed;top:12px;right:12px;z-index:99998;width:44px;height:44px;border-radius:12px;border:none;background:rgba(10,12,10,.85);color:#fff;font-size:20px;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.35)';
+    btn.onclick = function(){
+      if (!window.SceneEngine) return;
+      var on = !window.SceneEngine.isFloorTransparent();
+      window.SceneEngine.setFloorTransparent(on);
+      btn.style.opacity = on ? '1' : '0.5';
+    };
+    document.body.appendChild(btn);
+  })();
+
   // Preloader + checker
   const sources = Array.from(new Set(data.layers.map(l => l.src)));
   let done = 0; const failed = [];
