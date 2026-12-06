@@ -13,8 +13,6 @@ const ROBOTIC_PHRASES = [
   "com certeza posso",
   "vou te ajudar",
   "minha função é",
-  "sou uma ia",
-  "como inteligência artificial",
   "posso te auxiliar",
   "em que posso ser útil",
   "estou à disposição",

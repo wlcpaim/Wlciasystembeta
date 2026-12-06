@@ -208,8 +208,8 @@ function buildStartReply(
   gender: string,
   personaName: string
 ): string {
-  const n = displayName ? ` ${displayName}` : "";
-  const nc = displayName ? `, ${displayName}` : "";
+  const n = ""; // sem nome do lead na saudação (mais natural)
+  const nc = "";
   const first = personaName.split(" ")[0];
 
   if (specialistKey === "freefire") {

@@ -365,7 +365,7 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
           // Falha no /start: o lead nunca vê erro. Recebe a saudação e o erro fica só no log (SHOW_ERR=1 mostra no chat).
           await tgApi(token, "sendMessage", {
             chat_id: chatId,
-            text: (from.first_name ? `Oi ${from.first_name}, que bom te ver por aqui! 😘 Já já eu te respondo, me manda um oi?` : "Oi, que bom te ver por aqui! 😘 Já já eu te respondo, me manda um oi?") + errTag(m),
+            text: ["Oi, que bom te ver por aqui 😘 já já te respondo, me manda um oi?", "Oii, chegou na hora 😏 me dá só um segundo e manda um oi", "Ei 🔥 já tô aqui, me manda um oi que eu te respondo"][Math.floor(Math.random() * 3)] + errTag(m),
           });
         } catch {}
       }

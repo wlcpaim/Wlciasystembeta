@@ -12,6 +12,7 @@ import { ensureSchemaOnce, isSchemaError } from "./ensure-schema";
 import { setLeadBlocked } from "./conversation";
 import { getPersona } from "./agents";
 import { generateWithPersona } from "./gemini";
+import { humanizeText, repeatsRecent, typingDelayMs, stripNamePlaceholders } from "./humanize";
 import type { SpecialistKey } from "./agents";
 
 export type RemarketingCfg = {
@@ -86,7 +87,7 @@ function lastActivity(conv: any): number {
   return Math.max(lead, bot ? new Date(bot.createdAt).getTime() : 0);
 }
 
-async function aiText(conv: any, name: string): Promise<string> {
+async function aiText(conv: any, hints: string[] = [], avoid: string[] = []): Promise<string> {
   const spec = (conv.specialistKey || "hot") as SpecialistKey;
   try {
     const persona = await getPersona(spec, conv.botId ?? null);
@@ -98,14 +99,25 @@ async function aiText(conv: any, name: string): Promise<string> {
     const hotLead = (conv.heatLevel || 0) >= 5;
     const style = spec === "hot" || spec === "linkhot" ? `\n${HOT_STYLE}` : "";
     return await generateWithPersona(
-      `${persona.systemPrompt}${style}\n\n[REMARKETING — CONTINUAÇÃO DA CONVERSA]\nO lead parou de responder há ${idleMin >= 120 ? `${Math.round(idleMin / 60)} h` : `${idleMin} min`}. Calor dele: ${conv.heatLevel || 1}/10. Esta é a ${conv.followUpCount + 1}ª vez que você puxa ele de volta.\nEscreva como se a conversa seguisse naturalmente: pegue o ÚLTIMO assunto/cena do papo (o que ele disse ou o que você estava fazendo/prometendo) e continue dali, no mesmo clima e no mesmo nível de safadeza dele. ${hotLead ? "Ele estava quente: continue a cena com um detalhe novo e convide para o próximo passo (ver tudo no VIP / te mandar o Pix)." : "Reacenda o clima com um detalhe novo e uma pergunta que ele queira responder."}\n${name ? `Use o nome "${name}" só se soar natural.\n` : ""}1 a 2 frases, tom de celular. NÃO diga "sumiu", "ainda está aí?", "oi de novo" nem nada genérico; não repita nenhuma mensagem sua anterior (veja o histórico). Sem preço e sem link na mensagem.`,
+      `${persona.systemPrompt}${style}\n\n[REMARKETING — CONTINUAÇÃO DA CONVERSA]\nO lead parou de responder há ${idleMin >= 120 ? `${Math.round(idleMin / 60)} h` : `${idleMin} min`}. Calor dele: ${conv.heatLevel || 1}/10. Esta é a ${conv.followUpCount + 1}ª vez que você puxa ele de volta.\nEscreva como se a conversa seguisse naturalmente: pegue o ÚLTIMO assunto/cena do papo (o que ele disse ou o que você estava fazendo/prometendo) e continue dali, no mesmo clima e no mesmo nível de safadeza dele. ${hotLead ? "Ele estava quente: continue a cena com um detalhe novo e convide para o próximo passo (ver tudo no VIP / te mandar o Pix)." : "Reacenda o clima com um detalhe novo e uma pergunta que ele queira responder."}\nNão use o nome dele nem placeholders como {nome}.\n${hints.length ? `Ideias/argumentos do dono (NÃO copie; reescreva com suas palavras e encaixe no que o papo estava falando): ${hints.join(" | ")}\n` : ""}${avoid.length ? `Mensagens suas recentes que NÃO pode repetir nem parafrasear: ${avoid.map((h) => h.slice(0, 120)).join(" | ")}\n` : ""}1 a 2 frases, tom de celular. NÃO diga "sumiu", "ainda está aí?", "oi de novo" nem nada genérico; não repita nenhuma mensagem sua anterior (veja o histórico). Sem preço e sem link na mensagem.`,
       history,
       "[Lead sumiu. Mensagem curta de reengajamento]",
       { botId: conv.botId ?? null, leadKey: conv.id }
     );
   } catch {
-    return name ? `Oi ${name}! Ainda tem interesse? Tô por aqui 🙂` : "Oi! Ainda tem interesse? Tô por aqui 🙂";
+    return "";
   }
+}
+
+/** Gera a mensagem a partir do chat (1 retentativa se vier vazia ou repetida). Vazio = não enviar agora. */
+async function composeText(conv: any, cfg: RemarketingCfg, n: number, name: string): Promise<string> {
+  const hints = cfg.messages.length ? [cfg.messages[n % cfg.messages.length], cfg.messages[(n + 1) % cfg.messages.length]].filter((v, i, a) => a.indexOf(v) === i).map((m) => stripNamePlaceholders(m.replace(/\{nome\}/gi, ""))) : [];
+  const recent = (conv.messages || []).filter((m: any) => m.role === "assistant").slice(0, 5).map((m: any) => String(m.content));
+  for (let i = 0; i < 2; i++) {
+    const t = humanizeText(await aiText(conv, hints, recent), { leadName: name });
+    if (t && !repeatsRecent(t, recent)) return t;
+  }
+  return "";
 }
 
 /** Apaga as mensagens de remarketing vencidas */
@@ -241,8 +253,14 @@ export async function runRemarketing(opts?: { maxSends?: number; budgetMs?: numb
       const token = await tokenFor(conv.botId);
       if (!token) { await giveBack(); note(`sem token do robô ${conv.botId || "principal"}`); continue; }
       const name = conv.displayName || conv.firstName || "";
-      const custom = cfg.messages.length ? cfg.messages[n % cfg.messages.length].replace(/\{nome\}/gi, name || "") : "";
-      const text = custom || (await aiText(conv, name));
+      const text = await composeText(conv, cfg, n, name);
+      if (!text) { await giveBack(); run.failed++; note("IA não gerou mensagem nova; tenta no próximo ciclo"); continue; }
+      // ritmo humano: "digitando…" antes de enviar (curto, respeitando o orçamento do ciclo)
+      const left = budgetMs - (Date.now() - t0);
+      if (left > 12_000) {
+        await tg(token, "sendChatAction", { chat_id: conv.chatId, action: "typing" }).catch(() => {});
+        await new Promise((r) => setTimeout(r, typingDelayMs(text.length, 2500)));
+      }
 
       let res: any;
       try {
