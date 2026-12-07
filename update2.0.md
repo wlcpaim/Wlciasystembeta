@@ -32,9 +32,9 @@ Você é o engenheiro deste projeto (Next.js + Prisma + Gemini + Cloudflare/Open
 
 ## 1. ESTADO ATUAL (a IA atualiza a cada update)
 
-- **Último build entregue:** 29 (`Wlciasystembeta-BUILD-29-CONTEXTO-REAL`) — build completo ainda **não** rodado (ambiente sem rede/`node_modules`).
-- **Etapa atual:** 1 — Contexto de verdade (1.1–1.5 e 1.7 feitos; falta 1.0 build e 1.6 aceite)
-- **Próximo item:** 1.0 — Rodar build completo no ambiente do Wallace / 1.6 aceite
+- **Último build entregue:** 30 (`Wlciasystembeta-BUILD-30-FUNIL-ATIVO`) — build completo ainda **não** rodado (ambiente sem rede/`node_modules`).
+- **Etapa atual:** 2 — Primeira venda real (2.1 feito; Etapa 1 ainda aguarda 1.0 build e 1.6 aceite)
+- **Próximo item:** 1.0 — Rodar build completo no ambiente do Wallace / 1.6 aceite; depois 2.2
 - **Meta imediata:** primeira venda real (lead recebe oferta e gera Pix sem pedir preço).
 - **Bloqueios conhecidos:** zip sem `schema.prisma`/`wrangler`; IA (Gemini) falhando em parte das mensagens (causa a confirmar no log `cognitive-hot assumiu`).
 
@@ -120,7 +120,7 @@ Legenda: `[x]` feito · `[ ]` pendente · `[~]` em andamento
 - [ ] 1.6 — Aceite: nenhuma resposta fora do assunto nos casos de teste da seção 6
 
 ### ETAPA 2 — Primeira venda real
-- [ ] 2.1 — **Funil ativo:** `/start` → gancho → amostra de mídia → oferta em até ~6 mensagens, natural e sem desespero
+- [x] 2.1 — (BUILD 30, 2026-12-07; `funnel.ts` + integração em `conversation.ts`, só nicho HOT)  **Funil ativo:** `/start` → gancho → amostra de mídia → oferta em até ~6 mensagens, natural e sem desespero
 - [ ] 2.2 — **Gatilho de oferta por etapa/tempo** usando `buyingPotential` do `offer-engine.ts` (não depender do lead pedir preço)
 - [ ] 2.3 — **Objeções prontas** (caro, depois, confiança): responde e volta à oferta uma única vez
 - [ ] 2.4 — **Remarketing em 3 toques** (10 min, 2 h, 24 h) reenviando a oferta
@@ -203,3 +203,4 @@ ZIP + o update2.0.md atualizados. Respostas curtas.
 | 2026-12-07 | 27 | 1.4 | Plano B sem `Math.random`: `pickBest` pontua por repetição, ancoragem no lead (radicais), calor e tamanho; desempate por hash estável; `casualize` determinístico. Testado isolado; build completo não rodado |
 | 2026-12-07 | 28 | 1.5 | Resumo rolante extrativo em `buildContextPack` (falas antigas → resumo_lead/resumo_bot); janela recente 6+3 mantida. Build completo não rodado |
 | 2026-12-07 | 29 | 1.7 | Motor Contexto Real (`real-context.ts`): tipo da fala do lead (pergunta/resposta/afirmação) + pergunta aberta do bot no prompt; `enforceRealContext` reescreve 1x se responder pergunta só com pergunta, repetir pergunta já respondida ou fizer 2+ perguntas. Testado isolado; build completo não rodado |
+| 2026-12-07 | 30 | 2.1 | Funil ativo (`funnel.ts`): turno 3 manda amostra de mídia sozinho, turno 4–5 força oferta (Pix/planos), janela até o turno 7; não dispara em reclamação/objeção/"é IA?" nem se já houve oferta na sessão; plano B não assume esses turnos. Testado isolado; build completo não rodado |

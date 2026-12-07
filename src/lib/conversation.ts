@@ -18,6 +18,7 @@ import {
 } from "./cognitive";
 import { enforcePrecision, enforceRealContext, isGrounded as precisionGrounded } from "./precision-gate";
 import { realContextBlock } from "./real-context";
+import { funnelStep } from "./funnel";
 import { postProcessReply } from "./postprocess";
 import { humanizeText, repeatsRecent } from "./humanize";
 import { HOT_STYLE } from "./hot-style";
@@ -314,10 +315,26 @@ Não repita estrutura nem frases.
   // Antes só olhava a chave do contêiner; se o clone da config falhasse, caía na base vazia e "tinha foto cadastrada e não enviava".
   const scopeNow = await activeScope(conv.botId);
   const mediaKeys = Array.from(new Set([rk, ...(scopeNow ? [cfgKey(specialistKey, scopeNow)] : []), ...(conv.botId ? [cfgKey(specialistKey, conv.botId)] : []), specialistKey]));
+  // Funil ativo (HOT): gancho → amostra → oferta, sem depender do lead pedir
+  const PIX_OR_PLANS = /br\.gov\.bcb\.pix|(^|\n)000201|^(Escolhe o seu plano|Escolha o plano)/;
+  const sentSample = specialistKey === "hot" ? (await getSentMediaIds(conv.id).catch(() => [])) : [];
+  let funnel = funnelStep({
+    userTurns: 0, sampleSent: true, sampleAvailable: false, offerSent: true, blocked: true,
+  });
+  if (specialistKey === "hot") {
+    const mediaCount = await countMedia(mediaKeys, conv.botId).catch(() => ({ inKeys: 0, inBot: 0 }));
+    funnel = funnelStep({
+      userTurns: sessionMessages.filter((m) => m.role === "user").length + 1,
+      sampleSent: sentSample.length > 0,
+      sampleAvailable: mediaCount.inKeys + mediaCount.inBot > 0,
+      offerSent: sessionMessages.some((m) => m.role === "assistant" && PIX_OR_PLANS.test(String(m.content))),
+      blocked: isComplaint || ["complaint", "ask_ai", "objection_later", "objection_trust", "objection_other"].includes(cog.intent),
+    });
+  }
   const FREE_MEDIA_PER_LEAD = 1; // prévia grátis: 1 por lead; depois disso só no VIP (Pix)
   let freeLimitReached = false;
   let mediaPick: Awaited<ReturnType<typeof pickMedia>> = null;
-  if (cog.askedMedia || (cog.shouldSendMedia && newHeat >= 6 && cog.purchaseIntent >= 7)) {
+  if (cog.askedMedia || funnel.sendSample || (cog.shouldSendMedia && newHeat >= 6 && cog.purchaseIntent >= 7)) {
     try {
       const sent = await getSentMediaIds(conv.id);
       freeLimitReached = sent.length >= FREE_MEDIA_PER_LEAD;
@@ -371,6 +388,7 @@ Não repita estrutura nem frases.
     });
     // Contexto Real: tipo da fala do lead (pergunta/resposta) + pergunta aberta do bot
     dynamicContext += "\n" + realContextBlock(params.text, recentBotTxt[recentBotTxt.length - 1]);
+    if (funnel.hint) dynamicContext += "\n" + funnel.hint + "\n";
   }
 
   // Ordem do fluxo visual (Start → IA → Cognitive HOT, ou Start → Cognitive HOT → IA)
@@ -384,6 +402,8 @@ Não repita estrutura nem frases.
     COG_FIRST_INTENTS.includes(cog.intent) &&
     !cog.mustSell &&
     !cog.askedMedia &&
+    !funnel.sendSample &&
+    !funnel.forceOffer &&
     cog.purchaseIntent < 6;
   if (cogOwnsTurn) mediaPick = null; // texto pronto não apresenta mídia
 
@@ -522,6 +542,7 @@ Não repita estrutura nem frases.
     !mediaGate &&
     !isComplaint &&
     (explicitBuy ||
+      funnel.forceOffer ||
       (implicitAllowed &&
         (repeatedAsk ||
           (cog.mustSell &&
