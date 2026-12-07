@@ -57,6 +57,7 @@ async function probe(apiKey: string, modelIdx: number): Promise<Probe> {
 /** Testa 1 key: tenta a versão atual (ou a próxima, se estava em espera) e troca de versão até responder. */
 async function testSlot(apiKey: string, s: Slot, n: number, maxTries = 3): Promise<SlotReport> {
   const before = s.status;
+  s.upd = Date.now();
   const steps: Step[] = [];
   let idx = s.status === "waiting" ? nextModelIdx(s.modelIdx) : s.modelIdx;
   let recovered = false;

@@ -1,3 +1,12 @@
+# UPDATE — BUILD 36 AUDITORIA DOS MOTORES (2026-12-07)
+
+Divergências achadas e corrigidas:
+1. Uma chamada podia durar até ~130s por key (6 versões × 22s) e estourar o watchdog de 120s do lead → agora há ORÇAMENTO TOTAL por chamada (`budgetMs`, padrão 40s) e no máximo 2 versões por key por chamada (o robô de saúde testa as demais).
+2. Timeouts de quem chamava (precisão 6s, contexto real 6s, Pix 8s) abandonavam a chamada, mas ela seguia rodando em segundo plano gastando cota e penalizando keys → agora o `budgetMs` encerra a chamada junto e `budget_exhausted` NUNCA penaliza a key.
+3. Reescritas (precisão/contexto real) rodavam mesmo com todas as APIs fora, e sobre respostas já prontas do Cognitive HOT → agora são puladas (`aiAvailable()` e `usedCog`).
+4. Estado de saúde (cron × atendimento) podia se sobrescrever → merge por slot (`upd`), vence a alteração mais recente.
+5. Orçamentos: /start IA 25s, remarketing 12s, audit 30s, Pix 8s.
+
 # UPDATE — BUILD 35 UMA API POR /START (2026-12-07)
 
 - Cada /start gera um `startId` (ST-…) e reserva a API usada há MAIS tempo (LRU), de forma atômica no Postgres (`FOR UPDATE SKIP LOCKED`): /starts simultâneos pegam APIs diferentes.

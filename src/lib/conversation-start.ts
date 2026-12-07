@@ -60,7 +60,7 @@ async function aiStartReply(
     const prompt = `${persona.systemPrompt}\n${HOT_STYLE}\n\n[RECEPÇÃO — PRIMEIRA MENSAGEM APÓS /START]\nLead adulto acabou de abrir o chat. Escreva UMA mensagem extremamente curta e natural (1 frase no máximo), como mulher real que acabou de ver a notificação: exemplos de tom "Oi bb", "Ei gato", "Oi tudo bem?", "Oi…". Sem venda, sem preço, sem link, sem nome, sem placeholders, sem pergunta de conteúdo. Varie.`;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const raw = await Promise.race([
-      generateWithPersona(prompt, [], "/start", { botId: conv.botId ?? null, leadKey: conv.id }),
+      generateWithPersona(prompt, [], "/start", { botId: conv.botId ?? null, leadKey: conv.id, budgetMs: 25_000 }),
       new Promise<never>((_, rej) => {
         timer = setTimeout(() => rej(new Error("timeout_start_ai")), 28_000);
       }),

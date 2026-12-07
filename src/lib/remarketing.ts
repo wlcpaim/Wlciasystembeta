@@ -103,7 +103,7 @@ async function aiText(conv: any, hints: string[] = [], avoid: string[] = []): Pr
       `${persona.systemPrompt}${style}\n\n[REMARKETING — CONTINUAÇÃO DA CONVERSA]\nO lead parou de responder há ${idleMin >= 120 ? `${Math.round(idleMin / 60)} h` : `${idleMin} min`}. Calor dele: ${conv.heatLevel || 1}/10. Esta é a ${conv.followUpCount + 1}ª vez que você puxa ele de volta.\nEscreva como se a conversa seguisse naturalmente: pegue o ÚLTIMO assunto/cena do papo (o que ele disse ou o que você estava fazendo/prometendo) e continue dali, no mesmo clima e no mesmo nível de safadeza dele. ${hotLead ? "Ele estava quente: continue a cena com um detalhe novo e convide para o próximo passo (ver tudo no VIP / te mandar o Pix)." : "Reacenda o clima com um detalhe novo e uma pergunta que ele queira responder."}\nNão use o nome dele nem placeholders como {nome}.\n${hints.length ? `Ideias/argumentos do dono (NÃO copie; reescreva com suas palavras e encaixe no que o papo estava falando): ${hints.join(" | ")}\n` : ""}${avoid.length ? `Mensagens suas recentes que NÃO pode repetir nem parafrasear: ${avoid.map((h) => h.slice(0, 120)).join(" | ")}\n` : ""}1 a 2 frases, tom de celular. NÃO diga "sumiu", "ainda está aí?", "oi de novo" nem nada genérico; não repita nenhuma mensagem sua anterior (veja o histórico). Sem preço e sem link na mensagem.`,
       history,
       "[Lead sumiu. Mensagem curta de reengajamento]",
-      { botId: conv.botId ?? null, leadKey: conv.id }
+      { botId: conv.botId ?? null, leadKey: conv.id, budgetMs: 12_000 }
     );
   } catch {
     return "";

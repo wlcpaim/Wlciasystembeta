@@ -27,6 +27,8 @@ export type Slot = {
   lastCheckAt?: number;
   lastMs?: number;
   waitingSince?: number;
+  /** última alteração (merge entre instâncias: vence o mais recente) */
+  upd?: number;
 };
 
 export const STABLE_OKS = 3;
@@ -74,9 +76,16 @@ export async function loadSlots(force = false): Promise<Record<string, Slot>> {
 }
 
 export async function saveSlots(map: Record<string, Slot>): Promise<void> {
-  cache = { at: Date.now(), map };
   try {
-    await setSetting(KEY, JSON.stringify(map));
+    // merge por slot: cron e atendimento gravam o mesmo JSON; vence a alteração mais recente (evita sobrescrever o outro)
+    let fresh: Record<string, Slot> = {};
+    try { const raw = await getSetting(KEY); fresh = raw ? JSON.parse(raw) : {}; } catch { /* sem leitura: grava o nosso */ }
+    const merged: Record<string, Slot> = { ...fresh };
+    for (const id of Object.keys(map)) {
+      if (!fresh[id] || (map[id].upd || 0) >= (fresh[id].upd || 0)) merged[id] = map[id];
+    }
+    cache = { at: Date.now(), map: merged };
+    await setSetting(KEY, JSON.stringify(merged));
   } catch {
     /* estado é best-effort: nunca derruba o atendimento */
   }
@@ -103,6 +112,7 @@ export async function reportSuccess(apiKey: string, modelIdx: number): Promise<v
   const id = slotId(apiKey);
   const s = map[id] || newSlot(id);
   if (s.status === "ok" && s.fails === 0 && s.modelIdx === modelIdx && map[id]) return;
+  s.upd = Date.now();
   s.status = "ok";
   s.fails = 0;
   s.okStreak = 0;
@@ -119,6 +129,7 @@ export async function reportFailure(apiKey: string, errMsg: string, opts?: { all
   const map = await loadSlots();
   const id = slotId(apiKey);
   const s = map[id] || newSlot(id);
+  s.upd = Date.now();
   s.fails += 1;
   s.lastError = String(errMsg).slice(0, 140);
   s.lastKind = kind;

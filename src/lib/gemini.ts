@@ -43,10 +43,10 @@ function isModelRetryable(msg: string) {
 }
 
 /** Roda a chamada a partir da versão `startIdx` (a da key); se 404/429/503, tenta a próxima versão. Devolve também a versão que respondeu. */
-async function withModelFallback<T>(run: (model: string) => Promise<T>, startIdx = modelIdx): Promise<{ value: T; idx: number }> {
+async function withModelFallback<T>(run: (model: string) => Promise<T>, startIdx = modelIdx, maxModels = GEMINI_MODELS.length): Promise<{ value: T; idx: number }> {
   let lastErr: unknown = null;
   const first = Math.min(Math.max(startIdx, 0), GEMINI_MODELS.length - 1);
-  for (let step = 0; step < GEMINI_MODELS.length; step++) {
+  for (let step = 0; step < Math.min(maxModels, GEMINI_MODELS.length); step++) {
     const i = (first + step) % GEMINI_MODELS.length; // dá a volta na lista: toda versão é tentada uma vez
     try {
       return { value: await run(GEMINI_MODELS[i]), idx: i };
@@ -81,6 +81,8 @@ const INVALID_COOLDOWN_MS = 10 * 60_000; // key recusada (403/401/inválida): n�
 const MAX_ATTEMPTS = 6; // mais tentativas para cobrir keys + modelos free
 const POOL_TTL_MS = 30_000;
 const MAX_FAILURES_BEFORE_COOLDOWN = 2;
+const DEFAULT_BUDGET_MS = 40_000; // orçamento TOTAL de uma chamada (todas as keys/versões) — abaixo do watchdog do lead (120s)
+const MODELS_PER_KEY = 2; // versões tentadas por key numa chamada; o robô de saúde cuida das demais
 const PER_ATTEMPT_TIMEOUT_MS = 22_000; // 22s por tentativa → orçamento total ~2-3 min com fallbacks antes de cog
 
 function getHealth(key: string): KeyHealth {
@@ -353,8 +355,9 @@ export async function generateWithPersona(
   systemPrompt: string,
   history: { role: "user" | "model"; parts: { text: string }[] }[],
   userMessage: string,
-  opts?: { botId?: string | null; leadKey?: string }
+  opts?: { botId?: string | null; leadKey?: string; budgetMs?: number }
 ): Promise<string> {
+  const deadline = Date.now() + (opts?.budgetMs ?? DEFAULT_BUDGET_MS);
   const keys = await getKeyOrder(opts?.botId, opts?.leadKey ? `${opts.botId || ""}:${opts.leadKey}` : undefined);
   if (keys.length === 0) {
     throw new Error("Nenhuma Gemini API Key disponível");
@@ -371,6 +374,10 @@ export async function generateWithPersona(
 
   for (let attempt = 0; attempt < Math.min(keys.length, MAX_ATTEMPTS); attempt++) {
     const key = keys[attempt];
+    if (deadline - Date.now() < 1_500) {
+      lastError = new Error("budget_exhausted"); // quem chamou já desistiu: não gasta mais cota nem culpa a key
+      break;
+    }
     try {
       const client = new GoogleGenerativeAI(key);
 
@@ -394,18 +401,21 @@ export async function generateWithPersona(
           safetySettings: SAFETY,
           generationConfig: { temperature: 0.8, topP: 0.95 },
         });
+        const left = deadline - Date.now();
+        if (left < 1_500) throw new Error("budget_exhausted");
+        const limit = Math.min(PER_ATTEMPT_TIMEOUT_MS, left);
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
           return await Promise.race([
             model.startChat({ history: turns }).sendMessage(userMessage),
             new Promise<never>((_, reject) => {
-              timer = setTimeout(() => reject(new Error("timeout_gemini")), PER_ATTEMPT_TIMEOUT_MS);
+              timer = setTimeout(() => reject(new Error(limit < PER_ATTEMPT_TIMEOUT_MS ? "budget_exhausted" : "timeout_gemini")), limit);
             }),
           ]);
         } finally {
           clearTimeout(timer);
         }
-      }, startIdx);
+      }, startIdx, MODELS_PER_KEY);
 
       let text = "";
       try {
@@ -435,6 +445,7 @@ export async function generateWithPersona(
         msg.includes("resource") ||
         msg.includes("timeout_gemini");
 
+      if (msg.includes("budget_exhausted")) break; // não é falha da key
       if (msg.startsWith("safety_block")) { if (attempt >= 1) break; continue; } // tenta mais uma vez; nunca marca a key como ruim
       const isInvalid = /403|401|api key not valid|api_key_invalid|permission|dormant/i.test(msg);
       markFailure(key, isQuota, isInvalid);
@@ -444,6 +455,18 @@ export async function generateWithPersona(
   }
 
   throw lastError || new Error("Todas as APIs Gemini falharam momentaneamente");
+}
+
+/** Há alguma API em condição de responder agora? (evita reescritas/chamadas inúteis quando tudo está fora) */
+export async function aiAvailable(): Promise<boolean> {
+  try {
+    const keys = await getKeyOrder(null);
+    if (!keys.length) return false;
+    const slots = await loadSlots();
+    return keys.some((k) => isAvailable(k) && (!slots[slotId(k)] || inRotation(slots[slotId(k)])));
+  } catch {
+    return true;
+  }
 }
 
 /** Status detalhado para painel / logs (keys + modelos free usados) */

@@ -2,7 +2,7 @@
  * Precision Gate — garante que a resposta ancora no que o lead disse.
  * Se falhar o teste de âncora, reescreve 1x com prompt cirúrgico.
  */
-import { generateWithPersona } from "./gemini";
+import { generateWithPersona, aiAvailable } from "./gemini";
 import { humanizeText } from "./humanize";
 import { systemLog } from "./system-log";
 import { isMediaAsk, isAskAi } from "./intent";
@@ -93,6 +93,7 @@ export async function enforcePrecision(opts: {
 }): Promise<string> {
   const { reply, leadText, systemPrompt, botId, leadKey, leadName } = opts;
   if (isGrounded(reply, leadText)) return reply;
+  if (!(await aiAvailable())) return reply; // todas as APIs fora: não gasta tempo numa reescrita que não vai acontecer
 
   try {
     const prompt =
@@ -101,7 +102,7 @@ export async function enforcePrecision(opts: {
       REWRITE_PROMPT.replace("{{LEAD}}", leadText.slice(0, 280)).replace("{{BAD}}", reply.slice(0, 220));
     let timer: ReturnType<typeof setTimeout> | undefined;
     const raw = await Promise.race([
-      generateWithPersona(prompt, [], leadText, { botId: botId ?? null, leadKey }),
+      generateWithPersona(prompt, [], leadText, { botId: botId ?? null, leadKey, budgetMs: 6_000 }),
       new Promise<never>((_, rej) => {
         timer = setTimeout(() => rej(new Error("timeout_precision")), 6_000);
       }),
@@ -134,6 +135,7 @@ export async function enforceRealContext(opts: {
   const { reply, leadText, lastBotText, systemPrompt, botId, leadKey, leadName } = opts;
   const chk = checkRealContext({ reply, leadText, lastBotText });
   if (chk.ok) return reply;
+  if (!(await aiAvailable())) return reply;
   try {
     const prompt =
       systemPrompt +
@@ -144,7 +146,7 @@ export async function enforceRealContext(opts: {
         .replace("{{BAD}}", reply.slice(0, 220));
     let timer: ReturnType<typeof setTimeout> | undefined;
     const raw = await Promise.race([
-      generateWithPersona(prompt, [], leadText, { botId: botId ?? null, leadKey }),
+      generateWithPersona(prompt, [], leadText, { botId: botId ?? null, leadKey, budgetMs: 6_000 }),
       new Promise<never>((_, rej) => {
         timer = setTimeout(() => rej(new Error("timeout_real_context")), 6_000);
       }),

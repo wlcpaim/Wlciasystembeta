@@ -421,7 +421,9 @@ Não repita estrutura nem frases.
   };
 
   let rawReply: string;
+  let usedCog = false; // resposta pronta do Cognitive HOT: não passa por reescrita via IA (já é contextual e a IA pode estar fora)
   if (cogOwnsTurn) {
+    usedCog = true;
     rawReply = await cogReply();
   } else {
     try {
@@ -438,6 +440,7 @@ Não repita estrutura nem frases.
       await systemLog("error", "gemini.fallback", em.slice(0, 200), { lead: conv.id }).catch(() => {});
       // HOT + cog ligado: assume imediatamente (sem esperar 2–3 min de retries; lead sempre responde)
       if (isHotSpec && flowMode.cogConnected) {
+        usedCog = true;
         rawReply = await cogReply();
         await systemLog("warn", "cognitive-hot", `assumiu (IA falhou; intent=${cog.intent}, heat=${newHeat}, tentativas=${params.failedAttempts ?? 0})`, { lead: conv.id }).catch(() => {});
       } else {
@@ -469,7 +472,7 @@ Não repita estrutura nem frases.
     const cleaned = humanizeText(finalReply, { leadName: displayName, maxChars: 220 });
     if (cleaned) finalReply = cleaned;
     // Precision Gate 10/10: ancora resposta no lead (1 reescrita se preciso)
-    if (isHotSpec || specialistKey === "mkt") {
+    if ((isHotSpec || specialistKey === "mkt") && !usedCog) {
       finalReply = await enforcePrecision({
         reply: finalReply,
         leadText: params.text,
@@ -480,7 +483,7 @@ Não repita estrutura nem frases.
       });
     }
     // Contexto Real: pergunta → resposta; resposta → sem repetir a pergunta (1 reescrita)
-    if (isHotSpec || specialistKey === "mkt") {
+    if ((isHotSpec || specialistKey === "mkt") && !usedCog) {
       finalReply = await enforceRealContext({
         reply: finalReply,
         leadText: params.text,
