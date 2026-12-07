@@ -171,7 +171,7 @@ export function addStation(
         station: o.station,
         botId: o.botId,
         holdMs: o.holdMs ?? (o.sit ? 4000 : 2000),
-        sit: o.sit ?? o.station === "sofa" || o.station === "desk",
+        sit: o.sit ?? (o.station === "sofa" || o.station === "desk"),
         floor: o.floor ?? 0,
       },
     ],
