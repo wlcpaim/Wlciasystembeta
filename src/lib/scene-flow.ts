@@ -399,7 +399,7 @@ export class FlowEngine {
       this.finish(a);
       return;
     }
-    this.emit({ type: "leave", id: a.id, leadId: a.leadId, reason, node: a.station ?? undefined, floor: a.floor });
+    this.emit({ t: this.t, type: "leave", id: a.id, leadId: a.leadId, reason, node: a.station ?? undefined, floor: a.floor });
   }
 
   private finish(a: Agent) {
@@ -409,7 +409,7 @@ export class FlowEngine {
     if (a.botId) (this.stat.exitsByBot[a.botId] ??= zero())[reason]++;
     this.lifeSum += this.t - a.bornAt;
     this.lifeN++;
-    this.emit({ type: "exit", id: a.id, leadId: a.leadId, reason, floor: a.floor });
+    this.emit({ t: this.t, type: "exit", id: a.id, leadId: a.leadId, reason, floor: a.floor });
   }
 
   private releaseQueue() {
@@ -446,7 +446,7 @@ export class FlowEngine {
       };
       this.agents.set(a.id, a);
       this.stat.spawned++;
-      this.emit({ type: "spawn", id: a.id, leadId: q.leadId, node: sp.id, floor: a.floor });
+      this.emit({ t: this.t, type: "spawn", id: a.id, leadId: q.leadId, node: sp.id, floor: a.floor });
     }
   }
 
@@ -490,7 +490,7 @@ export class FlowEngine {
 
   private arrive(a: Agent, n: FlowNode) {
     a.at = n.id;
-    this.emit({ type: "arrive", id: a.id, leadId: a.leadId, node: n.id, floor: a.floor });
+    this.emit({ t: this.t, type: "arrive", id: a.id, leadId: a.leadId, node: n.id, floor: a.floor });
 
     if ((n.kind === "portal" || n.kind === "door") && n.role === "in") {
       a.hidden = true;
@@ -502,7 +502,7 @@ export class FlowEngine {
       a.wait = n.delayMs ?? 600;
       const prevFloor = a.floor;
       a.floor = n.targetFloor;
-      this.emit({ type: "floor", id: a.id, leadId: a.leadId, node: n.id, floor: a.floor });
+      this.emit({ t: this.t, type: "floor", id: a.id, leadId: a.leadId, node: n.id, floor: a.floor });
       if (prevFloor !== a.floor) {
         // transparência de andares inferiores é responsabilidade do viewer
       }
@@ -518,7 +518,7 @@ export class FlowEngine {
       a.wait = n.holdMs ?? 0;
       if (n.sit) {
         a.sitting = true;
-        this.emit({ type: "sit", id: a.id, leadId: a.leadId, node: n.id, floor: a.floor });
+        this.emit({ t: this.t, type: "sit", id: a.id, leadId: a.leadId, node: n.id, floor: a.floor });
       }
     } else if (n.kind === "exit") {
       if (!a.npc) this.finish(a);
@@ -534,7 +534,7 @@ export class FlowEngine {
       if (a.path[0] === out.id) a.path.shift();
       a.at = out.id;
       if (out.floor != null) a.floor = out.floor;
-      this.emit({ type: "teleport", id: a.id, leadId: a.leadId, node: out.id, floor: a.floor });
+      this.emit({ t: this.t, type: "teleport", id: a.id, leadId: a.leadId, node: out.id, floor: a.floor });
     }
     if (a.pending) {
       const r = a.pending;
