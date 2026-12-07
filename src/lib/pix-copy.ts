@@ -8,7 +8,7 @@ import { getPersona, type SpecialistKey } from "./agents";
 import { generateWithPersona } from "./gemini";
 import { humanizeText, repeatsRecent } from "./humanize";
 import { normalizePixCode } from "./payment";
-import { MEDIA_ASK } from "./cognitive";
+import { isMediaAsk } from "./intent";
 import { HOT_STYLE } from "./hot-style";
 
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -47,7 +47,7 @@ function fallbackIntro(spec: string, name: string, lastUser: string): string {
       `Combinado${n}! Segue o código Pix aqui embaixo, assim que cair eu libero.`,
     ]);
   }
-  if (MEDIA_ASK.test(t)) {
+  if (isMediaAsk(t)) {
     return pick([
       `Aqui no chat eu não mostro${n}… mas lá dentro você vê tudo, sem censura, eu me tocando pra você 😈 copia o código aqui embaixo`,
       `Quer ver de verdade${n}? Lá no VIP eu mostro tudinho 🔥 é só copiar o código aqui embaixo`,

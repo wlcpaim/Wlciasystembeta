@@ -6,7 +6,7 @@ import { prisma } from "./db";
 import { generateWithPersona } from "./gemini";
 import { getPersona, getActiveSpecialistKey, SpecialistKey } from "./agents";
 import { pickMedia, countMedia } from "./media";
-import { detectMediaAsk } from "./cognitive";
+import { detectMediaAsk, isComplaint as detectComplaint, isPriceAsk, isVipMention, isAskAi, isBuySignal, isResendAsk, isPaidClaim, DIRECT_QUESTION_INTENTS } from "./intent";
 import { runtimeKey, activeScope, cfgKey } from "./scope";
 import {
   analyzeMessage,
@@ -89,10 +89,10 @@ function buildSessionMemory(messages: { role: string; content: string }[]): stri
   const bot = messages.filter((m) => m.role === "assistant").slice(-5).map((m) => m.content);
   const asked: string[] = [];
   for (const u of user) {
-    if (/quanto|pre[cç]o|valor|custa/i.test(u)) asked.push("preço");
+    if (isPriceAsk(u)) asked.push("preço");
     if (detectMediaAsk(u).asked) asked.push("mídia");
-    if (/vip|assinar|entrar|pix|pagar/i.test(u)) asked.push("vip/pix");
-    if (/ia|rob[oô]|bot|é real|e real/i.test(u)) asked.push("se é IA");
+    if (isVipMention(u)) asked.push("vip/pix");
+    if (isAskAi(u)) asked.push("se é IA");
   }
   const uniq = [...new Set(asked)];
   const mediaSent = bot.filter((b) => /\[MÍDIA ENVIADA/i.test(b)).length;
@@ -192,12 +192,7 @@ export async function handleIncomingMessage(params: IncomingMessageParams): Prom
   );
 
   // Detecção de reclamação / bug / frustração: força modo recuperação profissional
-  const leadLower = params.text.toLowerCase();
-  const isComplaint = !/(k{3,}|haha|rsrs)/i.test(params.text) && (
-    /\b(bug|bugado|bugada|travou|travado|erro|errado|corrigir|não\s+funciona|nao\s+funciona|não\s+caiu|nao\s+caiu|sumiu|cadê|cade|não\s+recebi|nao\s+recebi|problema|falhou|sistema|bugadaço)\b/i.test(
-      leadLower
-    ) ||
-    /bugado\s*[❌x]/i.test(leadLower));
+  const isComplaint = cog.intent === "complaint" || detectComplaint(params.text);
 
   let newHeat = Math.min(10, Math.max(1, Math.round(conv.heatLevel + cog.heatDelta)));
   let newStage = mapStrategyToStage(cog.strategy, conv.stage);
@@ -461,7 +456,7 @@ Não repita estrutura nem frases.
     }
     const repeated = repeatsRecent(finalReply, recentBot, 0.72);
     // Pergunta direta (conteúdo/preço/IA/objeção): nunca troca a resposta da IA por fala pronta do plano B
-    const directQuestion = ["ask_content", "ask_price", "ask_ai", "complaint", "objection_money", "objection_later", "objection_trust"].includes(cog.intent);
+    const directQuestion = DIRECT_QUESTION_INTENTS.includes(cog.intent);
     const ungrounded = isHotSpec && !isGrounded(finalReply, params.text) && !cog.mustSell && !cog.askedMedia && !directQuestion;
     if (repeated || ungrounded) {
       await systemLog("warn", "humanize", repeated ? "resposta repetida → cog" : "resposta sem âncora no lead → cog", { lead: conv.id }).catch(() => {});
@@ -483,7 +478,7 @@ Não repita estrutura nem frases.
   const explicitBuy =
     cog.intent === "ready_to_buy" ||
     cog.intent === "ask_price" ||
-    /\b(quanto\s+(custa|fica|sai|cobra|[ée]\s+(o\s+)?(valor|pre[cç]o|vip|acesso|pack|plano))|pre[cç]o|valor|pix|pagar|pago|comprar|compro|assinar|assino|entro\s+(no\s+)?vip)\b/i.test(params.text);
+    isBuySignal(params.text);
   // Só gera PIX se: pediu preço/compra OU (já conversou o bastante + heat alto + mustSell)
   // Lead condicionou ("sem foto sem pix", "manda foto antes") e há mídia para enviar: entrega a mídia primeiro,
   // em vez de empurrar um Pix com desconto maior.
@@ -519,9 +514,9 @@ Não repita estrutura nem frases.
             newHeat >= 6 &&
             (cog.strategy === "close" || cog.purchaseIntent >= 8)))));
 
-  const wantsResend = /\b(reenvia|reenviar|manda de novo|de novo|outro|novo pix|c[oó]digo|copia)\b/i.test(params.text);
+  const wantsResend = isResendAsk(params.text);
   // Lead digita "já paguei" (em vez de clicar no botão): confere status real, nunca inventa confirmação
-  const claimsPaid = /\b(j[aá]\s*paguei|paguei|pagamento\s+feito|pix\s+enviado|já\s+enviei)\b/i.test(params.text);
+  const claimsPaid = isPaidClaim(params.text);
   if (claimsPaid && !shouldCreatePix) {
     const pending = await getPendingPayment(conv.id);
     if (pending?.status === "paid") {

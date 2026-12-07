@@ -5,6 +5,7 @@
 import { generateWithPersona } from "./gemini";
 import { humanizeText } from "./humanize";
 import { systemLog } from "./system-log";
+import { isMediaAsk, isAskAi } from "./intent";
 
 const STOP = new Set([
   "quero", "voce", "você", "como", "para", "isso", "aqui", "agora", "muito",
@@ -21,10 +22,6 @@ export function leadTokens(text: string): string[] {
     .filter((w) => w.length >= 3 && !STOP.has(w));
 }
 
-const MEDIA_ASK =
-  /\b(foto|fotos|fotinha|v[ií]deo|video|pr[eé]via|nudes?|mostra|mostrar|selfie)\b|quero\s+ver|me\s+mostra/i;
-const ASK_AI =
-  /\b(ia|rob[oô]|bot|intelig[eê]ncia)\b|é\s+real|e\s+real|pessoa\s+real/i;
 const PRICE_OR_NUM = /\d+(?:[.,]\d+)?|pre[cç]o|valor|quanto|vip|pix/i;
 
 /** Âncora contextual (não só token cru). */
@@ -35,12 +32,12 @@ export function isGrounded(reply: string, leadText: string): boolean {
   if (lead.length <= 8) return true;
 
   // Pedido de mídia: resposta curta de apresentação é válida
-  if (MEDIA_ASK.test(lead) && r.length <= 80) {
+  if (isMediaAsk(lead) && r.length <= 80) {
     if (/olha|toma|a[ií]|manda|enviei|segue|gostinho|s[oó]\s*uma|pr[eé]via/i.test(r)) return true;
   }
 
   // Pergunta se é IA: precisa admitir personagem/virtual/IA
-  if (ASK_AI.test(lead) && !/ia|virtual|personagem|assistente|rob[oô]|bot/i.test(r)) {
+  if (isAskAi(lead) && !/ia|virtual|personagem|assistente|rob[oô]|bot/i.test(r)) {
     return false;
   }
 

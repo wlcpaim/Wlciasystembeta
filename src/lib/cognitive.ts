@@ -2,21 +2,13 @@
  * Motor Cognitivo v3 — Technique memory + anti-repetição de ângulo
  */
 
-export type Intent =
-  | "greeting"
-  | "curiosity"
-  | "desire"
-  | "ask_price"
-  | "ask_content"
-  | "objection_money"
-  | "objection_later"
-  | "objection_trust"
-  | "objection_other"
-  | "ready_to_buy"
-  | "smalltalk"
-  | "complaint"
-  | "ask_ai"
-  | "unknown";
+import {
+  classifyIntent, detectMediaAsk, isContentAsk, isDesire, SOFT_INTENTS,
+  type Intent,
+} from "./intent";
+export { MEDIA_ASK, ACCESS_ASK, detectMediaAsk } from "./intent";
+export type { Intent } from "./intent";
+
 
 export type Strategy =
   | "warm_up"
@@ -45,8 +37,6 @@ export type Technique =
   | "qualify_bant"
   | "pattern_interrupt";
 
-const ASK_AI = /(?:^|\s)(?:voc[eê]|vc|vce|tu)\s+(?:é|e|eh|és)?\s*(?:uma?\s+)?(?:(?:ia|inteligência artificial|inteligencia artificial|rob[oô]|bot|fake|pessoa real|mulher real|de verdade|humana?)(?![a-zà-ú])|real(?=\s*(?:\?|$)))|(?:^|\s)(?:é|e|eh)\s+(?:ia|rob[oô]|bot|real|fake)\s*\?|tem (?:alguem|alguém|pessoa) (?:ai|aí|real)/i;
-
 export interface CognitiveResult {
   intent: Intent;
   strategy: Strategy;
@@ -62,56 +52,6 @@ export interface CognitiveResult {
   notes: string[];
   userMessageLength: number;
   forceDownsell?: boolean;
-}
-
-const MONEY = [
-  "não tenho", "nao tenho", "sem dinheiro", "tá caro", "ta caro", "muito caro",
-  "não posso", "nao posso", "sem grana", "quebrado", "depois eu compro",
-  "mais barato", "desconto", "parcelar", "caro demais", "não rola", "nao rola",
-];
-
-const LATER = [
-  "depois", "mais tarde", "agora não", "agora nao", "outro dia",
-  "semana que vem", "deixa pra lá", "deixa pra la",
-];
-
-const TRUST = ["golpe", "é real", "e real", "confiável", "confiavel", "seguro", "é mentira", "fake", "bot"];
-
-const DESIRE = [
-  "quero ver", "me mostra", "mostra", "manda foto", "manda video", "manda vídeo",
-  "nudes", "pelada", "vip", "assine", "quero o vip", "quero assinar",
-  "me manda", "tem foto", "tem video", "tem vídeo", "gostosa", "delicia", "delícia",
-  "safada", "tesão", "tesao", "pack", "conteúdo", "conteudo", "only", "privacy",
-];
-
-const PRICE = ["quanto", "preço", "preco", "valor", "custa", "barato", "caro", "preços"];
-
-const READY = [
-  "já quero", "manda o link", "quero comprar", "quero assinar", "pode mandar",
-  "fecha", "bora", "manda aí", "manda ai", "quero agora", "vou entrar", "vou assinar",
-];
-// Detecta intenção comercial mesmo quando vem misturada com flerte ou negociação.
-const CONDITIONAL_BUY = /\b(?:eu\s+)?(?:entro|assino|compro|pago|fecho)\b.{0,55}\b(?:vip|grupo|pack|conte[uú]do|acesso|\d{1,3}(?:[.,]\d{1,2})?)\b|\bse\b.{0,65}\b(?:entro|assino|compro|pago|fecho)\b/i;
-
-const GREET = ["oi", "olá", "ola", "eae", "e aí", "e ai", "bom dia", "boa tarde", "boa noite", "/start", "olaa", "oii"];
-
-/** Pedido explícito de foto/vídeo/prévia ("fotinha", "manda uma foto sua", "brinde", "mostra aí"...) */
-export const MEDIA_ASK =
-  /\b(foto|fotos|fotinha|fotinhas|selfie|imagem|imagens|v[ií]deo|v[ií]deos|videozinho|pr[eé]via|amostra|brinde|nude|nudes|pelad[ao]|mostra|mostrar)\b|deixa\s+eu\s+ver|quero\s+ver|me\s+mostra|ver\s+voc[eê]|\bvai\s+(me\s+)?mand(a|ar)\b/i;
-
-export function detectMediaAsk(text: string): { asked: boolean; kind: "photo" | "video" | "any" } {
-  if (!MEDIA_ASK.test(text)) return { asked: false, kind: "any" };
-  if (/v[ií]deo|videozinho/i.test(text)) return { asked: true, kind: "video" };
-  if (/fot(o|inh)|selfie|imagem|nude|pelad/i.test(text)) return { asked: true, kind: "photo" };
-  return { asked: true, kind: "any" };
-}
-
-/** "me passa o vip", "manda o link", "quero entrar", "como entro": quer comprar/entrar */
-export const ACCESS_ASK =
-  /\b(passa|manda|envia|libera|cad[eê]|onde|qual|como)\b.{0,18}\b(vip|link|acesso|grupo|privado|pack|entrar|assinar|pagar)\b|\b(quero|vou|bora)\s+(entrar|assinar|pagar|comprar)\b|\bpassa\s+((o|seu|teu)\s+)?pix\b/i;
-
-function containsAny(text: string, list: string[]) {
-  return list.some((w) => text.includes(w));
 }
 
 /** Técnicas alternativas por intent — evita repetir o mesmo ângulo */
@@ -154,62 +94,56 @@ export function analyzeMessage(
   let shouldSendMedia = false;
   let forceDownsell = !!opts?.forceDownsell;
 
-  // "já paguei" / confirmação de pagamento: não classificar como smalltalk
-  if (/\b(j[aá]\s*paguei|paguei|pagamento\s+feito|pix\s+enviado|já\s+enviei\s+o\s+pix)\b/i.test(text)) {
-    intent = "ready_to_buy";
+  // Intenção vem do detector único (intent.ts); aqui só se decide estratégia/técnica.
+  const cls = classifyIntent(text);
+  intent = cls.intent;
+
+  if (cls.paidClaim) {
     strategy = "close";
     technique = "direct_ask";
     purchaseIntent = 8;
     mustSell = false;
     notes.push("Lead alega pagamento → sistema confere status real; não inventar confirmação nem reenviar PIX sem checar.");
-  } else if (!/(k{3,}|haha|rsrs)/i.test(text) && (/\b(bugou|bugado|bugada|travou|erro|corrigir|não\s+caiu|nao\s+caiu|não\s+recebi|nao\s+recebi|não\s+chegou|nao\s+chegou|problema|falhou|bugadaço|deu\s+ruim)\b/i.test(text) || /bugado\s*[❌x]/i.test(text))) {
-    intent = "complaint";
+  } else if (intent === "complaint") {
     strategy = "warm_up";
     technique = "curiosity_loop";
     mustSell = false;
     purchaseIntent = Math.min(purchaseIntent, 3);
     heatDelta = -0.5;
     notes.push("Reclamação/bug → recovery: reconheça, peça para repetir o pedido, ZERO venda/PIX nesta mensagem.");
-  } else if (ASK_AI.test(text)) {
-    intent = "ask_ai";
+  } else if (intent === "ask_ai") {
     strategy = "warm_up";
     technique = "curiosity_loop";
     notes.push("Lead perguntou se é IA/robô/pessoa real → responda com honestidade que é uma assistente virtual de IA (sem negar), mantenha o tom leve e convide a seguir a conversa. Não venda nesta mensagem.");
-  } else if (CONDITIONAL_BUY.test(text) || containsAny(text, READY) || ACCESS_ASK.test(text)) {
-    intent = "ready_to_buy";
+  } else if (intent === "ready_to_buy") {
     strategy = "close";
     technique = pickTechnique("ready_to_buy", techniquesUsed);
     purchaseIntent = 9;
     heatDelta = 2;
     mustSell = true;
     notes.push("Condição ou intenção explícita de compra detectada, mesmo misturada ao flerte → reconhecer o valor/condição e encaminhar para o plano real; não ignorar o sinal comercial.");
-  } else if (containsAny(text, MONEY)) {
-    intent = "objection_money";
+  } else if (intent === "objection_money") {
     strategy = "handle_objection";
     technique = pickTechnique("objection_money", techniquesUsed);
     purchaseIntent = Math.max(purchaseIntent, 4);
     forceDownsell = true;
     notes.push("Objeção de dinheiro → ângulo NOVO (não repetir technique anterior).");
-  } else if (containsAny(text, LATER)) {
-    intent = "objection_later";
+  } else if (intent === "objection_later") {
     strategy = "handle_objection";
     technique = pickTechnique("objection_later", techniquesUsed);
     notes.push("Adiamento → urgência/escassez com technique fresca.");
-  } else if (containsAny(text, TRUST)) {
-    intent = "objection_trust";
+  } else if (intent === "objection_trust") {
     strategy = "handle_objection";
     technique = pickTechnique("objection_trust", techniquesUsed);
     notes.push("Desconfiança → prova social / empatia.");
-  } else if (containsAny(text, PRICE)) {
-    intent = "ask_price";
+  } else if (intent === "ask_price") {
     strategy = "present_offer";
     technique = pickTechnique("ask_price", techniquesUsed);
     purchaseIntent = Math.max(purchaseIntent, 6);
     heatDelta = 1;
     mustSell = true;
     notes.push("Perguntou preço → valor + oferta.");
-  } else if (containsAny(text, DESIRE)) {
-    intent = "desire";
+  } else if (intent === "desire") {
     purchaseIntent = Math.max(purchaseIntent, 4 + (text.length < 30 ? 1 : 0));
     heatDelta = 1.2;
     technique = pickTechnique("desire", techniquesUsed);
@@ -222,18 +156,15 @@ export function analyzeMessage(
       mustSell = false;
       notes.push("Desejo → provocar e aquecer. Ainda NÃO vender.");
     }
-  } else if (containsAny(text, GREET) || text.length < 8) {
-    intent = "greeting";
+  } else if (intent === "greeting") {
     strategy = "warm_up";
     technique = "curiosity_loop";
     notes.push("Abertura → curiosidade. Não vender ainda.");
-  } else if (len < 25) {
-    intent = "curiosity";
+  } else if (intent === "curiosity") {
     strategy = currentHeat >= 4 ? "build_desire" : "tease";
     technique = pickTechnique("default", techniquesUsed);
     heatDelta = 0.6;
   } else {
-    intent = "smalltalk";
     strategy = currentHeat >= 5 ? "build_desire" : "tease";
     technique = pickTechnique("default", techniquesUsed);
   }
@@ -267,7 +198,7 @@ export function analyzeMessage(
   }
 
   // Pergunta sobre o que o VIP/acesso inclui: é pergunta de conteúdo (responder de verdade, sem empurrar Pix)
-  if (/\b(o\s*que\s+tem|oque\s+tem|quais?\s+conte[uú]dos?|que\s+conte[uú]dos?|tem\s+o\s+que|o\s+que\s+(inclui|vem))\b/i.test(text) && ["greeting", "curiosity", "smalltalk", "unknown", "desire"].includes(intent)) {
+  if (isContentAsk(text) && SOFT_INTENTS.includes(intent)) {
     intent = "ask_content";
     strategy = "present_offer";
     technique = pickTechnique("desire", techniquesUsed);
@@ -278,7 +209,7 @@ export function analyzeMessage(
   if (mediaAsk.asked) {
     heatDelta = Math.max(heatDelta, 1);
     // Não sobrescreve compra, preço, reclamação ou "já paguei"
-    if (["greeting", "curiosity", "smalltalk", "unknown", "desire"].includes(intent)) {
+    if (SOFT_INTENTS.includes(intent)) {
       intent = "ask_content";
       strategy = currentHeat >= 4 ? "build_desire" : "tease";
       technique = pickTechnique("desire", techniquesUsed);
@@ -290,7 +221,7 @@ export function analyzeMessage(
     }
   }
 
-  const desireCount = recentUser.filter((m) => containsAny(m.content.toLowerCase(), DESIRE)).length;
+  const desireCount = recentUser.filter((m) => isDesire(m.content)).length;
   if (desireCount >= 2) purchaseIntent = Math.min(10, purchaseIntent + 1.5);
 
   if (mediaAsk.asked) {
@@ -435,6 +366,22 @@ REGRAS DURAS:
 `;
 }
 
+/** Resumo rolante extrativo das falas mais antigas (sem IA). */
+function rollingSummary(msgs: string[], keep: number, maxChars = 180): string {
+  if (msgs.length <= keep) return "";
+  const older = msgs.slice(0, -keep);
+  const bits: string[] = [];
+  let used = 0;
+  for (const m of older) {
+    const bit = m.replace(/\s+/g, " ").trim().slice(0, 40);
+    if (!bit || bits.some((b) => b.startsWith(bit.slice(0, 12)))) continue;
+    if (used + bit.length + 3 > maxChars) break;
+    bits.push(bit);
+    used += bit.length + 3;
+  }
+  return bits.length ? bits.join(" · ") : "";
+}
+
 /** Pacote compacto de fatos da sessão para o prompt (não parágrafo solto). */
 export function buildContextPack(opts: {
   leadText: string;
@@ -458,12 +405,17 @@ export function buildContextPack(opts: {
   if (/ia|rob[oô]|bot|é real|e real/i.test(t)) facts.push("perguntou_ia:sim");
   if (/caro|sem grana|não tenho|nao tenho/i.test(t)) facts.push("objecao_dinheiro:sim");
 
+  const keepUser = 6;
+  const keepBot = 3;
+  const sumUser = rollingSummary(opts.recentUser, keepUser);
+  const sumBot = rollingSummary(opts.recentBot, keepBot);
+
   return `[CONTEXT_PACK]
 lead_agora: ${opts.leadText.slice(0, 200)}
 heat:${opts.heat} stage:${opts.stage} intent_compra:${opts.purchaseIntent}
 fatos:${facts.join(",") || "nenhum"}
-${opts.profile ? `perfil_do_lead: ${opts.profile}\n` : ""}ultimos_lead: ${opts.recentUser.slice(-6).map((s) => s.slice(0, 140)).join(" || ") || "—"}
-ultimos_bot: ${opts.recentBot.slice(-3).map((s) => s.slice(0, 140)).join(" || ") || "—"}
+${opts.profile ? `perfil_do_lead: ${opts.profile}\n` : ""}${sumUser ? `resumo_lead: ${sumUser}\n` : ""}ultimos_lead: ${opts.recentUser.slice(-keepUser).map((s) => s.slice(0, 140)).join(" || ") || "—"}
+${sumBot ? `resumo_bot: ${sumBot}\n` : ""}ultimos_bot: ${opts.recentBot.slice(-keepBot).map((s) => s.slice(0, 140)).join(" || ") || "—"}
 `;
 }
 

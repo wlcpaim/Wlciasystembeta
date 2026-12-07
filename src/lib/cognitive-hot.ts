@@ -7,6 +7,7 @@
  * O conteúdo da árvore é editável no painel (Fluxo → Árvore Cognitive HOT); o padrão abaixo é só a base provocante.
  */
 import { humanizeText, repeatsRecent } from "./humanize";
+import { isMediaAsk, isContentAsk, isAccessAsk, isGreeting, isComplaint } from "./intent";
 
 export type CogBand = "cold" | "warm" | "hot";
 export type CogBranch = { react: string[]; pull: string[]; close?: string[] };
@@ -233,22 +234,46 @@ for (const [intent, bands] of Object.entries(MORE)) {
 /** Espelha o jeito de escrever do lead (vc/tô/kkk/minúsculas) e varia a pontuação, como quem digita no celular. */
 export function casualize(text: string, leadText = ""): string {
   const lead = leadText.toLowerCase();
+  const roll = (salt: string) => hash32(`${lead}|${text}|${salt}`) % 100; // determinístico (sem sorteio)
   const informal = /\b(vc|pq|tb|tô|to|kkk+|rs|né|ta|tá|pra)\b/.test(lead) || (leadText.length > 0 && leadText === lead);
   let t = text;
   if (informal) {
-    t = t.replace(/\bvocê\b/gi, (m) => (Math.random() < 0.6 ? "vc" : m)).replace(/\bpara\b(?!\s+de\b)/gi, "pra").replace(/\bestou\b/gi, "tô").replace(/\bestá\b/gi, "tá");
-    if (/^[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/.test(t) && Math.random() < 0.6) t = t[0].toLowerCase() + t.slice(1);
+    t = t.replace(/\bvocê\b/gi, (m) => (roll("vc") < 60 ? "vc" : m)).replace(/\bpara\b(?!\s+de\b)/gi, "pra").replace(/\bestou\b/gi, "tô").replace(/\bestá\b/gi, "tá");
+    if (/^[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/.test(t) && roll("lc") < 60) t = t[0].toLowerCase() + t.slice(1);
   }
-  if (/kkk|haha/.test(lead) && !/(kkk|haha|😏|😈|🔥)$/.test(t) && Math.random() < 0.5) t += " kkk";
+  if (/kkk|haha/.test(lead) && !/(kkk|haha|😏|😈|🔥)$/.test(t) && roll("kkk") < 50) t += " kkk";
   return t.replace(/\.{4,}/g, "...");
 }
 
-const rnd = (n: number) => Math.floor(Math.random() * n);
+function hash32(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
 
-function pickFresh(pool: string[], recent: string[]): string {
+type PickCtx = { leadText?: string; heat?: number; intent?: string };
+
+const stems = (t: string) =>
+  new Set((t.toLowerCase().match(/[a-zà-ú]{4,}/g) || []).map((w) => w.slice(0, 5)));
+
+/** Escolha por pontuação de contexto (sem sorteio): não repete, ancora no que o lead disse, ajusta ao calor e ao tamanho. */
+function pickBest(pool: string[], recent: string[], ctx: PickCtx = {}): string {
   if (!pool.length) return "";
-  const order = [...pool].sort(() => Math.random() - 0.5);
-  return order.find((l) => !repeatsRecent(l, recent, 0.6)) ?? order[rnd(order.length)];
+  const lead = ctx.leadText || "";
+  const leadStems = stems(lead);
+  const heat = ctx.heat ?? 0;
+  let best = pool[0], bestScore = -Infinity;
+  for (const l of pool) {
+    let sc = 0;
+    if (repeatsRecent(l, recent, 0.6)) sc -= 100;
+    for (const w of stems(l)) if (leadStems.has(w)) sc += 3;
+    if (lead.length > 0 && lead.length < 25) sc -= l.length / 100;
+    if (heat > 6 && /agora|pix|vontade|quente|duro|molhad|fundo/i.test(l)) sc += 1;
+    if (heat <= 3 && /me conta|curios|quer saber|conhecer/i.test(l)) sc += 1;
+    sc += (hash32(`${lead}|${ctx.intent || ""}|${l}`) % 1000) / 10000; // desempate estável
+    if (sc > bestScore) { bestScore = sc; best = l; }
+  }
+  return best;
 }
 
 /** Valida/limpa a árvore vinda do painel: só strings curtas, sem marcadores, tamanhos limitados. */
@@ -282,7 +307,8 @@ export type CogInput = {
 };
 
 /** Reação direta ao texto do lead — evita resposta genérica que serve pra qualquer um. */
-function reactFromLead(leadText: string, recent: string[] = []): string | null {
+function reactFromLead(leadText: string, recent: string[] = [], heat = 0): string | null {
+  const pickFresh = (pool: string[], rec: string[]) => pickBest(pool, rec, { leadText, heat });
   const t = (leadText || "").toLowerCase();
   if (!t.trim()) return null;
   if (/\b(bucet\w*|ppk\w*|xerec\w*|xot\w*|vagina)\b/.test(t)) {
@@ -302,28 +328,28 @@ function reactFromLead(leadText: string, recent: string[] = []): string | null {
       "gostei da sinceridade, continua",
     ], recent);
   }
-  if (/\b(foto|fotinha|vídeo|video|nude|nudes|prévia|previa|mostra|me mostra)\b/.test(t)) {
+  if (isMediaAsk(t)) {
     return pickFresh([
       "quer ver de verdade, não só imaginar né",
       "foto eu mando quando rola amostra liberada, sem enrolação",
     ], recent);
   }
-  if (/\b(o\s*que\s+tem|oque\s+tem|quais?\s+conte[uú]dos?|que\s+conte[uú]dos?|tem\s+o\s+que)\b/.test(t)) {
+  if (isContentAsk(t)) {
     return pickFresh([
       "lá dentro tem foto e vídeo exclusivo, sem censura",
       "conteúdo +18 exclusivo, fotos e vídeos que eu não mostro aqui no chat",
     ], recent);
   }
-  if (/\b(onde|como entro|como faz|link|acesso|vip)\b/.test(t)) {
+  if (isAccessAsk(t) || /\b(como entro|como faz|link|acesso|vip)\b/.test(t)) {
     return pickFresh([
       "o acesso é no VIP, te explico certinho se você topa",
       "lá dentro tem o que você tá pedindo, sem censura",
     ], recent);
   }
-  if (/\b(oi|oii|ola|olá|eae|e aí)\b/.test(t) && t.length < 40) {
+  if (isGreeting(t) && t.length < 40) {
     return pickFresh(["oi", "e aí", "opa"], recent);
   }
-  if (/\b(bug|bugada|bugado|travou|repetindo|corrigir|erro|não\s+caiu|cadê|cade)\b/.test(t) && !/k{3,}|haha|rsrs/.test(t)) {
+  if (isComplaint(t)) {
     return pickFresh([
       "foi mal, travei aqui — me diz de novo o que você quer, sem enrolação",
       "é, me embananei. Fala de novo o que você quer que eu sigo direto",
@@ -345,7 +371,9 @@ export function cognitiveHotCompose(input: CogInput, custom?: CogTree | null): s
   const intent = input.intent;
   const branch = find(custom, intent) || find(DEFAULT_COG_TREE, intent) || find(custom, "unknown") || find(DEFAULT_COG_TREE, "unknown")!;
 
-  const anchored = reactFromLead(input.leadText || "", recent);
+  const ctx: PickCtx = { leadText: input.leadText || "", heat: input.heat, intent };
+  const pickFresh = (pool: string[], rec: string[]) => pickBest(pool, rec, ctx);
+  const anchored = reactFromLead(input.leadText || "", recent, input.heat);
   const react = anchored || pickFresh(branch.react, recent);
   let tail: string;
   if (input.mustSell) {

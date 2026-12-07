@@ -32,9 +32,9 @@ Você é o engenheiro deste projeto (Next.js + Prisma + Gemini + Cloudflare/Open
 
 ## 1. ESTADO ATUAL (a IA atualiza a cada update)
 
-- **Último build entregue:** 25 (`Wlciasystembeta-BUILD-25-CONTEXTO-100`) — build completo ainda **não** rodado (ambiente sem rede/`node_modules`).
-- **Etapa atual:** 1 — Contexto de verdade (parcial: 1.1, 1.3 feitos; 1.5 em andamento)
-- **Próximo item:** 1.2 — Detector de intenção único (depois 1.4, 1.5 resumo rolante, 1.0 build no ambiente do Wallace)
+- **Último build entregue:** 28 (`Wlciasystembeta-BUILD-28-RESUMO-ROLANTE`) — build completo ainda **não** rodado (ambiente sem rede/`node_modules`).
+- **Etapa atual:** 1 — Contexto de verdade (1.1–1.5 feitos; falta 1.0 build e 1.6 aceite)
+- **Próximo item:** 1.0 — Rodar build completo no ambiente do Wallace / 1.6 aceite
 - **Meta imediata:** primeira venda real (lead recebe oferta e gera Pix sem pedir preço).
 - **Bloqueios conhecidos:** zip sem `schema.prisma`/`wrangler`; IA (Gemini) falhando em parte das mensagens (causa a confirmar no log `cognitive-hot assumiu`).
 
@@ -45,7 +45,8 @@ Você é o engenheiro deste projeto (Next.js + Prisma + Gemini + Cloudflare/Open
 | Área | Arquivo(s) em `src/lib` |
 |---|---|
 | Orquestração da conversa | `conversation.ts`, `conversation-start.ts`, `conversation-repo.ts` |
-| Cognitivo (intenção/estratégia/pack de contexto) | `cognitive.ts`, `precision-gate.ts`, `postprocess.ts`, `humanize.ts` |
+| Detector de intenção (fonte única) | `intent.ts` — não criar regex de intenção fora dele |
+| Cognitivo (estratégia/pack de contexto) | `cognitive.ts`, `precision-gate.ts`, `postprocess.ts`, `humanize.ts` |
 | Plano B (fallback sem IA) | `cognitive-hot.ts`, `cognitive-hot-store.ts`, `flow-mode.ts` |
 | IA / chaves Gemini | `gemini.ts` (temperatura em `generationConfig`) |
 | Persona / prompts | `agents/hot.ts`, `agents/*.ts`, `hot-style.ts` |
@@ -111,10 +112,10 @@ Legenda: `[x]` feito · `[ ]` pendente · `[~]` em andamento
 ### ETAPA 1 — Contexto de verdade (agente que entende e lembra)
 - [ ] 1.0 — (pendente: precisa rodar no deploy/ambiente do Wallace; aqui não há rede) Rodar `npm run build` completo e corrigir erros; consultar log `cognitive-hot assumiu` e achar por que a IA falha (quota, modelo, bloqueio ou timeout)
 - [x] 1.1 — (BUILD 24, 2026-12-07; `lead-profile.ts`, chave `leadprofile:<bot>:<telegramUserId>`, injetado no `CONTEXT_PACK`) **Perfil persistente do lead** (`lead-profile.ts`): interesses, valor citado, objeções, mídia vista, etapa, tom. Guardar em `Setting` (`leadprofile:<telegramUserId>`), sobreviver ao `/start`, injetar no `CONTEXT_PACK` como fatos
-- [ ] 1.2 — **Detector de intenção único** (`intent.ts`) usado por `conversation`, `cognitive-hot` e `precision-gate`; remover regex duplicadas
+- [x] 1.2 — (BUILD 26, 2026-12-07) **Detector de intenção único** (`intent.ts`: `classifyIntent` + predicados) usado por `cognitive`, `conversation`, `cognitive-hot`, `precision-gate` e `pix-copy`; regex duplicadas removidas
 - [x] 1.3 — (BUILD 24, 2026-12-07) **Temperatura 0,8** em `gemini.ts`. `maxOutputTokens` ficou de fora de propósito (risco de cortar resposta em modelos com raciocínio)
-- [ ] 1.4 — **Plano B sem sorteio:** escolher fala por pontuação de contexto (intenção × calor × etapa × o que o lead disse), não `Math.random`
-- [~] 1.5 — **Janela maior** feita no BUILD 24 (6 falas do lead + 3 do bot, 140 caracteres). Falta: resumo rolante para conversas longas
+- [x] 1.4 — (BUILD 27, 2026-12-07; `cognitive-hot.ts`: `pickBest` por pontuação, `casualize` determinístico) **Plano B sem sorteio:** escolher fala por pontuação de contexto (intenção × calor × etapa × o que o lead disse), não `Math.random`
+- [x] 1.5 — **Janela maior** (BUILD 24) + **resumo rolante** extrativo em `buildContextPack` (`cognitive.ts`): falas antigas viram `resumo_lead`/`resumo_bot` (até 180 chars, sem IA); janela recente 6+3 mantida (BUILD 28, 2026-12-07)
 - [ ] 1.6 — Aceite: nenhuma resposta fora do assunto nos casos de teste da seção 6
 
 ### ETAPA 2 — Primeira venda real
@@ -197,3 +198,6 @@ ZIP + o update2.0.md atualizados. Respostas curtas.
 | 2026-12-07 | — | 0.5 | Auditoria + plano + este arquivo |
 | 2026-12-07 | 24 | 1.1, 1.3, 1.5(parcial) | Perfil persistente do lead, temperatura 0,8, janela de contexto maior |
 | 2026-12-07 | 25 | 0.6 | Contexto 100% (log 09:21): ancoragem por radical, plano B não substitui resposta da IA em pergunta direta, pergunta "o que tem no VIP" vira intenção própria + IA recebe conteúdo do VIP, Pix de quem perguntou preço, oferta da sessão abre no valor de abertura |
+| 2026-12-07 | 26 | 1.2 | `intent.ts` único (classifyIntent + predicados); `cognitive`, `conversation`, `cognitive-hot`, `precision-gate`, `pix-copy` passaram a usar. Efeitos: "coisa" não vira saudação; "não funciona/tá travado" = reclamação; "cadê" só reclamação se não for pedido de acesso. Build completo ainda não rodado |
+| 2026-12-07 | 27 | 1.4 | Plano B sem `Math.random`: `pickBest` pontua por repetição, ancoragem no lead (radicais), calor e tamanho; desempate por hash estável; `casualize` determinístico. Testado isolado; build completo não rodado |
+| 2026-12-07 | 28 | 1.5 | Resumo rolante extrativo em `buildContextPack` (falas antigas → resumo_lead/resumo_bot); janela recente 6+3 mantida. Build completo não rodado |
