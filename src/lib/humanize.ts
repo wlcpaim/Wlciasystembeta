@@ -46,6 +46,13 @@ export function repeatsRecent(text: string, recent: string[], limit = 0.7): bool
 /** Limpeza final: sem marcadores, sem aspas, sem tom de atendente, no máx. 2 frases curtas. */
 export function humanizeText(raw: string, opts?: { leadName?: string | null; maxChars?: number }): string {
   let t = String(raw || "").trim().replace(/^["'“”]+|["'“”]+$/g, "");
+  // Anti-vazamento: tags de mídia e arquivos nunca vão pro lead
+  t = t.replace(/\[\s*M[IÍ]DIA[^\]]*\]/gi, "");
+  t = t.replace(/\bM[IÍ]DIA\s*:\s*\S+/gi, "");
+  t = t.replace(/\b[\w.-]+\.(?:jpg|jpeg|png|gif|webp|mp4|mov|webm)\b/gi, "");
+  t = t.replace(/desejo\s+[ée]\s+um\s+caminho\s+sem\s+volta[.!]*/gi, "");
+  t = t.replace(/^[\s,.;:]+/, "").replace(/[ \t]{2,}/g, " ").trim();
+  if (t && /^[a-zà-ú]/.test(t)) t = t.charAt(0).toUpperCase() + t.slice(1);
   t = stripNamePlaceholders(t);
   t = stripLeadName(t, opts?.leadName);
   for (const re of ASSISTANT_TICS) t = t.replace(re, "");

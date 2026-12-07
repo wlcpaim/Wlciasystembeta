@@ -61,6 +61,27 @@ const REPETITIVE_ENDINGS = [
   "me diz?",
 ];
 
+
+/** Remove vazamentos internos: tags de mídia, nomes de arquivo, jargão de stage. */
+export function stripInternalLeaks(text: string): string {
+  let t = String(text || "");
+  // [MÍDIA: ...], [MIDIA: ...], [MÍDIA] ...
+  t = t.replace(/\[\s*M[IÍ]DIA[^\]]*\]/gi, "");
+  // MÍDIA: FOTO_xxx.jpg  /  MIDIA: video.mp4
+  t = t.replace(/\bM[IÍ]DIA\s*:\s*\S+/gi, "");
+  // nomes de arquivo soltos
+  t = t.replace(/\b[\w.-]+\.(?:jpg|jpeg|png|gif|webp|mp4|mov|webm)\b/gi, "");
+  // jargão de funil/stage vazando
+  t = t.replace(/\b(?:stage|intent|heat)\s*[:=]\s*\w+/gi, "");
+  t = t.replace(/\b(?:opener|teasing|desire|closing|warm_up|build_desire)\b/gi, "");
+  // frases-template internas comuns
+  t = t.replace(/desejo\s+[ée]\s+um\s+caminho\s+sem\s+volta[.!]*/gi, "");
+  t = t.replace(/^[\s,.;:]+/, "").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  // capitaliza se ficou minúsculo no início
+  if (t && /^[a-zà-ú]/.test(t)) t = t.charAt(0).toUpperCase() + t.slice(1);
+  return t;
+}
+
 export function postProcessReply(
   raw: string,
   recommendedLength: "very_short" | "short" | "medium",
@@ -68,7 +89,7 @@ export function postProcessReply(
   offerLink?: string | null,
   lastBotMessage?: string | null
 ): string {
-  let text = raw.trim();
+  let text = stripInternalLeaks(raw.trim());
 
   // Remove frases robóticas
   for (const phrase of ROBOTIC_PHRASES) {
@@ -160,5 +181,5 @@ export function postProcessReply(
     // deixa passar, o modelo costuma ser ok
   }
 
-  return text;
+  return stripInternalLeaks(text);
 }

@@ -335,7 +335,7 @@ Não repita estrutura nem frases.
     dynamicContext += freeLimitReached && !mediaPick
       ? `\n[MÍDIA] O limite de amostra gratuita já foi usado. Não envie outra prévia nem prometa. Responda ao pedido e explique com naturalidade que o catálogo completo está no VIP; informe preço e acesso somente se estiverem cadastrados.\n`
       : mediaPick
-      ? `\n[MÍDIA] O lead pediu foto/vídeo. Você VAI enviar ${mediaPick.type === "photo" ? "uma foto" : "um vídeo"} logo depois desta mensagem. Escreva só 1 frase curta e provocante apresentando (ex.: um gostinho), sem dizer que não pode, sem falar de preço e sem descrever o conteúdo.\n`
+      ? `\n[MÍDIA] O lead pediu foto/vídeo. Você VAI enviar ${mediaPick.type === "photo" ? "uma foto" : "um vídeo"} logo depois desta mensagem. Escreva só 1 frase curta e provocante (ex.: um gostinho). PROIBIDO escrever [MÍDIA], nome de arquivo, .jpg, .mp4 ou qualquer tag técnica. Sem preço, sem descrever o conteúdo.\n`
       : `\n[MÍDIA] O lead pediu foto/vídeo, mas não há arquivo disponível agora. Não prometa envio. Avise brevemente e apresente o VIP apenas se houver interesse claro e dados reais da oferta.\n`;
   }
 
