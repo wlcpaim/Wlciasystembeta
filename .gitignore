@@ -48,3 +48,4 @@ public/uploads/
 .dev.vars
 .dev.vars.*
 cloudflare-env.d.ts
+.cenario-backup/

@@ -4,3 +4,13 @@
   Cache-Control: no-cache
 /cenario/assets/*
   Cache-Control: public,max-age=86400
+/cenario2/index.html
+  Cache-Control: no-cache
+/cenario2/*.js
+  Cache-Control: no-cache
+/cenario2/*.css
+  Cache-Control: no-cache
+/cenario2/*.json
+  Cache-Control: no-cache
+/cenario2/assets/*
+  Cache-Control: public,max-age=86400

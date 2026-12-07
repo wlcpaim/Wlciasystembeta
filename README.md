@@ -69,19 +69,20 @@ npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 
 ## Cenário da landing (Cenário Studio → landing)
 
-A landing (`/`) é o cenário isométrico criado no **Cenário Studio** (projeto `wallacebuilderiso`) ligado a dados reais de `/api/cenario`.
+A landing (`/`) é um iframe de `/cenario2/index.html`: o pacote exportado pelo **Cenário Studio** (projeto `wallacebuilderiso`) ligado a dados reais de `/api/cenario`.
 
 ```bash
-# 1. No Cenário Studio: Compartilhar → Abrir e baixar página → "Baixar página" (ZIP). Extraia numa pasta.
-# 2. Na landing:
-npm run cenario:install -- ./pasta-extraida   # copia scene-data.json + assets para public/cenario e valida
-npm run cenario:check                         # confere PNGs, papéis do cenário, conexão e rota de dados
+# 1. No Cenário Studio: "Baixar página" (ZIP). Não precisa extrair.
+# 2. Na raiz do WlcBot:
+npm run cenario:install -- ./cenario-pagina.zip   # troca public/cenario2 inteiro (backup em .cenario-backup/) e valida
+npm run deploy
+npm run cenario:check                             # a qualquer momento: arquivos, PNGs, conexão e contrato today/health
 ```
 
-- `public/cenario/scene-data.json` (formatVersion 2) leva o cenário completo e o bloco `connection` (`endpoint`, `pollMs`, `retryMs`, `pauseWhenHidden`).
-- A landing mostra o status "Ao vivo / Reconectando… / Modo demonstração" e a receita em tempo real.
-- `/cenario/` serve também a página standalone exportada (com `connector.js`, mesma conexão).
-- Formato antigo (v1) continua funcionando; o instalador exige a página v2 do Studio atualizado.
+- O ZIP já vem completo: header com funil do dia, gráfico, preloader, comportamento, navegação e conexão. Nada para configurar.
+- `connection` (`endpoint`, `pollMs`, `retryMs`, `pauseWhenHidden`) está embutido no `index.html` do pacote; `?api=URL` troca o endpoint em teste.
+- `public/_headers` mantém `/cenario2/` sem cache (index, js, css, json) para a atualização aparecer logo após o deploy.
+- `public/cenario/` e `src/components/cenario` são a landing antiga, mantidas só para voltar se precisar.
 
 ## Bot do Telegram (duas formas)
 
