@@ -59,7 +59,7 @@ async function runJob(job: RetryJob): Promise<"done" | "stale"> {
   if (conv?.blockedAt) return "stale";
   if (conv) {
     // se o lead já escreveu de novo depois da falha, essa nova mensagem é respondida normalmente: não responde em dobro
-    const newer = await prisma.message.findFirst({ where: { conversationId: conv.id, role: "user", content: { notIn: [job.text, "/start"] }, createdAt: { gt: new Date(job.createdAt + 2000) } } });
+    const newer = await prisma.message.findFirst({ where: { conversationId: conv.id, role: "user", content: { notIn: job.kind === "start" ? [job.text, "/start"] : [job.text] }, createdAt: { gt: new Date(job.createdAt + 2000) } } });
     if (newer) return "stale";
   }
   const { sendReply } = await import("./telegram-webhook-handler");

@@ -13,6 +13,44 @@ function chronological<T extends { messages: unknown[] }>(conv: T): T {
   return { ...conv, messages: [...conv.messages].reverse() };
 }
 
+const SESSION_START = /^\/start(?:\s|$)/;
+
+/** Só a sessão atual (lista mais recente primeiro): corta no último /start do lead, inclusive. */
+export function sessionOnlyDesc<T extends { role: string; content: string }>(desc: T[]): T[] {
+  const i = desc.findIndex((m) => m.role === "user" && SESSION_START.test(String(m.content).trim()));
+  return i === -1 ? desc : desc.slice(0, i + 1);
+}
+
+type LeadRef = { botId?: string | null; chatId: string; telegramUserId: string };
+
+/** Remove estado pendente do lead (saudação agendada, retry, perfil) para nada "ressuscitar" após limpar/excluir. */
+async function purgeLeadState(conv: LeadRef) {
+  const bot = conv.botId || "primary";
+  try {
+    await prisma.setting.deleteMany({
+      where: { key: { in: [`startdelay:${bot}:${conv.chatId}:${conv.telegramUserId}`, `leadprofile:${bot}:${conv.telegramUserId}`] } },
+    });
+    const rows = await prisma.setting.findMany({
+      where: { key: { startsWith: "retryq:" } },
+      select: { key: true, value: true },
+      take: 500,
+    });
+    const mine = rows
+      .filter((r) => {
+        try {
+          const j = JSON.parse(r.value);
+          return String(j.telegramUserId) === conv.telegramUserId && String(j.chatId) === conv.chatId && (j.botId ?? null) === (conv.botId ?? null);
+        } catch {
+          return false;
+        }
+      })
+      .map((r) => r.key);
+    if (mine.length) await prisma.setting.deleteMany({ where: { key: { in: mine } } });
+  } catch {
+    /* best-effort */
+  }
+}
+
 export async function getOrCreateConversation(
   telegramUserId: string,
   chatId: string,
@@ -143,7 +181,7 @@ export async function appendMediaEvent(
 
 export async function getInactiveConversations(minutesInactive = 45, maxFollowUps = 2) {
   const cutoff = new Date(Date.now() - minutesInactive * 60 * 1000);
-  return prisma.conversation.findMany({
+  const rows = await prisma.conversation.findMany({
     where: {
       lastMessageAt: { lt: cutoff },
       followUpCount: { lt: maxFollowUps },
@@ -151,10 +189,11 @@ export async function getInactiveConversations(minutesInactive = 45, maxFollowUp
       messages: { some: {} },
     },
     include: {
-      messages: { orderBy: { createdAt: "desc" }, take: 8 },
+      messages: { orderBy: { createdAt: "desc" }, take: 30 },
     },
     take: 15,
   });
+  return rows.map((c) => ({ ...c, messages: sessionOnlyDesc(c.messages).slice(0, 8) }));
 }
 
 export async function markFollowUpSent(conversationId: string) {
@@ -189,6 +228,9 @@ export async function getConversationById(id: string) {
 }
 
 export async function clearConversationHistory(id: string) {
+  const conv = await prisma.conversation.findUnique({ where: { id }, select: { botId: true, chatId: true, telegramUserId: true } });
+  if (!conv) return null;
+  await purgeLeadState(conv);
   await prisma.message.deleteMany({ where: { conversationId: id } });
   return prisma.conversation.update({
     where: { id },
@@ -204,12 +246,29 @@ export async function clearConversationHistory(id: string) {
   });
 }
 
+/** true = excluída; false = não existe. Lança "CONVERSATION_HAS_LINKS" se o banco bloquear por vínculos (ex.: pagamentos). */
 export async function deleteConversation(id: string) {
-  await prisma.conversation.delete({ where: { id } });
+  const conv = await prisma.conversation.findUnique({ where: { id }, select: { botId: true, chatId: true, telegramUserId: true } });
+  if (!conv) return false;
+  await purgeLeadState(conv);
+  try {
+    await prisma.$transaction([
+      prisma.message.deleteMany({ where: { conversationId: id } }),
+      prisma.conversation.delete({ where: { id } }),
+    ]);
+  } catch (e) {
+    const code = (e as { code?: string })?.code;
+    if (code === "P2025") return false;
+    if (code === "P2003") throw new Error("CONVERSATION_HAS_LINKS");
+    throw e;
+  }
   return true;
 }
 
 export async function clearAllConversationHistories() {
+  await prisma.setting.deleteMany({
+    where: { OR: [{ key: { startsWith: "startdelay:" } }, { key: { startsWith: "retryq:" } }, { key: { startsWith: "leadprofile:" } }] },
+  }).catch(() => {});
   await prisma.message.deleteMany({});
   await prisma.conversation.updateMany({
     data: {

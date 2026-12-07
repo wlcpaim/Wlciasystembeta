@@ -179,6 +179,8 @@ export async function handleIncomingMessage(params: IncomingMessageParams): Prom
     -1
   );
   const sessionMessages = conv.messages.slice(lastStartIndex + 1);
+  // Todo o restante do turno (memória, anti-repetição, Pix, recentBot) enxerga só a sessão atual.
+  conv.messages = sessionMessages;
   const allMessages = [
     ...sessionMessages.map((m) => ({ role: m.role, content: m.content })),
     { role: "user", content: params.text },

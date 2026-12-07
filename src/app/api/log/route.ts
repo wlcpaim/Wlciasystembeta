@@ -48,13 +48,18 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "id obrigatório" }, { status: 400 });
     }
     if (scope === "conversation") {
-      await deleteConversation(id);
+      const deleted = await deleteConversation(id);
+      if (!deleted) return NextResponse.json({ ok: false, error: "Conversa não encontrada" }, { status: 404 });
       return NextResponse.json({ ok: true, cleared: "conversation", id });
     }
     // default: history
     const conv = await clearConversationHistory(id);
+    if (!conv) return NextResponse.json({ ok: false, error: "Conversa não encontrada" }, { status: 404 });
     return NextResponse.json({ ok: true, cleared: "history", conversation: conv });
   } catch (err) {
+    if (err instanceof Error && err.message === "CONVERSATION_HAS_LINKS") {
+      return NextResponse.json({ ok: false, error: "Conversa tem pagamentos vinculados; use limpar histórico." }, { status: 409 });
+    }
     console.error(err);
     return NextResponse.json({ ok: false, error: "Erro ao limpar" }, { status: 500 });
   }
