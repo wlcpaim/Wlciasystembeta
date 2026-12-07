@@ -232,6 +232,12 @@ export async function runRemarketing(opts?: { maxSends?: number; budgetMs?: numb
     if (run.sent >= maxSends || Date.now() - t0 > budgetMs) break; // o resto sai no próximo ciclo
     const cfg = enabled.find((e) => e.botId === (conv.botId ?? null))?.cfg;
     if (!cfg) continue;
+    // Não faz remarketing se o lead reclamou de bug/erro recentemente
+    const recentUser = (conv.messages || []).filter((m: any) => m.role === "user").slice(0, 4);
+    const complained = recentUser.some((m: any) =>
+      /\b(bug|bugado|bugada|travou|erro|corrigir|não\s+caiu|nao\s+caiu|problema|falhou)\b/i.test(String(m.content || ""))
+    );
+    if (complained) continue;
     const n = conv.followUpCount;
     // Horário EXATO configurado: 1º envio = última atividade (lead ou bot) + timeout; seguintes = envio anterior + intervalo.
     // O cron roda de 1 em 1 min, então o ciclo dispara quando falta no máximo meio minuto (TICK_TOL): o erro fica em ±30 s.

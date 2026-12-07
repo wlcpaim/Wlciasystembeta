@@ -447,8 +447,24 @@ export async function handleIncomingMessage(params: {
     { forceDownsell: pixExpireCount > 0 && pixExpireCount <= 2, pixExpireCount }
   );
 
-  const newHeat = Math.min(10, Math.max(1, Math.round(conv.heatLevel + cog.heatDelta)));
-  const newStage = mapStrategyToStage(cog.strategy, conv.stage);
+  // Detecção de reclamação / bug / frustração: força modo recuperação profissional
+  const leadLower = params.text.toLowerCase();
+  const isComplaint =
+    /\b(bug|bugado|bugada|travou|travado|erro|errado|corrigir|não\s+funciona|nao\s+funciona|não\s+caiu|nao\s+caiu|sumiu|cadê|cade|não\s+recebi|nao\s+recebi|problema|falhou|sistema|bugadaço)\b/i.test(
+      leadLower
+    ) ||
+    /bugado\s*[❌x]/i.test(leadLower);
+
+  let newHeat = Math.min(10, Math.max(1, Math.round(conv.heatLevel + cog.heatDelta)));
+  let newStage = mapStrategyToStage(cog.strategy, conv.stage);
+  if (isComplaint) {
+    // Não empurra venda nem sobe heat; estabiliza para recuperação de contexto
+    newHeat = Math.max(2, Math.min(newHeat, conv.heatLevel));
+    if (newStage === "closing" || newStage === "desire") newStage = "teasing";
+    cog.mustSell = false;
+    cog.purchaseIntent = Math.min(cog.purchaseIntent, 4);
+  }
+
   const newTechniques = appendTechnique((conv as any).techniquesUsed, cog.technique as Technique);
 
   await prisma.conversation.update({
@@ -518,6 +534,18 @@ ${offer.scarcityText ? `Escassez: ${offer.scarcityText}` : ""}
     [...(conv.messages || []).map((m) => ({ role: m.role, content: String(m.content) })), { role: "user", content: params.text }]
   );
   dynamicContext += `\n[OBRIGATÓRIO]\nA resposta DEVE reagir ao conteúdo literal da última mensagem do lead ("${params.text.slice(0, 160).replace(/"/g, "'")}"). Se ele falou de valor, condição, fantasia ou pedido, reconheça isso na primeira frase. Proibido resposta genérica que serviria para qualquer lead.\n`;
+
+  if (isComplaint) {
+    dynamicContext += `
+[MODO RECUPERAÇÃO — PRIORIDADE MÁXIMA]
+O lead reclamou de bug/erro/sistema. 
+1. Reconheça o problema de forma breve e humana (ex: "foi mal, travei aqui" / "é, me embananei").
+2. NÃO empurre PIX, VIP, preço ou link nesta resposta.
+3. NÃO continue o pitch de venda.
+4. Peça que ele repita o que quer de forma clara e siga o contexto anterior.
+5. Seja profissional, calma e objetiva. Máximo 1-2 frases curtas.
+`;
+  }
 
   const lastAssistant = [...conv.messages].reverse().find((m) => m.role === "assistant");
   if (lastAssistant) {
@@ -689,6 +717,7 @@ Não repita estrutura nem frases.
   const shouldCreatePix =
     !isLinkOnlyMode &&
     !mediaGate &&
+    !isComplaint &&
     (explicitBuy ||
       (implicitAllowed &&
         (repeatedAsk ||
@@ -698,7 +727,19 @@ Não repita estrutura nem frases.
             (cog.strategy === "close" || cog.purchaseIntent >= 8)))));
 
   const wantsResend = /\b(reenvia|reenviar|manda de novo|de novo|outro|novo pix|c[oó]digo|copia)\b/i.test(params.text);
-  if (shouldCreatePix) {
+  // Lead digita "já paguei" (em vez de clicar no botão): confere status real, nunca inventa confirmação
+  const claimsPaid = /\b(j[aá]\s*paguei|paguei|pagamento\s+feito|pix\s+enviado|já\s+enviei)\b/i.test(params.text);
+  if (claimsPaid && !shouldCreatePix) {
+    const pending = await getPendingPayment(conv.id);
+    if (pending?.status === "paid") {
+      finalReply = "Pagamento confirmado ✅ Seu acesso já está liberado. Me diz o que você quer ver primeiro.";
+      newStage = "won";
+    } else if (pending) {
+      finalReply = "Ainda não identifiquei o pagamento aqui. Assim que o banco confirmar eu libero automaticamente. Pode demorar alguns segundos.";
+    } else {
+      finalReply = "Não achei um Pix pendente nessa conversa. Me pede o valor de novo que eu gero um novo código pra você.";
+    }
+  } else if (shouldCreatePix) {
     const existing = await getPendingPayment(conv.id);
     const salesMode = (await getSalesCfg(rk)).mode;
     // Modo "IA": ignora botões e negocia entre mínimo e máximo; "manual": usa os botões criados

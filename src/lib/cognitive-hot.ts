@@ -317,8 +317,12 @@ function reactFromLead(leadText: string): string | null {
   if (/\b(oi|oii|ola|olá|eae|e aí)\b/.test(t) && t.length < 40) {
     return pickFresh(["oi", "e aí", "opa"], []);
   }
-  if (/\b(bug|bugada|travou|repetindo)\b/.test(t)) {
-    return pickFresh(["foi mal, travei aqui", "é, me embananei — me diz de novo o que você quer"], []);
+  if (/\b(bug|bugada|bugado|travou|repetindo|corrigir|erro|não\s+caiu|cadê|cade)\b/.test(t)) {
+    return pickFresh([
+      "foi mal, travei aqui — me diz de novo o que você quer, sem enrolação",
+      "é, me embananei. Fala de novo o que você quer que eu sigo direto",
+      "desculpa o travamento. Me conta de novo o que você tá pedindo",
+    ], []);
   }
   return null;
 }
