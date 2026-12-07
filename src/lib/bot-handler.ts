@@ -88,7 +88,11 @@ export async function sendHumanized(
   }
   const parts = handled ? [] : isStart ? text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean) : splitMessage(text);
   const serverless = isServerless();
-  if (isStart && parts.length) await sleep(1500 + Math.random() * 1300); // pequena pausa inicial, sem atrasar artificialmente
+  if (isStart && parts.length) {
+    // Delay humano pós-/start: 30s–60s
+    const startWait = Math.round(30000 + Math.random() * 30000);
+    await sleep(startWait);
+  }
 
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];

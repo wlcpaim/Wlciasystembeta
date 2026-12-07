@@ -12,7 +12,7 @@ export type CogBand = "cold" | "warm" | "hot";
 export type CogBranch = { react: string[]; pull: string[]; close?: string[] };
 export type CogTree = Record<string, Partial<Record<CogBand, CogBranch>>>;
 
-export const COG_AFTER_FAILS = 2; // falhas seguidas da IA antes de o Cognitive HOT assumir
+export const COG_AFTER_FAILS = 3; // IA prioritária; Cognitive só após esgotar tentativas e se estiver no fluxo
 
 export const bandOf = (heat: number): CogBand => (heat <= 3 ? "cold" : heat <= 6 ? "warm" : "hot");
 
@@ -281,7 +281,49 @@ export type CogInput = {
   leadText?: string;
 };
 
-/** Monta a resposta: árvore do painel (se houver) tem prioridade; depois o padrão. Intenção → temperatura → ramo mais próximo. */
+/** Reação direta ao texto do lead — evita resposta genérica que serve pra qualquer um. */
+function reactFromLead(leadText: string): string | null {
+  const t = (leadText || "").toLowerCase();
+  if (!t.trim()) return null;
+  if (/\b(buceta|ppk|xereca|xota|vagina)\b/.test(t)) {
+    return pickFresh([
+      "minha buceta já pensou em você agora",
+      "falou buceta e eu já apertei as pernas aqui",
+      "quer saber como ela tá? quente e apertada",
+    ], []);
+  }
+  if (/\b(peito|peitos|teta|tetas|seio)\b/.test(t)) {
+    return pickFresh(["meus peitos já ficaram duros só de ler", "quer ver de perto o que você perguntou"], []);
+  }
+  if (/\b(sexo|foder|fode|transar|comer|gozar|porra)\b/.test(t)) {
+    return pickFresh([
+      "então para de enrolar e me diz como você me comeria",
+      "sexo eu entendo... me fala do seu jeito, sujo",
+      "gostei da sinceridade, continua",
+    ], []);
+  }
+  if (/\b(foto|fotinha|vídeo|video|nude|nudes|prévia|previa|mostra|me mostra)\b/.test(t)) {
+    return pickFresh([
+      "quer ver de verdade, não só imaginar né",
+      "foto eu mando quando rola amostra liberada, sem enrolação",
+    ], []);
+  }
+  if (/\b(onde|como entro|como faz|link|acesso|vip)\b/.test(t)) {
+    return pickFresh([
+      "o acesso é no VIP, te explico certinho se você topa",
+      "lá dentro tem o que você tá pedindo, sem censura",
+    ], []);
+  }
+  if (/\b(oi|oii|ola|olá|eae|e aí)\b/.test(t) && t.length < 40) {
+    return pickFresh(["oi", "e aí", "opa"], []);
+  }
+  if (/\b(bug|bugada|travou|repetindo)\b/.test(t)) {
+    return pickFresh(["foi mal, travei aqui", "é, me embananei — me diz de novo o que você quer"], []);
+  }
+  return null;
+}
+
+/** Monta a resposta: ancora no lead → árvore do painel → padrão. */
 export function cognitiveHotCompose(input: CogInput, custom?: CogTree | null): string {
   const recent = input.recentBot || [];
   const band = bandOf(input.heat);
@@ -293,13 +335,22 @@ export function cognitiveHotCompose(input: CogInput, custom?: CogTree | null): s
   const intent = input.intent;
   const branch = find(custom, intent) || find(DEFAULT_COG_TREE, intent) || find(custom, "unknown") || find(DEFAULT_COG_TREE, "unknown")!;
 
-  const react = pickFresh(branch.react, recent);
+  const anchored = reactFromLead(input.leadText || "");
+  const react = anchored || pickFresh(branch.react, recent);
   let tail: string;
   if (input.mustSell) {
     const pool = [...(branch.close || []), ...(CLOSERS[input.technique || ""] || []), ...CLOSERS.default];
     tail = pickFresh(pool, recent);
   } else {
     tail = pickFresh(branch.pull, recent);
+  }
+  // Se já ancorou no lead, evita pull genérico que ignora o que ele disse
+  if (anchored && tail && /lá dentro|me conta o que|o que você quer saber|hora certa de aparecer/i.test(tail)) {
+    tail = pickFresh([
+      "me diz com detalhe",
+      "continua, tô ouvindo",
+      "fala mais que eu gosto",
+    ], recent);
   }
   const text = [react, tail].filter(Boolean).join(react && /[.!?…😏😈🔥]$/.test(react) ? " " : "... ");
   return casualize(humanizeText(text, { leadName: input.leadName, maxChars: 230 }), input.leadText || "");

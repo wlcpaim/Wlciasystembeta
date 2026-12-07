@@ -267,12 +267,12 @@ function buildStartReply(
   }
 
   if (specialistKey === "hot" || specialistKey === "linkhot") {
+    // Feminino só com gênero CONFIRMADO. Unknown → homem (nicho real do produto).
     if (gender === "female") {
       return pick([
         `Oi...\n\nNão esperava uma mulher por aqui 😏\n\nO que te trouxe até mim?`,
         `Ei 🔥\n\nGostei de te ver por aqui\n\nMe conta o que você tá buscando`,
         `Oii\n\nFinalmente alguém com bom gosto 😈\n\nMe diz o que você quer ver`,
-        `Opa...\n\nChegou quietinha hein\n\nCuriosidade ou já veio afim?`,
       ]);
     }
     return pick([
@@ -280,7 +280,7 @@ function buildStartReply(
       `Ei 😈\n\nTava torcendo pra alguém assim aparecer\n\nMe conta o que você veio buscar`,
       `Oi 🔥\n\nSou a ${first}\n\nChegou e o clima já mudou... me diz o que você quer`,
       `Você chegou na hora certa\n\nCuriosidade ou já veio com segundas intenções? 😏`,
-      `Hmm...\n\nGostei de ver quem entrou\n\nMe fala o que tá passando na sua cabeça agora`,
+      `Gostei de ver quem entrou\n\nMe fala o que tá passando na sua cabeça agora`,
       `Opa\n\nSou a ${first} 🔥\n\nPode falar sem vergonha: o que você quer ver primeiro?`,
       `Eii...\n\nNão costumo responder todo mundo assim\n\nMe provoca ou me conta o que te trouxe`,
       `Oi\n\nJá que você veio até aqui, não vou fingir que sou certinha 😈\n\nO que você imagina que eu faço?`,
@@ -605,7 +605,7 @@ Não repita estrutura nem frases.
       // (se o nó estiver ligado no fluxo; senão, só após COG_AFTER_FAILS tentativas). Fora do HOT a mensagem volta para a fila.
       const em = e instanceof Error ? e.message : String(e);
       await systemLog("error", "gemini.fallback", em.slice(0, 200), { lead: conv.id }).catch(() => {});
-      const takeover = isHotSpec && (flowMode.cogConnected || (params.failedAttempts ?? 0) >= COG_AFTER_FAILS);
+      const takeover = isHotSpec && flowMode.cogConnected && (params.failedAttempts ?? 0) >= COG_AFTER_FAILS;
       if (takeover) {
         rawReply = await cogReply();
         await systemLog("warn", "cognitive-hot", `assumiu (IA falhou; intent=${cog.intent}, heat=${newHeat}, tentativas=${params.failedAttempts ?? 0})`, { lead: conv.id }).catch(() => {});

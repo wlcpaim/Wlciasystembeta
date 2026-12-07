@@ -87,6 +87,8 @@ export function postProcessReply(
 
   // Remove aspas desnecessárias no início/fim
   text = text.replace(/^["']+|["']+$/g, "").trim();
+  text = text.replace(/\[?Link:\s*https?:\/\/site\.com\/[^\]\s]*\]?/gi, "").trim();
+  text = text.replace(/https?:\/\/site\.com\/\S*/gi, "").trim();
 
   // Se very_short, pega só a primeira sentença forte
   if (recommendedLength === "very_short" && text.length > 95) {

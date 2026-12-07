@@ -243,7 +243,13 @@ export async function sendReply(
   let parts: string[];
   if (opts?.isStart) {
     parts = text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean);
-    await sleep(rand(1500, 2800));
+    // Delay humano pós-/start: 30s–60s com "digitando" periódico
+    const startWait = Math.round(rand(30_000, 60_000));
+    const until = Date.now() + startWait;
+    while (Date.now() < until) {
+      await typing(token, chatId, "typing");
+      await sleep(Math.min(4500, Math.max(0, until - Date.now())));
+    }
   } else {
     parts = splitMessage(text);
   }
