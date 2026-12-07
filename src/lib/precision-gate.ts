@@ -6,6 +6,7 @@ import { generateWithPersona } from "./gemini";
 import { humanizeText } from "./humanize";
 import { systemLog } from "./system-log";
 import { isMediaAsk, isAskAi } from "./intent";
+import { checkRealContext, REAL_CONTEXT_REWRITE, REAL_CONTEXT_WHY } from "./real-context";
 
 const STOP = new Set([
   "quero", "voce", "você", "como", "para", "isso", "aqui", "agora", "muito",
@@ -116,6 +117,45 @@ export async function enforcePrecision(opts: {
     await systemLog("warn", "precision.rewrite", e instanceof Error ? e.message : String(e), {
       lead: leadKey,
     }).catch(() => {});
+  }
+  return reply;
+}
+
+/** Contexto Real: pergunta do lead exige resposta; resposta do lead não repete a pergunta do bot. 1 reescrita. */
+export async function enforceRealContext(opts: {
+  reply: string;
+  leadText: string;
+  lastBotText: string | null | undefined;
+  systemPrompt: string;
+  botId?: string | null;
+  leadKey?: string;
+  leadName?: string | null;
+}): Promise<string> {
+  const { reply, leadText, lastBotText, systemPrompt, botId, leadKey, leadName } = opts;
+  const chk = checkRealContext({ reply, leadText, lastBotText });
+  if (chk.ok) return reply;
+  try {
+    const prompt =
+      systemPrompt +
+      "\n\n" +
+      REAL_CONTEXT_REWRITE.replace("{{WHY}}", REAL_CONTEXT_WHY[chk.reason!])
+        .replace("{{LEAD}}", leadText.slice(0, 280))
+        .replace("{{LASTBOT}}", String(lastBotText || "—").slice(0, 220))
+        .replace("{{BAD}}", reply.slice(0, 220));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const raw = await Promise.race([
+      generateWithPersona(prompt, [], leadText, { botId: botId ?? null, leadKey }),
+      new Promise<never>((_, rej) => {
+        timer = setTimeout(() => rej(new Error("timeout_real_context")), 6_000);
+      }),
+    ]).finally(() => clearTimeout(timer));
+    const cleaned = humanizeText(raw, { leadName, maxChars: 220 });
+    if (cleaned.length >= 4 && checkRealContext({ reply: cleaned, leadText, lastBotText }).ok) {
+      await systemLog("info", "real-context.rewrite", chk.reason!, { lead: leadKey }).catch(() => {});
+      return cleaned;
+    }
+  } catch (e) {
+    await systemLog("warn", "real-context.rewrite", e instanceof Error ? e.message : String(e), { lead: leadKey }).catch(() => {});
   }
   return reply;
 }

@@ -32,8 +32,8 @@ Você é o engenheiro deste projeto (Next.js + Prisma + Gemini + Cloudflare/Open
 
 ## 1. ESTADO ATUAL (a IA atualiza a cada update)
 
-- **Último build entregue:** 28 (`Wlciasystembeta-BUILD-28-RESUMO-ROLANTE`) — build completo ainda **não** rodado (ambiente sem rede/`node_modules`).
-- **Etapa atual:** 1 — Contexto de verdade (1.1–1.5 feitos; falta 1.0 build e 1.6 aceite)
+- **Último build entregue:** 29 (`Wlciasystembeta-BUILD-29-CONTEXTO-REAL`) — build completo ainda **não** rodado (ambiente sem rede/`node_modules`).
+- **Etapa atual:** 1 — Contexto de verdade (1.1–1.5 e 1.7 feitos; falta 1.0 build e 1.6 aceite)
 - **Próximo item:** 1.0 — Rodar build completo no ambiente do Wallace / 1.6 aceite
 - **Meta imediata:** primeira venda real (lead recebe oferta e gera Pix sem pedir preço).
 - **Bloqueios conhecidos:** zip sem `schema.prisma`/`wrangler`; IA (Gemini) falhando em parte das mensagens (causa a confirmar no log `cognitive-hot assumiu`).
@@ -116,6 +116,7 @@ Legenda: `[x]` feito · `[ ]` pendente · `[~]` em andamento
 - [x] 1.3 — (BUILD 24, 2026-12-07) **Temperatura 0,8** em `gemini.ts`. `maxOutputTokens` ficou de fora de propósito (risco de cortar resposta em modelos com raciocínio)
 - [x] 1.4 — (BUILD 27, 2026-12-07; `cognitive-hot.ts`: `pickBest` por pontuação, `casualize` determinístico) **Plano B sem sorteio:** escolher fala por pontuação de contexto (intenção × calor × etapa × o que o lead disse), não `Math.random`
 - [x] 1.5 — **Janela maior** (BUILD 24) + **resumo rolante** extrativo em `buildContextPack` (`cognitive.ts`): falas antigas viram `resumo_lead`/`resumo_bot` (até 180 chars, sem IA); janela recente 6+3 mantida (BUILD 28, 2026-12-07)
+- [x] 1.7 — (BUILD 29, 2026-12-07; `real-context.ts` + `enforceRealContext` em `precision-gate.ts`) **Motor Contexto Real:** pergunta do lead → resposta (nunca só pergunta); resposta do lead a pergunta do bot → sem repetir a pergunta; máx. 1 pergunta; bloco `[CONTEXTO_REAL]` no prompt + 1 reescrita
 - [ ] 1.6 — Aceite: nenhuma resposta fora do assunto nos casos de teste da seção 6
 
 ### ETAPA 2 — Primeira venda real
@@ -201,3 +202,4 @@ ZIP + o update2.0.md atualizados. Respostas curtas.
 | 2026-12-07 | 26 | 1.2 | `intent.ts` único (classifyIntent + predicados); `cognitive`, `conversation`, `cognitive-hot`, `precision-gate`, `pix-copy` passaram a usar. Efeitos: "coisa" não vira saudação; "não funciona/tá travado" = reclamação; "cadê" só reclamação se não for pedido de acesso. Build completo ainda não rodado |
 | 2026-12-07 | 27 | 1.4 | Plano B sem `Math.random`: `pickBest` pontua por repetição, ancoragem no lead (radicais), calor e tamanho; desempate por hash estável; `casualize` determinístico. Testado isolado; build completo não rodado |
 | 2026-12-07 | 28 | 1.5 | Resumo rolante extrativo em `buildContextPack` (falas antigas → resumo_lead/resumo_bot); janela recente 6+3 mantida. Build completo não rodado |
+| 2026-12-07 | 29 | 1.7 | Motor Contexto Real (`real-context.ts`): tipo da fala do lead (pergunta/resposta/afirmação) + pergunta aberta do bot no prompt; `enforceRealContext` reescreve 1x se responder pergunta só com pergunta, repetir pergunta já respondida ou fizer 2+ perguntas. Testado isolado; build completo não rodado |

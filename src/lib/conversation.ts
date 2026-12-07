@@ -16,7 +16,8 @@ import {
   appendTechnique,
   Technique,
 } from "./cognitive";
-import { enforcePrecision, isGrounded as precisionGrounded } from "./precision-gate";
+import { enforcePrecision, enforceRealContext, isGrounded as precisionGrounded } from "./precision-gate";
+import { realContextBlock } from "./real-context";
 import { postProcessReply } from "./postprocess";
 import { humanizeText, repeatsRecent } from "./humanize";
 import { HOT_STYLE } from "./hot-style";
@@ -368,6 +369,8 @@ Não repita estrutura nem frases.
       askedMedia: !!cog.askedMedia,
       mediaAvailable: !!mediaPick,
     });
+    // Contexto Real: tipo da fala do lead (pergunta/resposta) + pergunta aberta do bot
+    dynamicContext += "\n" + realContextBlock(params.text, recentBotTxt[recentBotTxt.length - 1]);
   }
 
   // Ordem do fluxo visual (Start → IA → Cognitive HOT, ou Start → Cognitive HOT → IA)
@@ -448,6 +451,18 @@ Não repita estrutura nem frases.
       finalReply = await enforcePrecision({
         reply: finalReply,
         leadText: params.text,
+        systemPrompt: persona.systemPrompt + "\n" + (isHotSpec ? HOT_STYLE : ""),
+        botId: conv.botId ?? null,
+        leadKey: conv.id,
+        leadName: displayName,
+      });
+    }
+    // Contexto Real: pergunta → resposta; resposta → sem repetir a pergunta (1 reescrita)
+    if (isHotSpec || specialistKey === "mkt") {
+      finalReply = await enforceRealContext({
+        reply: finalReply,
+        leadText: params.text,
+        lastBotText: recentBot[recentBot.length - 1],
         systemPrompt: persona.systemPrompt + "\n" + (isHotSpec ? HOT_STYLE : ""),
         botId: conv.botId ?? null,
         leadKey: conv.id,
