@@ -3,7 +3,7 @@
  * O delay 30–60s fica na fila start-delay (não aqui).
  */
 import { prisma } from "./db";
-import { generateWithPersona } from "./gemini";
+import { generateWithPersona, assignStartKey } from "./gemini";
 import { getPersona, type SpecialistKey } from "./agents";
 import { humanizeText, repeatsRecent } from "./humanize";
 import { HOT_STYLE } from "./hot-style";
@@ -89,6 +89,9 @@ export async function processStartMessage(opts: {
   const { conv, specialistKey, persona, displayName, gender } = opts;
   const isNewLead = !conv.messages || conv.messages.length === 0;
   await appendMessage(conv.id, "user", "/start");
+  // Identificador do /start + API menos recente (atômico); a conversa usa essa API primeiro
+  const lease = await assignStartKey(conv.id, conv.botId ?? null);
+  if (lease) await systemLog("info", "start.api", `${lease.startId} → API ${lease.api}`, { lead: conv.id }).catch(() => {});
   if (isNewLead) await registryFunnel("lead", conv);
 
   const startFlow =

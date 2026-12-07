@@ -1,3 +1,11 @@
+# UPDATE — BUILD 35 UMA API POR /START (2026-12-07)
+
+- Cada /start gera um `startId` (ST-…) e reserva a API usada há MAIS tempo (LRU), de forma atômica no Postgres (`FOR UPDATE SKIP LOCKED`): /starts simultâneos pegam APIs diferentes.
+- Tabelas novas (criadas sozinhas): `ApiUse` (último uso por API) e `ApiAssign` (conversa → API/startId).
+- A conversa usa a API reservada primeiro; as outras seguem de fallback. Se outra responder no lugar, a conversa passa a ficar nela.
+- APIs em lista de espera/estabilizando (build 34) nunca são reservadas, salvo se todas estiverem fora.
+- Log `start.api` mostra `startId → API n`.
+
 # UPDATE — BUILD 34 ROBÔ DE SAÚDE DAS APIs (2026-12-07)
 
 - `ai-health.ts` / `ai-health-runner.ts`: estado por key (ok → lista de espera → estabilizando → ok), persistido em Setting `ai_health_v1`.

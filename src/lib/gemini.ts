@@ -13,6 +13,7 @@
 import { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } from "@google/generative-ai";
 import { getSetting, setSetting } from "./db";
 import { GEMINI_MODELS } from "./ai-models";
+import { claimLeastRecent, newStartId, readAssign, saveAssign } from "./ai-lru";
 import { loadSlots, slotId, slotFor, inRotation, reportSuccess, reportFailure } from "./ai-health";
 
 // Versões de chat (modelos): fonte única em ai-models.ts. Cada key guarda a versão que está funcionando (ai-health).
@@ -322,6 +323,28 @@ export async function createGeminiClient(): Promise<GoogleGenerativeAI | null> {
 }
 
 /**
+ * Um identificador + a API menos recentemente usada para cada /start (atômico: starts simultâneos pegam APIs diferentes).
+ * A conversa fica presa a essa API enquanto ela estiver saudável.
+ */
+export async function assignStartKey(convId: string, botId?: string | null): Promise<{ startId: string; api: number } | null> {
+  try {
+    const slots = await loadSlots();
+    const healthy = (list: string[]) => list.filter((k) => isAvailable(k) && (!slots[slotId(k)] || inRotation(slots[slotId(k)])));
+    const own = botId ? await getKeysCached(botId) : [];
+    const shared = await getKeysCached(null);
+    const all = [...new Set([...own, ...shared])];
+    const pool = healthy(own).length ? healthy(own) : healthy(shared).length ? healthy(shared) : healthy(all).length ? healthy(all) : all;
+    const slot = await claimLeastRecent(pool.map(slotId));
+    if (!slot) return null;
+    const startId = newStartId();
+    await saveAssign(convId, startId, slot);
+    return { startId, api: all.findIndex((k) => slotId(k) === slot) + 1 };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Gera resposta num chat novo e isolado (histórico só deste lead).
  * opts.botId  → usa primeiro as keys exclusivas do robô
  * opts.leadKey → afinidade: o mesmo lead começa sempre pela mesma key
@@ -335,6 +358,13 @@ export async function generateWithPersona(
   const keys = await getKeyOrder(opts?.botId, opts?.leadKey ? `${opts.botId || ""}:${opts.leadKey}` : undefined);
   if (keys.length === 0) {
     throw new Error("Nenhuma Gemini API Key disponível");
+  }
+  // API reservada para este lead no /start vai primeiro (se estiver saudável); as outras seguem como fallback
+  const assigned = opts?.leadKey ? await readAssign(opts.leadKey).catch(() => null) : null;
+  if (assigned) {
+    const slots = await loadSlots().catch(() => ({} as Awaited<ReturnType<typeof loadSlots>>));
+    const mine = keys.find((k) => slotId(k) === assigned.slot && (!slots[assigned.slot] || inRotation(slots[assigned.slot])) && isAvailable(k));
+    if (mine) keys.splice(0, keys.length, mine, ...keys.filter((k) => k !== mine));
   }
 
   let lastError: Error | null = null;
@@ -391,6 +421,8 @@ export async function generateWithPersona(
 
       markSuccess(key, usedModel);
       void reportSuccess(key, usedIdx).catch(() => {});
+      // outra API respondeu no lugar da reservada: a conversa passa a ficar nela
+      if (opts?.leadKey && assigned && assigned.slot !== slotId(key)) void saveAssign(opts.leadKey, assigned.startId, slotId(key));
       return text;
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err));
