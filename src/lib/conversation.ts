@@ -73,8 +73,10 @@ function leadTokens(text: string): string[] {
 function isGrounded(reply: string, leadText: string): boolean {
   const lead = leadTokens(leadText);
   if (lead.length === 0) return true;
-  const r = reply.toLowerCase();
-  const hits = lead.filter((w) => r.includes(w)).length;
+  // compara por radical sem acento (conteúdos ≈ conteúdo, quanto ≈ quanta)
+  const stem = (w: string) => w.normalize("NFD").replace(/[\u0300-\u036f]/g, "").slice(0, 5);
+  const r = reply.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const hits = lead.filter((w) => r.includes(stem(w))).length;
   if (hits >= 1) return true;
   // sinais sexuais/comerciais genéricos ok se o lead foi genérico
   if (leadText.trim().length <= 12) return true;
@@ -272,6 +274,9 @@ ${offer.scarcityText ? `Escassez: ${offer.scarcityText}` : ""}
 `;
   }
 
+  dynamicContext += offer && offer.isActive && String(offer.description || "").trim()
+    ? `\n[CONTEÚDO DO VIP]\nSe perguntarem o que tem no VIP, responda com isto (sem inventar além): ${String(offer.description).slice(0, 600)}\n`
+    : `\n[CONTEÚDO DO VIP]\nDetalhes não cadastrados: se perguntarem o que tem, responda de forma geral (conteúdo +18 exclusivo, fotos e vídeos) SEM inventar quantidades, nomes de pack ou promessas, e pergunte o que ele curte.\n`;
   dynamicContext += buildSessionMemory(
     [...(conv.messages || []).map((m) => ({ role: m.role, content: String(m.content) })), { role: "user", content: params.text }]
   );
@@ -455,7 +460,9 @@ Não repita estrutura nem frases.
       });
     }
     const repeated = repeatsRecent(finalReply, recentBot, 0.72);
-    const ungrounded = isHotSpec && !isGrounded(finalReply, params.text) && !cog.mustSell && !cog.askedMedia;
+    // Pergunta direta (conteúdo/preço/IA/objeção): nunca troca a resposta da IA por fala pronta do plano B
+    const directQuestion = ["ask_content", "ask_price", "ask_ai", "complaint", "objection_money", "objection_later", "objection_trust"].includes(cog.intent);
+    const ungrounded = isHotSpec && !isGrounded(finalReply, params.text) && !cog.mustSell && !cog.askedMedia && !directQuestion;
     if (repeated || ungrounded) {
       await systemLog("warn", "humanize", repeated ? "resposta repetida → cog" : "resposta sem âncora no lead → cog", { lead: conv.id }).catch(() => {});
       if (isHotSpec) {

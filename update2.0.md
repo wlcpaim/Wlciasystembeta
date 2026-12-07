@@ -32,7 +32,7 @@ Você é o engenheiro deste projeto (Next.js + Prisma + Gemini + Cloudflare/Open
 
 ## 1. ESTADO ATUAL (a IA atualiza a cada update)
 
-- **Último build entregue:** 24 (`Wlciasystembeta-BUILD-24-CONTEXTO`) — build completo ainda **não** rodado (ambiente sem rede/`node_modules`).
+- **Último build entregue:** 25 (`Wlciasystembeta-BUILD-25-CONTEXTO-100`) — build completo ainda **não** rodado (ambiente sem rede/`node_modules`).
 - **Etapa atual:** 1 — Contexto de verdade (parcial: 1.1, 1.3 feitos; 1.5 em andamento)
 - **Próximo item:** 1.2 — Detector de intenção único (depois 1.4, 1.5 resumo rolante, 1.0 build no ambiente do Wallace)
 - **Meta imediata:** primeira venda real (lead recebe oferta e gera Pix sem pedir preço).
@@ -106,6 +106,7 @@ Legenda: `[x]` feito · `[ ]` pendente · `[~]` em andamento
 - [x] 0.3 — Chat redondo: "Oi" duplicado (claim atômico + descarte de saudação atrasada), "pra de enrolar", reação repetida, palavras com sufixo (bucetinha/peitinho), aberturas com gênero/atividade inventada (BUILD 21, 2026-12-07)
 - [x] 0.4 — "kkk bugada" não é reclamação (também em `conversation.ts`) (BUILD 22, 2026-12-07)
 - [x] 0.5 — Auditoria completa e plano de evolução (documento + este arquivo) (2026-12-07)
+- [x] 0.6 — Contexto 100% a partir do log da conversa 8547760305 (BUILD 25, 2026-12-07)
 
 ### ETAPA 1 — Contexto de verdade (agente que entende e lembra)
 - [ ] 1.0 — (pendente: precisa rodar no deploy/ambiente do Wallace; aqui não há rede) Rodar `npm run build` completo e corrigir erros; consultar log `cognitive-hot assumiu` e achar por que a IA falha (quota, modelo, bloqueio ou timeout)
@@ -195,3 +196,4 @@ ZIP + o update2.0.md atualizados. Respostas curtas.
 | 2026-12-07 | 22 | 0.4 | Reclamação ignora risada em `conversation.ts` |
 | 2026-12-07 | — | 0.5 | Auditoria + plano + este arquivo |
 | 2026-12-07 | 24 | 1.1, 1.3, 1.5(parcial) | Perfil persistente do lead, temperatura 0,8, janela de contexto maior |
+| 2026-12-07 | 25 | 0.6 | Contexto 100% (log 09:21): ancoragem por radical, plano B não substitui resposta da IA em pergunta direta, pergunta "o que tem no VIP" vira intenção própria + IA recebe conteúdo do VIP, Pix de quem perguntou preço, oferta da sessão abre no valor de abertura |

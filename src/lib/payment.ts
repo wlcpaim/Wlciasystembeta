@@ -193,7 +193,18 @@ export async function createPaymentForLead(params: {
 }) {
   const convBot = await prisma.conversation.findUnique({ where: { id: params.conversationId }, select: { botId: true } });
   const cfg = await getPlanConfig(await runtimeKey(params.specialistKey, convBot?.botId));
-  const priorPayments = params.fixedPlan ? 0 : await prisma.payment.count({ where: { conversationId: params.conversationId } });
+  let priorPayments = 0;
+  if (!params.fixedPlan) {
+    // só conta Pix não pagos da sessão atual (desde o último /start); sessões antigas não rebaixam a oferta
+    const startMsg = await prisma.message.findFirst({
+      where: { conversationId: params.conversationId, role: "user", content: { startsWith: "/start" } },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    });
+    priorPayments = await prisma.payment.count({
+      where: { conversationId: params.conversationId, status: { not: "paid" }, ...(startMsg ? { createdAt: { gte: startMsg.createdAt } } : {}) },
+    });
+  }
   let plan: { amount: number; planType: PlanType; label: string } | undefined = params.fixedPlan;
   if (!plan) {
     const objection = params.isObjectionMoney || params.stage === "objection" || params.forceType === "downsell";

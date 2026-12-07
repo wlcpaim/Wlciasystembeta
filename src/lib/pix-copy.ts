@@ -53,6 +53,12 @@ function fallbackIntro(spec: string, name: string, lastUser: string): string {
       `Quer ver de verdade${n}? Lá no VIP eu mostro tudinho 🔥 é só copiar o código aqui embaixo`,
     ]);
   }
+  if (/quanto|pre[cç]o|valor|custa/.test(t)) {
+    return pick([
+      `Fica nesse valor aqui embaixo${n} 😏 é só copiar o código que eu libero na hora`,
+      `Te passei o valor logo abaixo${n} 😈 paga pelo código e já entra`,
+    ]);
+  }
   if (/desconto|barato|caro|sem grana|n[aã]o tenho|menos/.test(t)) {
     return pick([
       `Fiz um preço só pra você${n} 😈 paga o código aqui embaixo e eu te mostro tudo, bem de perto`,

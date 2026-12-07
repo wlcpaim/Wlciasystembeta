@@ -266,6 +266,13 @@ export function analyzeMessage(
     }
   }
 
+  // Pergunta sobre o que o VIP/acesso inclui: é pergunta de conteúdo (responder de verdade, sem empurrar Pix)
+  if (/\b(o\s*que\s+tem|oque\s+tem|quais?\s+conte[uú]dos?|que\s+conte[uú]dos?|tem\s+o\s+que|o\s+que\s+(inclui|vem))\b/i.test(text) && ["greeting", "curiosity", "smalltalk", "unknown", "desire"].includes(intent)) {
+    intent = "ask_content";
+    strategy = "present_offer";
+    technique = pickTechnique("desire", techniquesUsed);
+  }
+
   // Pedido explícito de foto/vídeo: SEMPRE tenta entregar (antes só saía por sorteio e "fotinha" nem era reconhecido)
   const mediaAsk = detectMediaAsk(text);
   if (mediaAsk.asked) {

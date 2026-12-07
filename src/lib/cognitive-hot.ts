@@ -67,7 +67,7 @@ export const DEFAULT_COG_TREE: CogTree = {
   desire: {
     cold: {
       react: ["assim você me desconcerta", "direto assim?"],
-      pull: ["me conta mais o que você imagina", "e se eu quiser ouvir o resto?"],
+      pull: ["me conta mais o que você imagina", "me conta o que você quer ver"],
     },
     warm: {
       react: ["agora você me pegou 😈", "tô gostando de como você fala"],
@@ -306,6 +306,12 @@ function reactFromLead(leadText: string, recent: string[] = []): string | null {
     return pickFresh([
       "quer ver de verdade, não só imaginar né",
       "foto eu mando quando rola amostra liberada, sem enrolação",
+    ], recent);
+  }
+  if (/\b(o\s*que\s+tem|oque\s+tem|quais?\s+conte[uú]dos?|que\s+conte[uú]dos?|tem\s+o\s+que)\b/.test(t)) {
+    return pickFresh([
+      "lá dentro tem foto e vídeo exclusivo, sem censura",
+      "conteúdo +18 exclusivo, fotos e vídeos que eu não mostro aqui no chat",
     ], recent);
   }
   if (/\b(onde|como entro|como faz|link|acesso|vip)\b/.test(t)) {
