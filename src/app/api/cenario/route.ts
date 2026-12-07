@@ -131,8 +131,8 @@ async function systemHealth(
   const botsOn = checks.filter(Boolean).length;
 
   const keys = Array.from(new Set(geminiKeys));
-  const hs = getGeminiHealthStatus();
-  const health = new Map((hs.keys || []).map((h: { key: string; available: boolean }) => [h.key, h.available]));
+  const status = getGeminiHealthStatus();
+  const health = new Map(status.map((h: { key: string; available: boolean }) => [h.key, h.available]));
   const apisOn = keys.filter((k) => health.get(k.slice(0, 8) + "…" + k.slice(-4)) !== false).length;
 
   let gateway: Level = "down";

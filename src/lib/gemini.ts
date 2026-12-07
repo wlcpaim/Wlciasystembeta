@@ -429,9 +429,9 @@ export function getGeminiHealthStatus() {
     });
   }
 
-  return {
-    models: [...GEMINI_MODELS],
-    preferredModel: currentModel(),
-    keys: entries.sort((a, b) => a.uses - b.uses),
-  };
+  const sorted = entries.sort((a, b) => a.uses - b.uses);
+  // array compatível com runner.ts (.filter/.map/.length) + metadados
+  (sorted as any).models = [...GEMINI_MODELS];
+  (sorted as any).preferredModel = currentModel();
+  return sorted;
 }
