@@ -15,6 +15,7 @@ import { prisma } from "@/lib/db";
 import { withDbRetry, healSchema, isMissingSchema, isTransientDbError } from "@/lib/ensure-schema";
 import { maybeAudit } from "@/lib/audit";
 import { enqueueRetry } from "@/lib/retry-queue";
+import { enqueueStartDelay } from "@/lib/start-delay";
 import { ingestChannelPost, noteDetectedChannel, warnRegistry } from "@/lib/registry";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
@@ -239,17 +240,10 @@ export async function sendReply(
     return;
   }
 
-  // /start: espera como quem acabou de ver a notificação, depois manda em mensagens curtas
+  // Mensagens curtas; o delay 30–60s do /start é feito pela fila start-delay (não bloqueia o Worker)
   let parts: string[];
   if (opts?.isStart) {
     parts = text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean);
-    // Delay humano pós-/start: 30s–60s com "digitando" periódico
-    const startWait = Math.round(rand(30_000, 60_000));
-    const until = Date.now() + startWait;
-    while (Date.now() < until) {
-      await typing(token, chatId, "typing");
-      await sleep(Math.min(4500, Math.max(0, until - Date.now())));
-    }
   } else {
     parts = splitMessage(text);
   }
@@ -373,7 +367,18 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
             isPremium: !!from.is_premium,
             campaign: startCampaign,
           }));
-          await sendReply(token, chatId, result.text, null, null, conv.id, null, null, { isStart: true, botId });
+          // Recepção humanizada: agenda saudação 30–60s (sem segurar o Worker nem digitar o tempo todo)
+          const queued = await enqueueStartDelay({
+            botId: botId || null,
+            chatId: String(chatId),
+            conversationId: conv.id,
+            telegramUserId: String(from.id),
+            text: result.text,
+          });
+          if (!queued) {
+            // fallback: envia na hora se a fila falhar (sem o delay longo)
+            await sendReply(token, chatId, result.text, null, null, conv.id, null, null, { isStart: false, botId });
+          }
         });
         await systemLog("info", "webhook", `/start ok ${Date.now() - started}ms`, { lead: leadKey });
       } catch (err) {

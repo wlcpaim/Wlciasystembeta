@@ -95,14 +95,28 @@ export async function sendHumanized(
     handled = true;
   }
   const parts = handled ? [] : isStart ? text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean) : splitMessage(text);
+  // /start: no polling também usa a fila (mesmo comportamento do webhook). Se isStart, não envia aqui.
   if (isStart && parts.length) {
-    // /start humanizado: espera 30-60s (pessoa comum que demora pra ver) → só então digita
-    await sleep(30_000 + Math.random() * 30_000);
+    try {
+      const { enqueueStartDelay } = await import("./start-delay");
+      const chatId = String(ctx.chat?.id ?? "");
+      const from = ctx.from;
+      const ok = await enqueueStartDelay({
+        botId: null,
+        chatId,
+        conversationId: conversationId || "",
+        telegramUserId: String(from?.id ?? ""),
+        text,
+      });
+      if (ok) return; // cron entrega após 30–60s
+    } catch {}
+    // fallback: delay local só se a fila falhar (polling não-serverless)
+    if (!serverless) await sleep(30_000 + Math.random() * 30_000);
   }
 
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
-    if (i === 0 && !isStart) await sleep(readDelay(false)); // leu a mensagem do lead
+    if (i === 0 && !isStart) await sleep(readDelay(false));
     try {
       await ctx.sendChatAction("typing");
     } catch {}
