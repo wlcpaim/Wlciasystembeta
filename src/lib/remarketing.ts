@@ -115,7 +115,7 @@ async function composeText(conv: any, cfg: RemarketingCfg, n: number, name: stri
   const hints = cfg.messages.length ? [cfg.messages[n % cfg.messages.length], cfg.messages[(n + 1) % cfg.messages.length]].filter((v, i, a) => a.indexOf(v) === i).map((m) => stripNamePlaceholders(m.replace(/\{nome\}/gi, ""))) : [];
   const recent = (conv.messages || []).filter((m: any) => m.role === "assistant").slice(0, 5).map((m: any) => String(m.content));
   for (let i = 0; i < 2; i++) {
-    const t = humanizeText(await aiText(conv, hints, recent), { leadName: name });
+    const t = humanizeText(await aiText(conv, hints, recent), { leadName: name, maxChars: 180 });
     if (t && !repeatsRecent(t, recent)) return t;
   }
   // IA sem resposta nova: o Cognitive HOT escreve a partir do contexto (calor/etapa) em vez de pular o envio

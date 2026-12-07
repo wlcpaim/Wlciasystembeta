@@ -25,14 +25,20 @@ function isServerless(): boolean {
   }
 }
 
+/** Tempo de "leu a notificação" antes de começar a digitar (humano realista). */
+export function readDelay(isFirst = false): number {
+  if (isServerless()) return isFirst ? 600 + Math.random() * 900 : 400 + Math.random() * 700;
+  return isFirst ? 1200 + Math.random() * 2200 : 800 + Math.random() * 1800;
+}
+
 export function typingDelay(text: string, isFirst = false): number {
-  // Abertura mais humana sem bloquear por longos períodos no Worker.
-  if (isServerless()) return isFirst ? 700 + Math.random() * 600 : 350 + Math.random() * 350;
-  const chars = text.length;
-  const base = isFirst ? 900 : 500;
-  const perChar = 10 + Math.random() * 12;
-  const thinking = 250 + Math.random() * 500;
-  return Math.min(4200, base + chars * perChar + thinking);
+  // Ritmo humano: ~35-70 ms/char + pausa de pensamento. Cap para não travar Worker.
+  if (isServerless()) return isFirst ? 800 + Math.random() * 700 : 400 + Math.random() * 450;
+  const chars = Math.max(8, text.length);
+  const base = isFirst ? 700 : 400;
+  const perChar = 28 + Math.random() * 42;
+  const thinking = 300 + Math.random() * 900;
+  return Math.min(6500, base + chars * perChar + thinking);
 }
 
 export function splitMessage(text: string): string[] {
@@ -73,29 +79,29 @@ export async function sendHumanized(
 ) {
   const call = (method: string, body: Record<string, unknown>) => ctx.telegram.callApi(method as any, body as any);
   let handled = false;
+  const serverless = isServerless();
   if (plans && plans.length > 0) {
-    await sleep(1500 + Math.random() * 1500); // lê antes de digitar
+    await sleep(readDelay(true)); // leu a notificação
     try { await ctx.sendChatAction("typing"); } catch {}
-    await sleep(Math.min(5000, 1500 + text.length * 40 + Math.random() * 800));
+    await sleep(typingDelay(text, true));
     await ctx.reply(text, { reply_markup: { inline_keyboard: plansKeyboard(plans) as any } });
     handled = true;
   } else if (pixCode && pixCode.trim()) {
-    await sleep(1500 + Math.random() * 1500); // lê antes de digitar
+    await sleep(readDelay(true));
     try { await ctx.sendChatAction("typing"); } catch {}
-    await sleep(Math.min(7000, 2500 + text.length * 40 + Math.random() * 1500)); // digita o texto e "gera" o código
+    await sleep(typingDelay(text + pixCode, true)); // digita texto + "gera" código
     await sendPixBlock(call, ctx.chat!.id, text, pixCode.trim(), paymentId);
     handled = true;
   }
   const parts = handled ? [] : isStart ? text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean) : splitMessage(text);
-  const serverless = isServerless();
   if (isStart && parts.length) {
-    // Delay humano pós-/start: 30s–60s
-    const startWait = Math.round(30000 + Math.random() * 30000);
-    await sleep(startWait);
+    // /start: espera humana curta (leu + pensou), não 30-60s que perde o lead
+    await sleep(readDelay(true) + 2500 + Math.random() * 6000);
   }
 
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
+    if (i === 0 && !isStart) await sleep(readDelay(false)); // leu a mensagem do lead
     try {
       await ctx.sendChatAction("typing");
     } catch {}
@@ -103,7 +109,7 @@ export async function sendHumanized(
     await ctx.reply(part, { parse_mode: undefined });
 
     if (i < parts.length - 1) {
-      await sleep(serverless ? 100 + Math.random() * 150 : 450 + Math.random() * 750);
+      await sleep(serverless ? 120 + Math.random() * 200 : 500 + Math.random() * 900);
     }
   }
 

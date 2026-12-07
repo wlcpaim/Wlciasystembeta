@@ -533,7 +533,16 @@ ${offer.scarcityText ? `Escassez: ${offer.scarcityText}` : ""}
   dynamicContext += buildSessionMemory(
     [...(conv.messages || []).map((m) => ({ role: m.role, content: String(m.content) })), { role: "user", content: params.text }]
   );
-  dynamicContext += `\n[OBRIGATÓRIO]\nA resposta DEVE reagir ao conteúdo literal da última mensagem do lead ("${params.text.slice(0, 160).replace(/"/g, "'")}"). Se ele falou de valor, condição, fantasia ou pedido, reconheça isso na primeira frase. Proibido resposta genérica que serviria para qualquer lead.\n`;
+  dynamicContext += `\n[OBRIGATÓRIO]\nA resposta DEVE reagir ao conteúdo literal da última mensagem do lead ("${params.text.slice(0, 160).replace(/"/g, "'")}"). Se ele perguntou idade, nome, preferência, valor, condição ou fantasia, responda isso NA PRIMEIRA FRASE. Proibido ignorar a pergunta e pular para PIX/VIP. Proibido resposta genérica que serviria para qualquer lead.\n`;
+
+  dynamicContext += `
+[PIPELINE DE VENDA — SIGA A ETAPA]
+Stage atual: ${newStage} | Heat: ${newHeat}/10 | Estratégia: ${cog.strategy}
+1. opener/teasing → saudação + provocação leve + análise do que ele disse
+2. desire → esquentar no contexto dele (use o que ele pediu) + amostra se houver
+3. closing → oferta contextual (ex: se pediu peito/bunda, foque nisso) + PIX só com sinal claro
+Textos: 1-2 frases curtas, humanizados, sem textão. Oferta nasce do contexto do lead.
+`;
 
   if (isComplaint) {
     dynamicContext += `
