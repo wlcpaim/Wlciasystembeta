@@ -154,7 +154,15 @@ export function analyzeMessage(
   let shouldSendMedia = false;
   let forceDownsell = !!opts?.forceDownsell;
 
-  if (ASK_AI.test(text)) {
+  if (/\b(bug|bugado|bugada|travou|erro|corrigir|não\s+caiu|nao\s+caiu|problema|falhou|bugadaço)\b/i.test(text) || /bugado\s*[❌x]/i.test(text)) {
+    intent = "complaint";
+    strategy = "warm_up";
+    technique = "curiosity_loop";
+    mustSell = false;
+    purchaseIntent = Math.min(purchaseIntent, 3);
+    heatDelta = -0.5;
+    notes.push("Reclamação/bug → recovery: reconheça, peça para repetir o pedido, ZERO venda/PIX nesta mensagem.");
+  } else if (ASK_AI.test(text)) {
     intent = "ask_ai";
     strategy = "warm_up";
     technique = "curiosity_loop";

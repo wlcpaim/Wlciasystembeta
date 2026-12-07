@@ -306,7 +306,7 @@ async function aiStartReply(specialistKey: string, persona: any, conv: any, gend
       generateWithPersona(prompt, [], "/start", { botId: conv.botId ?? null, leadKey: conv.id }),
       new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("timeout_start_ai")), 5_000); }),
     ]).finally(() => clearTimeout(timer));
-    const t = humanizeText(raw, { leadName: displayName, maxChars: 420 });
+    const t = humanizeText(raw, { leadName: displayName, maxChars: 220 });
     return t.length >= 6 ? t : null;
   } catch (e) {
     await systemLog("warn", "start.ai", (e instanceof Error ? e.message : String(e)).slice(0, 160), { lead: conv.id }).catch(() => {});
@@ -675,7 +675,7 @@ Não repita estrutura nem frases.
   // Motor de humanização + guardrail de ancoragem/anti-repetição
   {
     const recentBot = [...conv.messages].filter((m) => m.role === "assistant").slice(-5).map((m) => String(m.content));
-    const cleaned = humanizeText(finalReply, { leadName: displayName, maxChars: 600 });
+    const cleaned = humanizeText(finalReply, { leadName: displayName, maxChars: 220 });
     if (cleaned) finalReply = cleaned;
     const repeated = repeatsRecent(finalReply, recentBot, 0.72);
     const ungrounded = isHotSpec && !isGrounded(finalReply, params.text) && !cog.mustSell && !cog.askedMedia;
@@ -684,7 +684,7 @@ Não repita estrutura nem frases.
       if (isHotSpec) {
         try {
           const alt = await cogReply();
-          if (alt && !repeatsRecent(alt, recentBot, 0.72)) finalReply = humanizeText(alt, { leadName: displayName, maxChars: 600 }) || alt;
+          if (alt && !repeatsRecent(alt, recentBot, 0.72)) finalReply = humanizeText(alt, { leadName: displayName, maxChars: 220 }) || alt;
         } catch {}
       }
     }
