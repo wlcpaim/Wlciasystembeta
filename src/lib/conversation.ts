@@ -190,11 +190,11 @@ export async function handleIncomingMessage(params: IncomingMessageParams): Prom
 
   // Detecção de reclamação / bug / frustração: força modo recuperação profissional
   const leadLower = params.text.toLowerCase();
-  const isComplaint =
+  const isComplaint = !/(k{3,}|haha|rsrs)/i.test(params.text) && (
     /\b(bug|bugado|bugada|travou|travado|erro|errado|corrigir|não\s+funciona|nao\s+funciona|não\s+caiu|nao\s+caiu|sumiu|cadê|cade|não\s+recebi|nao\s+recebi|problema|falhou|sistema|bugadaço)\b/i.test(
       leadLower
     ) ||
-    /bugado\s*[❌x]/i.test(leadLower);
+    /bugado\s*[❌x]/i.test(leadLower));
 
   let newHeat = Math.min(10, Math.max(1, Math.round(conv.heatLevel + cog.heatDelta)));
   let newStage = mapStrategyToStage(cog.strategy, conv.stage);

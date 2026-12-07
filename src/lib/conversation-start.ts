@@ -38,8 +38,8 @@ export function buildStartReply(
       return pick([`Oi`, `Oi bb`, `Ei`, `Oii`, `Oi tudo bem?`, `Ei, chegou agora?`, `Oi…`]);
     }
     return pick([
-      `Oi`, `Oi bb`, `Ei`, `Eii`, `Oi gato`, `Oi sumido`, `Oiê`, `Oi…`,
-      `Ei gato`, `Oi tudo bem?`, `Oi bb, tudo bem?`, `Ei, chegou agora?`, `Oi, tava aqui no celular`,
+      `Oi`, `Oi bb`, `Ei`, `Eii`, `Oi gato`, `Oiê`, `Oi…`,
+      `Ei gato`, `Oi tudo bem?`, `Oi bb, tudo bem?`, `Ei, chegou agora?`, `Oi, chegou agora?`,
     ]);
   }
 

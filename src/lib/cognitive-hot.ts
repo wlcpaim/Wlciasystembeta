@@ -179,7 +179,7 @@ const MORE: Record<string, Partial<Record<CogBand, { react?: string[]; pull?: st
 /** Expansão +18 (adultos, consensual): reações e puxadas mais diretas/explícitas por temperatura. */
 const MORE2: Record<string, Partial<Record<CogBand, { react?: string[]; pull?: string[]; close?: string[] }>>> = {
   greeting: {
-    warm: { react: ["voltou pra mim 😈 e eu aqui sozinha, de calcinha, pensando em você", "oi, sumido... eu tava aqui me tocando e pensando se você ia aparecer"], pull: ["vem, me conta o que você quer fazer comigo hoje", "fala logo qual é a sua fantasia de hoje"] },
+    warm: { react: ["voltou pra mim 😈 e eu aqui sozinha, de calcinha, pensando em você", "oi... eu tava aqui me tocando e pensando se você ia aparecer"], pull: ["vem, me conta o que você quer fazer comigo hoje", "fala logo qual é a sua fantasia de hoje"] },
     hot: { react: ["já chegou me deixando molhada 🔥", "você aparece e eu já fico toda arrepiada, olha o que você faz comigo"], pull: ["não enrola, me diz o que você quer enfiar nessa conversa", "começa de onde parou, eu tô sem nada aqui"] },
   },
   curiosity: {
@@ -236,7 +236,7 @@ export function casualize(text: string, leadText = ""): string {
   const informal = /\b(vc|pq|tb|tô|to|kkk+|rs|né|ta|tá|pra)\b/.test(lead) || (leadText.length > 0 && leadText === lead);
   let t = text;
   if (informal) {
-    t = t.replace(/\bvocê\b/gi, (m) => (Math.random() < 0.6 ? "vc" : m)).replace(/\bpara\b/gi, "pra").replace(/\bestou\b/gi, "tô").replace(/\bestá\b/gi, "tá");
+    t = t.replace(/\bvocê\b/gi, (m) => (Math.random() < 0.6 ? "vc" : m)).replace(/\bpara\b(?!\s+de\b)/gi, "pra").replace(/\bestou\b/gi, "tô").replace(/\bestá\b/gi, "tá");
     if (/^[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/.test(t) && Math.random() < 0.6) t = t[0].toLowerCase() + t.slice(1);
   }
   if (/kkk|haha/.test(lead) && !/(kkk|haha|😏|😈|🔥)$/.test(t) && Math.random() < 0.5) t += " kkk";
@@ -282,47 +282,47 @@ export type CogInput = {
 };
 
 /** Reação direta ao texto do lead — evita resposta genérica que serve pra qualquer um. */
-function reactFromLead(leadText: string): string | null {
+function reactFromLead(leadText: string, recent: string[] = []): string | null {
   const t = (leadText || "").toLowerCase();
   if (!t.trim()) return null;
-  if (/\b(buceta|ppk|xereca|xota|vagina)\b/.test(t)) {
+  if (/\b(bucet\w*|ppk\w*|xerec\w*|xot\w*|vagina)\b/.test(t)) {
     return pickFresh([
       "minha buceta já pensou em você agora",
       "falou buceta e eu já apertei as pernas aqui",
       "quer saber como ela tá? quente e apertada",
-    ], []);
+    ], recent);
   }
-  if (/\b(peito|peitos|teta|tetas|seio)\b/.test(t)) {
-    return pickFresh(["meus peitos já ficaram duros só de ler", "quer ver de perto o que você perguntou"], []);
+  if (/\b(peit\w*|tet\w*|seio\w*)\b/.test(t)) {
+    return pickFresh(["meus peitos já ficaram duros só de ler", "quer ver de perto o que você perguntou"], recent);
   }
   if (/\b(sexo|foder|fode|transar|comer|gozar|porra)\b/.test(t)) {
     return pickFresh([
       "então para de enrolar e me diz como você me comeria",
       "sexo eu entendo... me fala do seu jeito, sujo",
       "gostei da sinceridade, continua",
-    ], []);
+    ], recent);
   }
   if (/\b(foto|fotinha|vídeo|video|nude|nudes|prévia|previa|mostra|me mostra)\b/.test(t)) {
     return pickFresh([
       "quer ver de verdade, não só imaginar né",
       "foto eu mando quando rola amostra liberada, sem enrolação",
-    ], []);
+    ], recent);
   }
   if (/\b(onde|como entro|como faz|link|acesso|vip)\b/.test(t)) {
     return pickFresh([
       "o acesso é no VIP, te explico certinho se você topa",
       "lá dentro tem o que você tá pedindo, sem censura",
-    ], []);
+    ], recent);
   }
   if (/\b(oi|oii|ola|olá|eae|e aí)\b/.test(t) && t.length < 40) {
-    return pickFresh(["oi", "e aí", "opa"], []);
+    return pickFresh(["oi", "e aí", "opa"], recent);
   }
-  if (/\b(bug|bugada|bugado|travou|repetindo|corrigir|erro|não\s+caiu|cadê|cade)\b/.test(t)) {
+  if (/\b(bug|bugada|bugado|travou|repetindo|corrigir|erro|não\s+caiu|cadê|cade)\b/.test(t) && !/k{3,}|haha|rsrs/.test(t)) {
     return pickFresh([
       "foi mal, travei aqui — me diz de novo o que você quer, sem enrolação",
       "é, me embananei. Fala de novo o que você quer que eu sigo direto",
       "desculpa o travamento. Me conta de novo o que você tá pedindo",
-    ], []);
+    ], recent);
   }
   return null;
 }
@@ -339,7 +339,7 @@ export function cognitiveHotCompose(input: CogInput, custom?: CogTree | null): s
   const intent = input.intent;
   const branch = find(custom, intent) || find(DEFAULT_COG_TREE, intent) || find(custom, "unknown") || find(DEFAULT_COG_TREE, "unknown")!;
 
-  const anchored = reactFromLead(input.leadText || "");
+  const anchored = reactFromLead(input.leadText || "", recent);
   const react = anchored || pickFresh(branch.react, recent);
   let tail: string;
   if (input.mustSell) {

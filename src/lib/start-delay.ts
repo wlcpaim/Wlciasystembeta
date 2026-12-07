@@ -143,6 +143,15 @@ export async function processStartDelays(budgetMs = 25_000): Promise<StartDelayR
       continue;
     }
 
+    // Claim atômico: dois ticks do cron não enviam a mesma saudação (causava "Oi" duplicado)
+    const claim = await prisma.setting.deleteMany({ where: { key: row.key } }).catch(() => ({ count: 0 }));
+    if (claim.count === 0) { out.dropped++; continue; }
+    // Se o bot já respondeu depois do /start, a saudação atrasada só atrapalharia o papo
+    const later = await prisma.message.count({
+      where: { conversationId: job.conversationId, role: "assistant", createdAt: { gt: new Date(job.createdAt + 1500) } },
+    }).catch(() => 0);
+    if (later > 0) { out.dropped++; continue; }
+
     out.processed++;
     try {
       await withLeadLock(`${job.botId || "primary"}:${job.chatId}:${job.telegramUserId}`, async () => {
@@ -156,6 +165,7 @@ export async function processStartDelays(budgetMs = 25_000): Promise<StartDelayR
       }).catch(() => {});
     } catch (e) {
       out.failed++;
+      await prisma.setting.upsert({ where: { key: row.key }, create: { key: row.key, value: row.value }, update: { value: row.value } }).catch(() => {});
       await systemLog("error", "start-delay.send", e instanceof Error ? e.message : String(e), {
         lead: job.chatId,
       }).catch(() => {});

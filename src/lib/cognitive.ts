@@ -162,7 +162,7 @@ export function analyzeMessage(
     purchaseIntent = 8;
     mustSell = false;
     notes.push("Lead alega pagamento → sistema confere status real; não inventar confirmação nem reenviar PIX sem checar.");
-  } else if (/\b(bugou|bugado|bugada|travou|erro|corrigir|não\s+caiu|nao\s+caiu|não\s+recebi|nao\s+recebi|não\s+chegou|nao\s+chegou|problema|falhou|bugadaço|deu\s+ruim)\b/i.test(text) || /bugado\s*[❌x]/i.test(text)) {
+  } else if (!/(k{3,}|haha|rsrs)/i.test(text) && (/\b(bugou|bugado|bugada|travou|erro|corrigir|não\s+caiu|nao\s+caiu|não\s+recebi|nao\s+recebi|não\s+chegou|nao\s+chegou|problema|falhou|bugadaço|deu\s+ruim)\b/i.test(text) || /bugado\s*[❌x]/i.test(text))) {
     intent = "complaint";
     strategy = "warm_up";
     technique = "curiosity_loop";
