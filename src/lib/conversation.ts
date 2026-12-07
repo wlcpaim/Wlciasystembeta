@@ -32,6 +32,8 @@ import { listActivePlanButtons, buildPlansIntro, type PlanView } from "./plan-bu
 import { getSentMediaIds } from "./delivery";
 import { inferGender, buildDisplayName, genderLabel } from "./identity";
 
+const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
+
 export type { ConversationStage, IncomingMessageParams, ReplyResult, MediaOut, ConversationMeta } from "./conversation-types";
 export {
   getOrCreateConversation,
