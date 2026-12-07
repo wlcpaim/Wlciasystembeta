@@ -438,6 +438,7 @@ export function buildContextPack(opts: {
   purchaseIntent: number;
   askedMedia: boolean;
   mediaAvailable: boolean;
+  profile?: string;
 }): string {
   const facts: string[] = [];
   const t = opts.leadText.toLowerCase();
@@ -454,8 +455,8 @@ export function buildContextPack(opts: {
 lead_agora: ${opts.leadText.slice(0, 200)}
 heat:${opts.heat} stage:${opts.stage} intent_compra:${opts.purchaseIntent}
 fatos:${facts.join(",") || "nenhum"}
-ultimos_lead: ${opts.recentUser.slice(-3).map((s) => s.slice(0, 80)).join(" || ") || "—"}
-ultimos_bot: ${opts.recentBot.slice(-2).map((s) => s.slice(0, 80)).join(" || ") || "—"}
+${opts.profile ? `perfil_do_lead: ${opts.profile}\n` : ""}ultimos_lead: ${opts.recentUser.slice(-6).map((s) => s.slice(0, 140)).join(" || ") || "—"}
+ultimos_bot: ${opts.recentBot.slice(-3).map((s) => s.slice(0, 140)).join(" || ") || "—"}
 `;
 }
 

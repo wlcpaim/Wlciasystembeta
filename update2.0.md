@@ -32,9 +32,9 @@ Você é o engenheiro deste projeto (Next.js + Prisma + Gemini + Cloudflare/Open
 
 ## 1. ESTADO ATUAL (a IA atualiza a cada update)
 
-- **Último build entregue:** 22 (`Wlciasystembeta-BUILD-22-AUDITORIA-COGNITIVA`) — build completo ainda **não** rodado.
-- **Etapa atual:** 1 — Contexto de verdade
-- **Próximo item:** 1.1 — Perfil persistente do lead
+- **Último build entregue:** 24 (`Wlciasystembeta-BUILD-24-CONTEXTO`) — build completo ainda **não** rodado (ambiente sem rede/`node_modules`).
+- **Etapa atual:** 1 — Contexto de verdade (parcial: 1.1, 1.3 feitos; 1.5 em andamento)
+- **Próximo item:** 1.2 — Detector de intenção único (depois 1.4, 1.5 resumo rolante, 1.0 build no ambiente do Wallace)
 - **Meta imediata:** primeira venda real (lead recebe oferta e gera Pix sem pedir preço).
 - **Bloqueios conhecidos:** zip sem `schema.prisma`/`wrangler`; IA (Gemini) falhando em parte das mensagens (causa a confirmar no log `cognitive-hot assumiu`).
 
@@ -60,12 +60,12 @@ Você é o engenheiro deste projeto (Next.js + Prisma + Gemini + Cloudflare/Open
 
 ## 3. AUDITORIA — NOTAS (atual → meta)
 
-Nota geral: **5,5 → 7,5 (1ª venda) → 9 (profissional multi-nicho)**
+Nota geral: **5,5 → 6,0 (após BUILD 24)** → 7,5 (1ª venda) → 9 (profissional multi-nicho)
 
 | Motor | Atual | Meta |
 |---|---|---|
 | Cognitivo (intenção/estratégia) | 7 | 9 |
-| IA / Gemini multi-key | 7 | 9 |
+| IA / Gemini multi-key | 7,5 (era 7) | 9 |
 | Motor de ofertas (novo) | 7 | 9 |
 | Motor de conversa | 6 | 9 |
 | Início de conversa (/start) | 6 | 8 |
@@ -73,7 +73,7 @@ Nota geral: **5,5 → 7,5 (1ª venda) → 9 (profissional multi-nicho)**
 | Entrega / mídia* | 6 | 8 |
 | Remarketing* | 6 | 8 |
 | Plano B (Cognitive HOT) | 5 | 8 |
-| Memória de contexto do agente | 4 | 9 |
+| Memória de contexto do agente | 6 (era 4) | 9 |
 | Treino do agente (exemplos) | 4 | 9 |
 | Concorrência (lead-lock) | 4 | 9 |
 | Banco / schema | 4 | 9 |
@@ -108,12 +108,12 @@ Legenda: `[x]` feito · `[ ]` pendente · `[~]` em andamento
 - [x] 0.5 — Auditoria completa e plano de evolução (documento + este arquivo) (2026-12-07)
 
 ### ETAPA 1 — Contexto de verdade (agente que entende e lembra)
-- [ ] 1.0 — Rodar `npm run build` completo e corrigir erros; consultar log `cognitive-hot assumiu` e achar por que a IA falha (quota, modelo, bloqueio ou timeout)
-- [ ] 1.1 — **Perfil persistente do lead** (`lead-profile.ts`): interesses, valor citado, objeções, mídia vista, etapa, tom. Guardar em `Setting` (`leadprofile:<telegramUserId>`), sobreviver ao `/start`, injetar no `CONTEXT_PACK` como fatos
+- [ ] 1.0 — (pendente: precisa rodar no deploy/ambiente do Wallace; aqui não há rede) Rodar `npm run build` completo e corrigir erros; consultar log `cognitive-hot assumiu` e achar por que a IA falha (quota, modelo, bloqueio ou timeout)
+- [x] 1.1 — (BUILD 24, 2026-12-07; `lead-profile.ts`, chave `leadprofile:<bot>:<telegramUserId>`, injetado no `CONTEXT_PACK`) **Perfil persistente do lead** (`lead-profile.ts`): interesses, valor citado, objeções, mídia vista, etapa, tom. Guardar em `Setting` (`leadprofile:<telegramUserId>`), sobreviver ao `/start`, injetar no `CONTEXT_PACK` como fatos
 - [ ] 1.2 — **Detector de intenção único** (`intent.ts`) usado por `conversation`, `cognitive-hot` e `precision-gate`; remover regex duplicadas
-- [ ] 1.3 — **Temperatura 0,7–0,8** em `gemini.ts` (+ `maxOutputTokens`)
+- [x] 1.3 — (BUILD 24, 2026-12-07) **Temperatura 0,8** em `gemini.ts`. `maxOutputTokens` ficou de fora de propósito (risco de cortar resposta em modelos com raciocínio)
 - [ ] 1.4 — **Plano B sem sorteio:** escolher fala por pontuação de contexto (intenção × calor × etapa × o que o lead disse), não `Math.random`
-- [ ] 1.5 — **Janela de 12 mensagens** + resumo rolante (sem cortar em 80 caracteres)
+- [~] 1.5 — **Janela maior** feita no BUILD 24 (6 falas do lead + 3 do bot, 140 caracteres). Falta: resumo rolante para conversas longas
 - [ ] 1.6 — Aceite: nenhuma resposta fora do assunto nos casos de teste da seção 6
 
 ### ETAPA 2 — Primeira venda real
@@ -194,3 +194,4 @@ ZIP + o update2.0.md atualizados. Respostas curtas.
 | 2026-12-07 | 21 | 0.3 | Chat redondo (Oi duplicado, frases, palavras) |
 | 2026-12-07 | 22 | 0.4 | Reclamação ignora risada em `conversation.ts` |
 | 2026-12-07 | — | 0.5 | Auditoria + plano + este arquivo |
+| 2026-12-07 | 24 | 1.1, 1.3, 1.5(parcial) | Perfil persistente do lead, temperatura 0,8, janela de contexto maior |

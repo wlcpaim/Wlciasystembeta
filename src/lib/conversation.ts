@@ -30,6 +30,7 @@ import { systemLog } from "./system-log";
 import { getSalesCfg } from "./sales";
 import { listActivePlanButtons, buildPlansIntro, type PlanView } from "./plan-buttons";
 import { getSentMediaIds } from "./delivery";
+import { getLeadProfile, saveLeadProfile, updateProfile, profileFacts } from "./lead-profile";
 import { inferGender, buildDisplayName, genderLabel } from "./identity";
 
 const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
@@ -349,7 +350,15 @@ Não repita estrutura nem frases.
   {
     const recentUserTxt = sessionMessages.filter((m) => m.role === "user").map((m) => m.content);
     const recentBotTxt = sessionMessages.filter((m) => m.role === "assistant").map((m) => m.content);
+    // Perfil persistente (sobrevive ao /start): nunca derruba a resposta se falhar
+    let profileLine = "";
+    try {
+      const prof = updateProfile(await getLeadProfile(conv.botId, params.telegramUserId), params.text, { intent: cog.intent, askedMedia: !!cog.askedMedia });
+      profileLine = profileFacts(prof);
+      void saveLeadProfile(conv.botId, params.telegramUserId, prof);
+    } catch {}
     dynamicContext += "\n" + buildContextPack({
+      profile: profileLine,
       leadText: params.text,
       recentUser: recentUserTxt,
       recentBot: recentBotTxt,

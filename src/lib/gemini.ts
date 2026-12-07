@@ -338,7 +338,7 @@ export async function generateWithPersona(
           model: modelName,
           systemInstruction: systemPrompt,
           safetySettings: SAFETY,
-          generationConfig: { temperature: 1.1, topP: 0.95 },
+          generationConfig: { temperature: 0.8, topP: 0.95 },
         });
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
