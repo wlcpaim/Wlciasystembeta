@@ -90,6 +90,8 @@ const READY = [
   "já quero", "manda o link", "quero comprar", "quero assinar", "pode mandar",
   "fecha", "bora", "manda aí", "manda ai", "quero agora", "vou entrar", "vou assinar",
 ];
+// Detecta intenção comercial mesmo quando vem misturada com flerte ou negociação.
+const CONDITIONAL_BUY = /\b(?:eu\s+)?(?:entro|assino|compro|pago|fecho)\b.{0,55}\b(?:vip|grupo|pack|conte[uú]do|acesso|\d{1,3}(?:[.,]\d{1,2})?)\b|\bse\b.{0,65}\b(?:entro|assino|compro|pago|fecho)\b/i;
 
 const GREET = ["oi", "olá", "ola", "eae", "e aí", "e ai", "bom dia", "boa tarde", "boa noite", "/start", "olaa", "oii"];
 
@@ -157,6 +159,14 @@ export function analyzeMessage(
     strategy = "warm_up";
     technique = "curiosity_loop";
     notes.push("Lead perguntou se é IA/robô/pessoa real → responda com honestidade que é uma assistente virtual de IA (sem negar), mantenha o tom leve e convide a seguir a conversa. Não venda nesta mensagem.");
+  } else if (CONDITIONAL_BUY.test(text) || containsAny(text, READY) || ACCESS_ASK.test(text)) {
+    intent = "ready_to_buy";
+    strategy = "close";
+    technique = pickTechnique("ready_to_buy", techniquesUsed);
+    purchaseIntent = 9;
+    heatDelta = 2;
+    mustSell = true;
+    notes.push("Condição ou intenção explícita de compra detectada, mesmo misturada ao flerte → reconhecer o valor/condição e encaminhar para o plano real; não ignorar o sinal comercial.");
   } else if (containsAny(text, MONEY)) {
     intent = "objection_money";
     strategy = "handle_objection";
@@ -174,14 +184,6 @@ export function analyzeMessage(
     strategy = "handle_objection";
     technique = pickTechnique("objection_trust", techniquesUsed);
     notes.push("Desconfiança → prova social / empatia.");
-  } else if (containsAny(text, READY) || ACCESS_ASK.test(text)) {
-    intent = "ready_to_buy";
-    strategy = "close";
-    technique = pickTechnique("ready_to_buy", techniquesUsed);
-    purchaseIntent = 9;
-    heatDelta = 2;
-    mustSell = true;
-    notes.push("Sinal forte de compra → FECHAR.");
   } else if (containsAny(text, PRICE)) {
     intent = "ask_price";
     strategy = "present_offer";

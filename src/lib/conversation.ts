@@ -592,7 +592,7 @@ Não repita estrutura nem frases.
   const explicitBuy =
     cog.intent === "ready_to_buy" ||
     cog.intent === "ask_price" ||
-    /\b(quanto\s+(custa|fica|sai|cobra|[ée]\s+(o\s+)?(valor|pre[cç]o|vip|acesso|pack|plano))|pre[cç]o|valor|pix|pagar|comprar|assinar)\b/i.test(params.text);
+    /\b(quanto\s+(custa|fica|sai|cobra|[ée]\s+(o\s+)?(valor|pre[cç]o|vip|acesso|pack|plano))|pre[cç]o|valor|pix|pagar|pago|comprar|compro|assinar|assino|entro\s+(no\s+)?vip)\b/i.test(params.text);
   // Só gera PIX se: pediu preço/compra OU (já conversou o bastante + heat alto + mustSell)
   // Lead condicionou ("sem foto sem pix", "manda foto antes") e há mídia para enviar: entrega a mídia primeiro,
   // em vez de empurrar um Pix com desconto maior.
