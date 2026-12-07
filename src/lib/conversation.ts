@@ -11,10 +11,12 @@ import { runtimeKey, activeScope, cfgKey } from "./scope";
 import {
   analyzeMessage,
   buildCognitiveInstruction,
+  buildContextPack,
   parseTechniquesUsed,
   appendTechnique,
   Technique,
 } from "./cognitive";
+import { enforcePrecision, isGrounded as precisionGrounded } from "./precision-gate";
 import { postProcessReply } from "./postprocess";
 import { humanizeText, repeatsRecent } from "./humanize";
 import { HOT_STYLE } from "./hot-style";
@@ -342,6 +344,22 @@ Não repita estrutura nem frases.
   if (specialistKey === "hot" || specialistKey === "linkhot") {
     dynamicContext += "\n" + HOT_STYLE;  }
 
+  // Context pack compacto (fatos + âncora) — depois de mediaPick resolvido
+  {
+    const recentUserTxt = sessionMessages.filter((m) => m.role === "user").map((m) => m.content);
+    const recentBotTxt = sessionMessages.filter((m) => m.role === "assistant").map((m) => m.content);
+    dynamicContext += "\n" + buildContextPack({
+      leadText: params.text,
+      recentUser: recentUserTxt,
+      recentBot: recentBotTxt,
+      heat: newHeat,
+      stage: newStage,
+      purchaseIntent: cog.purchaseIntent,
+      askedMedia: !!cog.askedMedia,
+      mediaAvailable: !!mediaPick,
+    });
+  }
+
   // Ordem do fluxo visual (Start → IA → Cognitive HOT, ou Start → Cognitive HOT → IA)
   const isHotSpec = specialistKey === "hot" || specialistKey === "linkhot";
   const flowMode = isHotSpec ? await getFlowMode(conv.botId) : DEFAULT_FLOW_MODE;
@@ -415,6 +433,17 @@ Não repita estrutura nem frases.
     const recentBot = [...conv.messages].filter((m) => m.role === "assistant").slice(-5).map((m) => String(m.content));
     const cleaned = humanizeText(finalReply, { leadName: displayName, maxChars: 220 });
     if (cleaned) finalReply = cleaned;
+    // Precision Gate 10/10: ancora resposta no lead (1 reescrita se preciso)
+    if (isHotSpec || specialistKey === "mkt") {
+      finalReply = await enforcePrecision({
+        reply: finalReply,
+        leadText: params.text,
+        systemPrompt: persona.systemPrompt + "\n" + (isHotSpec ? HOT_STYLE : ""),
+        botId: conv.botId ?? null,
+        leadKey: conv.id,
+        leadName: displayName,
+      });
+    }
     const repeated = repeatsRecent(finalReply, recentBot, 0.72);
     const ungrounded = isHotSpec && !isGrounded(finalReply, params.text) && !cog.mustSell && !cog.askedMedia;
     if (repeated || ungrounded) {

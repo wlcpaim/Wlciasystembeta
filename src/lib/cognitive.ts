@@ -314,69 +314,138 @@ export function analyzeMessage(
   };
 }
 
+/** Few-shots técnicos por intent — modelos de precisão, não exemplos genéricos. */
+const INTENT_SHOTS: Record<string, string> = {
+  greeting: `Exemplos:
+Lead: "oi" → "Oi bb"
+Lead: "eae" → "Ei"
+Lead: "boa noite" → "Boa noite… tava no celular"`,
+  ask_price: `Exemplos:
+Lead: "quanto fica o vip?" → "O VIP tá 29,90 — entra e vê tudo sem censura"
+Lead: "tem desconto?" → "Consigo encaixar um valor melhor sim, me diz o que você quer ver"
+Lead: "pago 15 se mandar foto" → "15 eu não fecho, mas te mando uma amostra e o valor real do VIP"`,
+  ready_to_buy: `Exemplos:
+Lead: "quero assinar" → "Fecha então — te mando o Pix agora"
+Lead: "manda o pix" → "Mandei o Pix aqui embaixo, quando cair libero"`,
+  ask_content: `Exemplos:
+Lead: "manda foto" → "Olha só…" (+ mídia se houver)
+Lead: "quero ver peito" → "Peito eu mando… olha" (+ mídia) ou "Peito completo só no VIP, te mando o valor"`,
+  objection_money: `Exemplos:
+Lead: "tá caro" → "Entendo — o acesso é completo, mas tem opção mais leve se preferir"
+Lead: "não tenho grana" → "Tranquilo, quando der a gente fecha. Quer ver uma amostra antes?"`,
+  objection_trust: `Exemplos:
+Lead: "é golpe?" → "Não — Pix normal e acesso liberado na hora que confirma"
+Lead: "é IA?" → "Sou personagem virtual, o conteúdo é real e o acesso também"`,
+  desire: `Exemplos:
+Lead: "nossa que safada" → "Você nem viu o resto ainda…"
+Lead: "quero te ver pelada" → "Pelada completa é no VIP — aqui te dou um gostinho"`,
+  complaint: `Exemplos:
+Lead: "não recebi nada" → "Deixa eu checar — me confirma se o Pix caiu?"
+Lead: "bugou" → "Travei aqui, manda de novo o que você queria"`,
+  smalltalk: `Exemplos:
+Lead: "tudo bem?" → "Tô bem… e você, o que te trouxe aqui?"
+Lead: "do que vc gosta" → "De quem manda a real sem rodeio — e você?"`,
+  ask_ai: `Exemplos:
+Lead: "vc é ia?" → "Sou personagem virtual — o conteúdo e o VIP são de verdade"
+Lead: "é robô?" → "Personagem virtual sim. Quer ver o que tem no VIP ou prefere só papo?"`,
+  unknown: `Regra: ecoar 1 palavra-chave do lead na 1ª frase, depois 1 provocação curta. Nunca ignore o texto.`,
+};
+
 export function buildCognitiveInstruction(cog: CognitiveResult, specialistKey: string): string {
   const lengthMap = {
-    very_short: "1 frase curta (até 2), crua e com ação concreta. Curta NÃO é vazia: sempre com conteúdo concreto e respondendo ao que ele disse. Nunca algo tipo 'Tão apressada assim?'.",
-    short: "1 a 3 frases. Direto, natural e com detalhe concreto.",
-    medium: "Até 4 frases curtas. Quente, específico, sem enrolar.",
+    very_short: "1 frase curta (máx. 2), concreta, ancorada no que ele disse. Proibido resposta vazia tipo 'Tão apressada assim?'.",
+    short: "1 a 2 frases. Direto, natural, 1 detalhe concreto do lead.",
+    medium: "Até 3 frases curtas. Quente, específico, sem textão.",
   };
 
   const techniqueGuide: Record<Technique, string> = {
-    curiosity_loop: "Gere curiosidade e faça uma pergunta que puxe o lead.",
-    assumption_close: "Assuma que ele vai entrar. Fale como se a decisão já estivesse tomada.",
-    alternative_close: "Ofereça duas opções (ambas levam à compra).",
-    scarcity: "Use escassez verdadeira ou senso de oportunidade limitada.",
-    loss_aversion: "Foque no que ele vai perder se não entrar agora.",
-    social_proof: "Use prova social implícita.",
-    value_stack: "Empilhe valor antes de falar de preço.",
-    feel_felt_found: "Empatia → outros sentiram o mesmo → o que descobriram.",
-    reframe_price: "Mude o frame do preço (comparação cotidiana, valor vs custo).",
-    soft_challenge: "Desafie levemente o desejo de forma provocativa.",
-    tease_and_pull: "Provoque + puxe para a oferta. Crie tensão.",
-    direct_ask: "Peça o próximo passo de forma clara.",
-    qualify_bant: "Pergunta de qualificação natural (necessidade/urgência).",
-    pattern_interrupt: "Quebre o padrão com algo inesperado e curto.",
+    curiosity_loop: "Gere curiosidade e faça UMA pergunta que puxe o lead.",
+    assumption_close: "Assuma que ele vai entrar; fale como decisão tomada.",
+    alternative_close: "Duas opções (ambas levam à compra).",
+    scarcity: "Escassez só se for real no sistema; senão senso de oportunidade.",
+    loss_aversion: "O que ele perde se não entrar — sem mentira.",
+    social_proof: "Prova social implícita, sem inventar números.",
+    value_stack: "Empilhe valor antes do preço.",
+    feel_felt_found: "Empatia → outros sentiram → o que descobriram.",
+    reframe_price: "Reenquadre preço (valor vs custo cotidiano).",
+    soft_challenge: "Desafio leve e provocativo do desejo.",
+    tease_and_pull: "Provoque + puxe para a oferta.",
+    direct_ask: "Peça o próximo passo com clareza.",
+    qualify_bant: "Uma pergunta de qualificação natural.",
+    pattern_interrupt: "Quebre o padrão com algo curto e inesperado.",
   };
 
   let sellBlock = "";
   if (cog.mustSell) {
     sellBlock =
       specialistKey === "hot" || specialistKey === "linkhot"
-        ? `\nO lead está pronto: continue DENTRO da cena, no mesmo tom sujo, e convide pro VIP/Pix a partir dela (ele vê o resto sem censura lá dentro).`
-        : `\nOBRIGATÓRIO: avance a venda. Qualifique ou apresente a oferta.`;
+        ? `\nFECHAR: continue na cena (tom sujo se já sexual) e convide pro VIP/Pix a partir do que ELE pediu.`
+        : `\nOBRIGATÓRIO: avance a venda com o ângulo da última mensagem.`;
   }
+  if (cog.forceDownsell) sellBlock += `\nDOWNSELL: valor/desconto real; não repita o pitch anterior.`;
+  if (cog.purchaseIntent >= 7) sellBlock += `\nPurchase Intent ${cog.purchaseIntent}/10 — momento de fechar.`;
 
-  if (cog.forceDownsell) {
-    sellBlock += `\nDOWNSELL ATIVO: use ângulo de valor/desconto. NÃO repita o pitch anterior.`;
-  }
-
-  if (cog.purchaseIntent >= 7) {
-    sellBlock += `\nPurchase Intent alto (${cog.purchaseIntent}/10). Momento de fechar.`;
-  }
+  const shots = INTENT_SHOTS[cog.intent] || INTENT_SHOTS.unknown;
 
   return `
-[MOTOR COGNITIVO v3]
+[MOTOR COGNITIVO v4 — PRECISÃO]
 Intent: ${cog.intent}
 Estratégia: ${cog.strategy}
-Técnica: ${cog.technique}
-→ ${techniqueGuide[cog.technique]}
+Técnica: ${cog.technique} → ${techniqueGuide[cog.technique]}
 Purchase Intent: ${cog.purchaseIntent}/10
 Tamanho: ${lengthMap[cog.recommendedLength]}
 ${sellBlock}
 
+[ÂNCORA OBRIGATÓRIA]
+A 1ª frase DEVE ecoar fato concreto da última mensagem do lead (palavra, número, pedido, condição).
+Se não puder ancorar, a resposta está ERRADA.
+
+[FEW-SHOT — ${cog.intent}]
+${shots}
+
 Notas:
 ${cog.notes.map((n) => `- ${n}`).join("\n")}
 
-REGRAS:
-- Mensagem curta do lead → resposta curta.
-- Nunca robô prestativo. Você fecha.
-- Varie a estrutura vs mensagem anterior.
-- Pareça pessoa real no celular.
-- PRIMEIRO: responda o fato concreto da última mensagem (valor, condição, fantasia, pedido). Só depois provoque ou venda.
-- Proibido recomeçar o flerte do zero ou repetir pergunta já feita na sessão.
-- Não abra com "hmm", "ai..." ou "oii 😏".
+REGRAS DURAS:
+- Lead curto → resposta curta.
+- Proibido robô prestativo, bordão, reabrir flerte do zero.
+- Proibido abrir com "hmm", "ai...", "oii 😏", "sumido".
+- Venda só se mustSell / ask_price / ready_to_buy; senão continue a cena.
+- Pareça pessoa real no celular BR.
 `;
 }
+
+/** Pacote compacto de fatos da sessão para o prompt (não parágrafo solto). */
+export function buildContextPack(opts: {
+  leadText: string;
+  recentUser: string[];
+  recentBot: string[];
+  heat: number;
+  stage: string;
+  purchaseIntent: number;
+  askedMedia: boolean;
+  mediaAvailable: boolean;
+}): string {
+  const facts: string[] = [];
+  const t = opts.leadText.toLowerCase();
+  const price = opts.leadText.match(/\d+(?:[.,]\d{1,2})?/g);
+  if (price) facts.push(`valores_citados:${price.slice(0, 3).join("|")}`);
+  if (/pix|pagar|pago|comprar|assinar|vip/i.test(t)) facts.push("sinal_compra:sim");
+  if (opts.askedMedia) facts.push("pedido_midia:sim");
+  if (opts.mediaAvailable) facts.push("midia_disponivel:sim");
+  else if (opts.askedMedia) facts.push("midia_disponivel:nao");
+  if (/ia|rob[oô]|bot|é real|e real/i.test(t)) facts.push("perguntou_ia:sim");
+  if (/caro|sem grana|não tenho|nao tenho/i.test(t)) facts.push("objecao_dinheiro:sim");
+
+  return `[CONTEXT_PACK]
+lead_agora: ${opts.leadText.slice(0, 200)}
+heat:${opts.heat} stage:${opts.stage} intent_compra:${opts.purchaseIntent}
+fatos:${facts.join(",") || "nenhum"}
+ultimos_lead: ${opts.recentUser.slice(-3).map((s) => s.slice(0, 80)).join(" || ") || "—"}
+ultimos_bot: ${opts.recentBot.slice(-2).map((s) => s.slice(0, 80)).join(" || ") || "—"}
+`;
+}
+
 
 export function parseTechniquesUsed(raw: string | null | undefined): Technique[] {
   if (!raw) return [];
