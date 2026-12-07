@@ -154,7 +154,15 @@ export function analyzeMessage(
   let shouldSendMedia = false;
   let forceDownsell = !!opts?.forceDownsell;
 
-  if (/\b(bug|bugado|bugada|travou|erro|corrigir|não\s+caiu|nao\s+caiu|problema|falhou|bugadaço)\b/i.test(text) || /bugado\s*[❌x]/i.test(text)) {
+  // "já paguei" / confirmação de pagamento: não classificar como smalltalk
+  if (/\b(j[aá]\s*paguei|paguei|pagamento\s+feito|pix\s+enviado|já\s+enviei\s+o\s+pix)\b/i.test(text)) {
+    intent = "ready_to_buy";
+    strategy = "close";
+    technique = "direct_ask";
+    purchaseIntent = 8;
+    mustSell = false;
+    notes.push("Lead alega pagamento → sistema confere status real; não inventar confirmação nem reenviar PIX sem checar.");
+  } else if (/\b(bugou|bugado|bugada|travou|erro|corrigir|não\s+caiu|nao\s+caiu|não\s+recebi|nao\s+recebi|não\s+chegou|nao\s+chegou|problema|falhou|bugadaço|deu\s+ruim)\b/i.test(text) || /bugado\s*[❌x]/i.test(text)) {
     intent = "complaint";
     strategy = "warm_up";
     technique = "curiosity_loop";
@@ -262,12 +270,17 @@ export function analyzeMessage(
   const mediaAsk = detectMediaAsk(text);
   if (mediaAsk.asked) {
     heatDelta = Math.max(heatDelta, 1);
-    if (["greeting", "curiosity", "smalltalk", "unknown"].includes(intent)) {
+    // Não sobrescreve compra, preço, reclamação ou "já paguei"
+    if (["greeting", "curiosity", "smalltalk", "unknown", "desire"].includes(intent)) {
       intent = "ask_content";
       strategy = currentHeat >= 4 ? "build_desire" : "tease";
       technique = pickTechnique("desire", techniquesUsed);
     }
-    notes.push("Lead pediu foto/vídeo → entregar uma mídia (se houver) e provocar, sem enrolar.");
+    if (intent === "ready_to_buy" || intent === "ask_price") {
+      notes.push("Lead misturou pedido de mídia com sinal de compra/preço → reconhecer condição/valor e só então mídia.");
+    } else {
+      notes.push("Lead pediu foto/vídeo → entregar uma mídia (se houver) e provocar, sem enrolar.");
+    }
   }
 
   const desireCount = recentUser.filter((m) => containsAny(m.content.toLowerCase(), DESIRE)).length;

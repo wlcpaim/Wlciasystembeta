@@ -9,8 +9,8 @@ import { systemLog } from "./system-log";
 const STOP = new Set([
   "quero", "voce", "você", "como", "para", "isso", "aqui", "agora", "muito",
   "minha", "meu", "sua", "seu", "essa", "esse", "porque", "quando", "onde",
-  "qual", "quais", "pode", "poder", "fazer", "fala", "falar", "manda", "mandar",
-  "mais", "menos", "tudo", "nada", "mesmo", "assim", "então", "entao", "depois",
+  "qual", "quais", "pode", "poder", "fazer", "fala", "falar", "mais", "menos",
+  "tudo", "nada", "mesmo", "assim", "então", "entao", "depois", "uma", "uns",
 ]);
 
 export function leadTokens(text: string): string[] {
@@ -21,20 +21,49 @@ export function leadTokens(text: string): string[] {
     .filter((w) => w.length >= 3 && !STOP.has(w));
 }
 
-/** Âncora: compartilha token significativo, OU lead muito curto, OU resposta cita preço/condição numérica do lead. */
+const MEDIA_ASK =
+  /\b(foto|fotos|fotinha|v[ií]deo|video|pr[eé]via|nudes?|mostra|mostrar|selfie)\b|quero\s+ver|me\s+mostra/i;
+const ASK_AI =
+  /\b(ia|rob[oô]|bot|intelig[eê]ncia)\b|é\s+real|e\s+real|pessoa\s+real/i;
+const PRICE_OR_NUM = /\d+(?:[.,]\d+)?|pre[cç]o|valor|quanto|vip|pix/i;
+
+/** Âncora contextual (não só token cru). */
 export function isGrounded(reply: string, leadText: string): boolean {
   const lead = String(leadText || "").trim();
-  if (lead.length <= 10) return true;
+  const r = String(reply || "").trim();
+  if (!r) return false;
+  if (lead.length <= 8) return true;
+
+  // Pedido de mídia: resposta curta de apresentação é válida
+  if (MEDIA_ASK.test(lead) && r.length <= 80) {
+    if (/olha|toma|a[ií]|manda|enviei|segue|gostinho|s[oó]\s*uma|pr[eé]via/i.test(r)) return true;
+  }
+
+  // Pergunta se é IA: precisa admitir personagem/virtual/IA
+  if (ASK_AI.test(lead) && !/ia|virtual|personagem|assistente|rob[oô]|bot/i.test(r)) {
+    return false;
+  }
+
   const tokens = leadTokens(lead);
-  if (tokens.length === 0) return true;
-  const r = reply.toLowerCase();
-  const hits = tokens.filter((w) => r.includes(w)).length;
+  if (tokens.length === 0) {
+    // lead só com palavras curtas — exige eco de tema se for preço/IA
+    if (PRICE_OR_NUM.test(lead) && !PRICE_OR_NUM.test(r) && !/\d/.test(r)) return false;
+    return true;
+  }
+
+  const rl = r.toLowerCase();
+  const hits = tokens.filter((w) => rl.includes(w)).length;
   if (hits >= 1) return true;
-  // números/preços do lead
+
   const nums = lead.match(/\d+(?:[.,]\d+)?/g) || [];
-  if (nums.some((n) => r.includes(n.replace(",", ".")) || r.includes(n))) return true;
-  // intent-like short acknowledgements
-  if (reply.trim().length <= 24 && /^(oi|eii?|hmm|kk+|uai|aham|sim|não|nao)\b/i.test(reply)) return true;
+  if (nums.some((n) => rl.includes(n) || rl.includes(n.replace(",", ".")))) return true;
+
+  // eco parcial de radical (4+ chars)
+  for (const w of tokens) {
+    if (w.length >= 4 && rl.includes(w.slice(0, Math.min(5, w.length)))) return true;
+  }
+
+  if (r.length <= 28 && /^(oi|eii?|kk+|uai|aham|sim|n[aã]o)\b/i.test(r)) return true;
   return false;
 }
 
@@ -46,6 +75,7 @@ Regra absoluta:
 2) 1–2 frases no máximo, tom de celular BR, +18 se o clima já for sexual.
 3) Sem recomeçar flerte genérico. Sem "oi sumido". Sem vender se o lead não pediu preço/compra nesta mensagem.
 4) Se o lead deu condição ("pago X se…"), reconheça a condição na 1ª frase.
+5) Se perguntou se é IA/bot, diga que é personagem virtual na 1ª frase.
 
 Mensagem do lead:
 «{{LEAD}}»
@@ -55,9 +85,6 @@ Resposta rejeitada (não copie):
 
 Escreva SÓ a nova mensagem, sem aspas nem explicação.`;
 
-/**
- * Se a resposta não ancora, tenta 1 reescrita. Devolve a melhor versão.
- */
 export async function enforcePrecision(opts: {
   reply: string;
   leadText: string;
@@ -87,7 +114,6 @@ export async function enforcePrecision(opts: {
       await systemLog("info", "precision.rewrite", "ok", { lead: leadKey }).catch(() => {});
       return cleaned;
     }
-    // se a reescrita ainda não ancora mas é usável, prefere ela se mais curta e diferente
     if (cleaned.length >= 4 && cleaned !== reply) return cleaned;
   } catch (e) {
     await systemLog("warn", "precision.rewrite", e instanceof Error ? e.message : String(e), {

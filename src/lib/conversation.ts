@@ -120,7 +120,6 @@ async function getOffer(specialistKey: string) {
   });
 }
 
-/**
 export async function handleIncomingMessage(params: IncomingMessageParams): Promise<ReplyResult> {
   const conv = await getOrCreateConversation(
     params.telegramUserId,
