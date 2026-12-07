@@ -61,8 +61,8 @@ export async function withLeadLock<T>(
   const release = await acquireLeadLock(leadKey);
   let released = false;
   const once = () => { if (!released) { released = true; release(); } };
-  // watchdog: se a execução pendurar, libera o lead após 75 s para ele nunca ficar travado
-  const wd = setTimeout(once, 75_000);
+  // watchdog: libera o lead após 120s (cobre fallbacks de IA + modelos free) para nunca travar
+  const wd = setTimeout(once, 120_000);
   try {
     return await fn();
   } finally {

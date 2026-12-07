@@ -13,8 +13,15 @@
 import { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } from "@google/generative-ai";
 import { getSetting, setSetting } from "./db";
 
-// Modelos em ordem de preferência. Se um for desligado (404), o próximo é usado automaticamente.
-export const GEMINI_MODELS = ["gemini-3.5-flash", "gemini-3.1-flash-lite"];
+// Modelos free-tier prioritários (maior cota grátis primeiro). Fallback automático se 404/503/quota.
+export const GEMINI_MODELS = [
+  "gemini-2.0-flash",
+  "gemini-1.5-flash",
+  "gemini-1.5-flash-8b",
+  "gemini-2.0-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-3.1-flash-lite",
+];
 let modelIdx = 0;
 export const GEMINI_MODEL = GEMINI_MODELS[0];
 
@@ -70,10 +77,10 @@ type KeyHealth = {
 const healthMap = new Map<string, KeyHealth>();
 const COOLDOWN_MS = 40_000;
 const INVALID_COOLDOWN_MS = 10 * 60_000; // key recusada (403/401/inválida): não insistir
-const MAX_ATTEMPTS = 4; // tentativas por mensagem (evita fila de timeouts com muitas keys)
+const MAX_ATTEMPTS = 6; // mais tentativas para cobrir keys + modelos free
 const POOL_TTL_MS = 30_000;
 const MAX_FAILURES_BEFORE_COOLDOWN = 2;
-const PER_ATTEMPT_TIMEOUT_MS = 11_000;
+const PER_ATTEMPT_TIMEOUT_MS = 22_000; // 22s por tentativa → orçamento total ~2-3 min com fallbacks antes de cog
 
 function getHealth(key: string): KeyHealth {
   let h = healthMap.get(key);

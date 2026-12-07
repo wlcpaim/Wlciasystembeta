@@ -91,16 +91,18 @@ export async function getOrCreateConversation(
     try {
       conv = await prisma.conversation.create({ data, include: { messages: true } });
     } catch (e) {
-      if (!isSchemaError(e)) throw e;
+      // P2002 unique ou schema: sempre tenta reencontrar (race de /start simultâneo)
       const again = await prisma.conversation.findFirst({
         where: { telegramUserId, chatId, botId: meta?.botId ?? null },
         include: { messages: recentMessages },
       });
       if (again) {
         conv = chronological(again);
-      } else {
+      } else if (isSchemaError(e)) {
         await ensureSchemaOnce();
         conv = await prisma.conversation.create({ data, include: { messages: true } });
+      } else {
+        throw e;
       }
     }
   } else {

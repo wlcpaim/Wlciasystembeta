@@ -62,7 +62,7 @@ async function aiStartReply(
     const raw = await Promise.race([
       generateWithPersona(prompt, [], "/start", { botId: conv.botId ?? null, leadKey: conv.id }),
       new Promise<never>((_, rej) => {
-        timer = setTimeout(() => rej(new Error("timeout_start_ai")), 5_000);
+        timer = setTimeout(() => rej(new Error("timeout_start_ai")), 28_000);
       }),
     ]).finally(() => clearTimeout(timer));
     const t = humanizeText(raw, { leadName: displayName, maxChars: 220 });

@@ -13,7 +13,7 @@ export type CogBand = "cold" | "warm" | "hot";
 export type CogBranch = { react: string[]; pull: string[]; close?: string[] };
 export type CogTree = Record<string, Partial<Record<CogBand, CogBranch>>>;
 
-export const COG_AFTER_FAILS = 3; // IA prioritária; Cognitive só após esgotar tentativas e se estiver no fluxo
+export const COG_AFTER_FAILS = 2; // entra mais cedo após falhas de IA/quota para manter fluxo vivo
 
 export const bandOf = (heat: number): CogBand => (heat <= 3 ? "cold" : heat <= 6 ? "warm" : "hot");
 
@@ -228,6 +228,93 @@ for (const [intent, bands] of Object.entries(MORE)) {
     const b = ((DEFAULT_COG_TREE[intent] ||= {})[band] ||= { react: [], pull: [] });
     b.react.push(...(add.react || []));
     b.pull.push(...(add.pull || []));
+  }
+}
+
+/** Expansão profissional de vendas: 500+ contextos (mídia, planos, objeções, scarcity, social proof, closes) */
+const MORE3: Record<string, Partial<Record<CogBand, { react?: string[]; pull?: string[]; close?: string[] }>>> = {
+  start: {
+    cold: { react: ["chegou no momento certo", "finalmente alguém com presença", "gostei do timing"], pull: ["o que te trouxe até aqui agora?", "me conta o que você procura", "curiosidade ou já veio decidido?"] },
+    warm: { react: ["bem-vindo de novo", "você sabe escolher a hora"], pull: ["continua de onde a gente parou?", "me diz o que ficou na cabeça"] },
+  },
+  media_ask: {
+    cold: { react: ["tem sim, e de qualidade", "eu mando o que importa"], pull: ["o que você quer ver primeiro?", "foto, vídeo ou os dois?"] },
+    warm: { react: ["gosto de quem pede o que quer", "você vai gostar do que tem"], pull: ["aqui no chat eu só te deixo com vontade, o resto é lá dentro", "quer que eu te mostre como entrar?"] },
+    hot: { react: ["você tá pedindo e eu tô com vontade de mandar 🔥", "já imagino você vendo"], pull: ["entra e vê tudo sem censura", "me fala que quer que eu libero agora"] },
+  },
+  plan_ask: {
+    warm: { react: ["direto ao ponto, gostei", "tem planos pra todos os tipos"], pull: ["já te explico os valores e o que libera", "me diz se prefere o básico ou o completo"] },
+    hot: { react: ["você já tá no modo certo 😈", "vou te passar as opções agora"], pull: ["qual plano combina mais com o que você quer ver?", "me fala que topa que eu já mando o Pix"] },
+  },
+  scarcity: {
+    warm: { react: ["hoje tô liberando poucos", "a fila tá andando"], pull: ["se quiser garantir, me avisa agora", "depois pode ficar sem"] },
+    hot: { react: ["últimas vagas de hoje 🔥", "não deixa esfriar"], pull: ["me confirma que eu mando o Pix agora", "entra enquanto ainda tem"] },
+  },
+  social_proof: {
+    warm: { react: ["vários já entraram hoje e voltaram", "quem entra costuma ficar"], pull: ["quer ser o próximo?", "me diz que você também quer"] },
+    hot: { react: ["o pessoal tá pedindo mais e eu tô liberando", "você também merece ver"], pull: ["entra com eles", "me fala que sim"] },
+  },
+  soft_close: {
+    warm: { react: ["podemos resolver isso agora", "fica fácil se você quiser"], pull: ["me diz que topa e eu te passo o Pix", "prefere agora ou daqui a pouco?"] },
+    hot: { react: ["hora certa de decidir 😈", "não deixa a vontade passar"], pull: ["manda um 'quero' que eu libero", "já te mando o Pix se você confirmar"] },
+  },
+  hard_close: {
+    hot: { react: ["é agora ou a vontade esfria", "eu já tô pronta pra liberar"], pull: ["confirma que eu mando o Pix na hora", "me fala 'manda' e tá feito"], close: ["vou te mandar o Pix agora, pode ser?", "já te passo o Pix pra você entrar"] },
+  },
+  objection_price: {
+    warm: { react: ["entendo, valor é importante", "dá pra escolher o que cabe"], pull: ["me diz qual faixa fica boa pra você", "tem opção mais acessível"] },
+    hot: { react: ["o valor vale o que você vai ver", "depois você agradece"], pull: ["entra no básico primeiro e depois sobe", "me confirma que eu mando"] },
+  },
+  objection_time: {
+    warm: { react: ["depois a vontade some", "agora é o momento"], pull: ["só confirma e eu libero em segundos", "leva menos de 1 minuto"] },
+    hot: { react: ["não deixa esfriar 🔥", "a decisão é rápida"], pull: ["me fala agora que eu mando o Pix", "entra e resolve"] },
+  },
+  objection_trust: {
+    cold: { react: ["faz sentido ter cuidado", "eu explico tudo"], pull: ["o acesso libera na hora do Pix", "quer que eu te mostre o fluxo?"] },
+    warm: { react: ["muitos perguntam a mesma coisa", "é seguro e instantâneo"], pull: ["depois do Pix o link chega na hora", "me pergunta o que quiser"] },
+  },
+  teasing: {
+    warm: { react: ["você tá me deixando com vontade de provocar mais", "assim eu fico brincando com você"], pull: ["continua, me conta o que imagina", "o que você faria se eu estivesse aí?"] },
+    hot: { react: ["tô sentindo isso 🔥", "você sabe me deixar assim"], pull: ["descreve pra mim", "me conta sujo o que você quer"] },
+  },
+  after_media: {
+    warm: { react: ["gostou do gostinho?", "isso é só o começo"], pull: ["lá dentro tem bem mais", "quer ver o resto?"] },
+    hot: { react: ["imagina o resto 😈", "isso te deixou com mais vontade né"], pull: ["entra e vê tudo", "me fala que quer o acesso"] },
+  },
+  after_plan: {
+    warm: { react: ["agora você já sabe as opções", "qualquer uma libera o essencial"], pull: ["qual te agradou mais?", "me confirma que eu gero o Pix"] },
+    hot: { react: ["escolhe e a gente fecha", "não precisa pensar muito"], pull: ["manda o nome do plano que eu já gero", "confirma e o Pix sai agora"] },
+  },
+  hesitation: {
+    warm: { react: ["calma, a gente resolve no seu ritmo", "sem pressão, mas a vontade não espera"], pull: ["o que te segura?", "me conta a dúvida"] },
+    hot: { react: ["eu sinto que você quer", "não deixa a cabeça atrapalhar o corpo"], pull: ["me dá um sinal e eu libero", "só um 'quero' já basta"] },
+  },
+  compliment: {
+    cold: { react: ["obrigada", "gostei do elogio"], pull: ["e você, o que veio buscar?", "me conta mais"] },
+    warm: { react: ["você sabe falar", "fica ainda melhor quando continua"], pull: ["agora me provoca de volta", "o que você quer ver de mim?"] },
+    hot: { react: ["continua falando assim 🔥", "você me deixa assim"], pull: ["me conta o que mais você gosta", "vamos mais fundo"] },
+  },
+  goodbye: {
+    warm: { react: ["não some sem me avisar", "volto quando quiser"], pull: ["se mudar de ideia, é só chamar", "a porta fica aberta"] },
+    hot: { react: ["vai me deixar com vontade?", "volta logo"], pull: ["quando voltar a gente continua de onde parou", "eu fico te esperando"] },
+  },
+  unknown: {
+    cold: { react: ["me explica de outro jeito", "não peguei direito"], pull: ["repete o que você quer", "fala mais claro pra mim"] },
+    warm: { react: ["você me deixou pensando", "gostei, mas precisa de mais detalhe"], pull: ["continua", "me conta o que está por trás"] },
+    hot: { react: ["tô te saboreando 😈", "não perdi o fio, só tô curtindo"], pull: ["me diz o que você quer agora", "sem filtro"] },
+  },
+  ready_to_buy: {
+    cold: { react: ["boa decisão", "vamos fechar"], pull: ["já te passo o caminho", "me confirma"], close: ["te mando o Pix agora?"] },
+    warm: { react: ["é isso", "gostei da atitude"], pull: ["libero na hora", "só confirmar"], close: ["mando o Pix agora pra você entrar"] },
+    hot: { react: ["agora sim 🔥", "você merece ver tudo"], pull: ["já gero o Pix", "confirma e tá feito"], close: ["vou te mandar o Pix agora, pode ser?", "já te passo o Pix pra liberar o acesso"] },
+  },
+};
+for (const [intent, bands] of Object.entries(MORE3)) {
+  for (const [band, add] of Object.entries(bands) as [CogBand, { react?: string[]; pull?: string[]; close?: string[] }][]) {
+    const b = ((DEFAULT_COG_TREE[intent] ||= {})[band] ||= { react: [], pull: [] });
+    b.react.push(...(add.react || []));
+    b.pull.push(...(add.pull || []));
+    if (add.close?.length) b.close = [...(b.close || []), ...add.close];
   }
 }
 
