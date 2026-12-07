@@ -154,6 +154,49 @@ export function ConversationsPanel({ openId }: { openId?: string | null }) {
     URL.revokeObjectURL(url);
   }
 
+  async function clearHistory() {
+    if (!selected) return;
+    if (!confirm("Limpar histórico desta conversa? As mensagens serão apagadas e o heat/stage reiniciados.")) return;
+    try {
+      const res = await fetch(`/api/log?id=${encodeURIComponent(selected.id)}&scope=history`, { method: "DELETE" });
+      const data = await res.json();
+      if (data.ok) {
+        setSelected(data.conversation);
+        setConversations((list) =>
+          list.map((c) => (c.id === selected.id ? { ...c, messages: [], _count: { messages: 0 }, heatLevel: 1, stage: "opener" } : c))
+        );
+      } else alert(data.error || "Falha ao limpar");
+    } catch { alert("Falha de rede"); }
+  }
+
+  async function clearDeleteConversation() {
+    if (!selected) return;
+    if (!confirm("Apagar esta conversa por completo?")) return;
+    const id = selected.id;
+    try {
+      const res = await fetch(`/api/log?id=${encodeURIComponent(id)}&scope=conversation`, { method: "DELETE" });
+      const data = await res.json();
+      if (data.ok) {
+        setSelected(null);
+        setConversations((list) => list.filter((c) => c.id !== id));
+        setShowList(true);
+      } else alert(data.error || "Falha ao apagar");
+    } catch { alert("Falha de rede"); }
+  }
+
+  async function clearAll() {
+    if (!confirm("Limpar o histórico de TODAS as conversas? Esta ação não desfaz.")) return;
+    try {
+      const res = await fetch(`/api/log?scope=all`, { method: "DELETE" });
+      const data = await res.json();
+      if (data.ok) {
+        setSelected(null);
+        setConversations((list) => list.map((c) => ({ ...c, messages: [], _count: { messages: 0 }, heatLevel: 1, stage: "opener" })));
+        setShowList(true);
+      } else alert(data.error || "Falha ao limpar todas");
+    } catch { alert("Falha de rede"); }
+  }
+
   const sessions = useMemo(
     () => (selected ? splitSessions(selected.messages || []) : []),
     [selected]
@@ -176,6 +219,16 @@ export function ConversationsPanel({ openId }: { openId?: string | null }) {
             showList ? "flex" : "hidden"
           } w-full flex-col overflow-y-auto md:flex md:w-80 md:shrink-0 md:border-r md:border-ink-700`}
         >
+          <div className="flex items-center justify-between border-b border-ink-700 px-3 py-2">
+            <span className="text-[11px] text-grok-muted">{conversations.length} conversa(s)</span>
+            <button
+              type="button"
+              onClick={() => void clearAll()}
+              className="rounded-lg border border-red-700/50 px-2.5 py-1 text-[11px] font-medium text-red-300 hover:bg-red-900/30"
+            >
+              Limpar todas
+            </button>
+          </div>
           {conversations.length === 0 && (
             <p className="p-4 text-sm text-grok-muted">Nenhuma conversa ainda.</p>
           )}
@@ -249,12 +302,29 @@ export function ConversationsPanel({ openId }: { openId?: string | null }) {
                     {sessions.length} sessão(ões)
                   </p>
                 </div>
-                <button
-                  onClick={downloadMarkdown}
-                  className="shrink-0 rounded-lg bg-grok-accent px-3 py-1.5 text-[11px] font-medium text-white"
-                >
-                  .md
-                </button>
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={downloadMarkdown}
+                    className="rounded-lg bg-grok-accent px-2.5 py-1.5 text-[11px] font-medium text-white"
+                  >
+                    .md
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void clearHistory()}
+                    className="rounded-lg border border-amber-700/50 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-900/30"
+                  >
+                    Limpar histórico
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void clearDeleteConversation()}
+                    className="rounded-lg border border-red-700/50 px-2.5 py-1.5 text-[11px] font-medium text-red-300 hover:bg-red-900/30"
+                  >
+                    Apagar conversa
+                  </button>
+                </div>
               </div>
 
               <div className="flex-1 space-y-4 overflow-y-auto p-3">

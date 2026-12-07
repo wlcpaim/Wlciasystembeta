@@ -11,7 +11,7 @@ const rid = () => Math.random().toString(36).slice(2, 8);
 
 /** Planos (IA ou manual) + layout dos botões + entregáveis universais. Tudo do fluxo selecionado. */
 export function SalesPanel({ specialistKey }: { specialistKey: string }) {
-  const [mode, setMode] = useState<"ai" | "manual">("manual");
+  const [mode, setMode] = useState<"ai" | "manual">("ai");
   const [layout, setLayout] = useState<"list" | "row">("list");
   const [dels, setDels] = useState<Del[]>([]);
   const [ai, setAi] = useState({ minPrice: "9.9", maxPrice: "97", timeoutMinutes: "20" });
@@ -60,7 +60,7 @@ export function SalesPanel({ specialistKey }: { specialistKey: string }) {
 
         {mode === "ai" && (
           <div className="mt-4 space-y-3">
-            <p className="text-xs text-grok-muted">Defina só o mínimo e o máximo: a IA abre no máximo e negocia sozinha até o mínimo.</p>
+            <p className="text-xs text-grok-muted">A IA monta pacotes sozinha (ex.: VIP 30 dias, pack fotos/vídeos, vídeo-chamada) entre o mínimo e o máximo e cobra via Pix. O que o lead recebe após pagar está em Entregáveis.</p>
             <div className="grid grid-cols-2 gap-2">
               <div><label className="mb-1 block text-xs text-grok-muted">Preço mínimo (R$)</label>
                 <input inputMode="decimal" value={ai.minPrice} onChange={(e) => setAi((a) => ({ ...a, minPrice: e.target.value }))} className={input} /></div>

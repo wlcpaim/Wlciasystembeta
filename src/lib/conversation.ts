@@ -498,7 +498,8 @@ Trate de acordo com o gênero (${genderLabel(gender)}).
 `;
   }
 
-  if (offer && offer.isActive) {
+  const offerLinkOk = !!(offer?.isActive && offer.link && /^https?:\/\//i.test(offer.link) && !/site\.com/i.test(offer.link));
+  if (offer && offer.isActive && (specialistKey === "linkhot" || specialistKey === "freefire") && offerLinkOk) {
     dynamicContext += `
 [OFERTA]
 Título: ${offer.title}
@@ -508,7 +509,9 @@ Recebe: ${offer.description}
 ${offer.scarcityText ? `Escassez: ${offer.scarcityText}` : ""}
 `;
   } else {
-    dynamicContext += `\n[OFERTA] Nenhuma oferta cadastrada. Não invente preço/link.\n`;
+    dynamicContext += `
+[VENDA] NÃO invente link. Use apenas Pix/planos reais do sistema. Pacotes possíveis: VIP 30 dias, pack fotos+vídeos, vídeo-chamada — preço entre min e max cadastrados. Após pagar, o lead recebe os Entregáveis configurados.
+`;
   }
 
   dynamicContext += buildSessionMemory(
@@ -616,8 +619,10 @@ Não repita estrutura nem frases.
   }
 
   const mustIncludeLink =
+    specialistKey === "linkhot" &&
     cog.mustSell &&
-    (cog.strategy === "close" || cog.strategy === "present_offer" || cog.purchaseIntent >= 7);
+    (cog.strategy === "close" || cog.strategy === "present_offer" || cog.purchaseIntent >= 7) &&
+    !!(offer?.link && /^https?:\/\//i.test(offer.link) && !/site\.com/i.test(offer.link));
 
   const lastAssistantMsg = [...conv.messages].reverse().find((m) => m.role === "assistant");
   let pixOut: string | null = null;
@@ -860,4 +865,44 @@ export async function getConversationById(id: string) {
       messages: { orderBy: { createdAt: "asc" } },
     },
   });
+}
+
+
+/** Apaga só as mensagens e reinicia estágio/heat da conversa. */
+export async function clearConversationHistory(id: string) {
+  await prisma.message.deleteMany({ where: { conversationId: id } });
+  return prisma.conversation.update({
+    where: { id },
+    data: {
+      stage: "opener",
+      heatLevel: 1,
+      techniquesUsed: "[]",
+      followUpCount: 0,
+      pixExpireCount: 0,
+      lastMessageAt: new Date(),
+    },
+    include: { messages: { orderBy: { createdAt: "asc" } } },
+  });
+}
+
+/** Apaga a conversa inteira (mensagens em cascade). */
+export async function deleteConversation(id: string) {
+  await prisma.conversation.delete({ where: { id } });
+  return true;
+}
+
+/** Apaga histórico de TODAS as conversas (mantém leads/registros vazios reiniciados). */
+export async function clearAllConversationHistories() {
+  await prisma.message.deleteMany({});
+  await prisma.conversation.updateMany({
+    data: {
+      stage: "opener",
+      heatLevel: 1,
+      techniquesUsed: "[]",
+      followUpCount: 0,
+      pixExpireCount: 0,
+      lastMessageAt: new Date(),
+    },
+  });
+  return true;
 }

@@ -15,7 +15,7 @@ export type FlowMode = {
   cogFirst: boolean;
 };
 
-export const DEFAULT_FLOW_MODE: FlowMode = { cogConnected: true, cogFirst: false };
+export const DEFAULT_FLOW_MODE: FlowMode = { cogConnected: false, cogFirst: false };
 
 type RawNode = { id: string; data?: { label?: string } };
 type RawEdge = { source: string; target: string };
@@ -24,7 +24,7 @@ const norm = (s?: string) => (s || "").trim().toLowerCase();
 
 /** Função pura (testável): ordem dos nós a partir do Start seguindo as setas. */
 export function analyzeFlow(nodes: RawNode[], edges: RawEdge[]): FlowMode {
-  if (!nodes?.length) return DEFAULT_FLOW_MODE;
+  if (!nodes?.length) return { cogConnected: false, cogFirst: false };
   const isStart = (n: RawNode) => n.id === "start" || norm(n.data?.label) === "start";
   const isIa = (n: RawNode) => n.id === "ia" || norm(n.data?.label).startsWith("ia");
   const isCog = (n: RawNode) => norm(n.data?.label) === "cognitive hot" || n.id === "cog";

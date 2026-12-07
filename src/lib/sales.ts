@@ -8,7 +8,7 @@ import { activeScope, scopeName } from "./scope";
 export type SalesCfg = { mode: "ai" | "manual"; layout: "list" | "row" };
 export type Deliverable = { id: string; text: string; link?: string };
 
-const DEFAULT_SALES: SalesCfg = { mode: "manual", layout: "list" };
+const DEFAULT_SALES: SalesCfg = { mode: "ai", layout: "list" };
 
 /** key = "<spec>[@escopo]" (mesma chave de PlanButton/PlanConfig) */
 export async function getSalesCfg(key: string): Promise<SalesCfg> {

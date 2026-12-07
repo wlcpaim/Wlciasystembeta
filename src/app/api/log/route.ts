@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listConversations, getConversationById } from "@/lib/conversation";
+import {
+  listConversations,
+  getConversationById,
+  clearConversationHistory,
+  deleteConversation,
+  clearAllConversationHistories,
+} from "@/lib/conversation";
 
 export const dynamic = "force-dynamic";
 
@@ -20,5 +26,36 @@ export async function GET(req: NextRequest) {
   } catch (err) {
     console.error(err);
     return NextResponse.json({ ok: false, error: "Erro ao carregar logs" }, { status: 500 });
+  }
+}
+
+/**
+ * Limpar conversas:
+ *  - scope=history&id=...  → apaga mensagens da conversa e reinicia heat/stage
+ *  - scope=conversation&id=... → apaga a conversa inteira
+ *  - scope=all → limpa histórico de todas
+ */
+export async function DELETE(req: NextRequest) {
+  try {
+    const scope = req.nextUrl.searchParams.get("scope") || "history";
+    const id = req.nextUrl.searchParams.get("id");
+
+    if (scope === "all") {
+      await clearAllConversationHistories();
+      return NextResponse.json({ ok: true, cleared: "all" });
+    }
+    if (!id) {
+      return NextResponse.json({ ok: false, error: "id obrigatório" }, { status: 400 });
+    }
+    if (scope === "conversation") {
+      await deleteConversation(id);
+      return NextResponse.json({ ok: true, cleared: "conversation", id });
+    }
+    // default: history
+    const conv = await clearConversationHistory(id);
+    return NextResponse.json({ ok: true, cleared: "history", conversation: conv });
+  } catch (err) {
+    console.error(err);
+    return NextResponse.json({ ok: false, error: "Erro ao limpar" }, { status: 500 });
   }
 }

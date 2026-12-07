@@ -630,71 +630,31 @@ function ConfigurarInner() {
               ))}
             </div>
 
+            {/* Oferta estática removida do HOT: venda via Planos com IA (min/máx) ou Planos manuais + Entregáveis */}
+            {(selectedTab === "linkhot" || selectedTab === "freefire") && (
             <section className="rounded-2xl border border-ink-700 bg-ink-900 p-4">
               <h2 className="mb-1 text-sm font-medium text-grok-text">
-                Oferta — {meta.label}
+                Link — {meta.label}
               </h2>
-              <p className="mb-3 text-xs text-grok-muted">
-                {selectedTab === "linkhot" || selectedTab === "freefire"
-                  ? "Só o LINK é obrigatório. O resto o agente usa de forma inteligente."
-                  : "Título, preço, link e descrição da oferta."}
-              </p>
-              <div className="space-y-3">
-                <div>
-                  <label className="mb-1 block text-xs text-grok-muted">Link *</label>
-                  <input
-                    value={currentOffer.link}
-                    onChange={(e) => updateOfferField("link", e.target.value)}
-                    placeholder="https://..."
-                    className="w-full rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm text-grok-text focus:border-grok-accent focus:outline-none"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="mb-1 block text-xs text-grok-muted">Título</label>
-                    <input
-                      value={currentOffer.title}
-                      onChange={(e) => updateOfferField("title", e.target.value)}
-                      className="w-full rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm text-grok-text focus:border-grok-accent focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs text-grok-muted">Preço</label>
-                    <input
-                      value={currentOffer.price}
-                      onChange={(e) => updateOfferField("price", e.target.value)}
-                      placeholder="29.90"
-                      className="w-full rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm text-grok-text focus:border-grok-accent focus:outline-none"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-grok-muted">Descrição / o que recebe</label>
-                  <textarea
-                    value={currentOffer.description}
-                    onChange={(e) => updateOfferField("description", e.target.value)}
-                    rows={2}
-                    className="w-full rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm text-grok-text focus:border-grok-accent focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-grok-muted">Escassez (opcional)</label>
-                  <input
-                    value={currentOffer.scarcityText}
-                    onChange={(e) => updateOfferField("scarcityText", e.target.value)}
-                    placeholder="Só restam 3 vagas..."
-                    className="w-full rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm text-grok-text focus:border-grok-accent focus:outline-none"
-                  />
-                </div>
+              <p className="mb-3 text-xs text-grok-muted">Só o LINK é obrigatório neste modo.</p>
+              <div>
+                <label className="mb-1 block text-xs text-grok-muted">Link *</label>
+                <input
+                  value={currentOffer.link}
+                  onChange={(e) => updateOfferField("link", e.target.value)}
+                  placeholder="https://..."
+                  className="w-full rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-sm text-grok-text focus:border-grok-accent focus:outline-none"
+                />
               </div>
               <button
                 onClick={saveOffer}
                 disabled={offerStatus === "loading"}
                 className="mt-4 rounded-lg bg-grok-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
               >
-                {offerStatus === "loading" ? "..." : offerStatus === "success" ? "Salvo ✓" : "Salvar oferta"}
+                {offerStatus === "loading" ? "..." : offerStatus === "success" ? "Salvo ✓" : "Salvar link"}
               </button>
             </section>
+            )}
 
             <SalesPanel specialistKey={selectedTab} />
           </div>

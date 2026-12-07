@@ -76,7 +76,7 @@ export function RemarketingPanel() {
 
   async function save() {
     try {
-      const d = await fetch("/api/remarketing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...cfg, messages: text.split("\n").map((l) => l.trim()).filter(Boolean) }) }).then((r) => r.json());
+      const d = await fetch("/api/remarketing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...cfg, messages: [] }) }).then((r) => r.json());
       if (d.ok) { setCfg(d.cfg); setMsg("Salvo ✓"); } else setMsg(d.error || "Falha ao salvar.");
     } catch { setMsg("Falha de rede."); }
   }
@@ -107,10 +107,9 @@ export function RemarketingPanel() {
         </>
       )}
 
-      <div>
-        <label className="mb-1 block text-xs text-grok-muted">Mensagens (uma por linha, use {"{nome}"}). Vazio = a IA escreve.</label>
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} className={input} placeholder={"Oi {nome}, ainda tá por aí?"} />
-      </div>
+      <p className="rounded-lg border border-ink-700 bg-ink-950 px-3 py-2 text-xs text-grok-muted">
+        O texto é sempre gerado pela IA com o contexto real da conversa (não use template fixo). Configure só tempos e auto-excluir. Só dispara se o nó Remarketing estiver no fluxo ativo.
+      </p>
       <button onClick={save} className="rounded-lg bg-grok-accent px-4 py-2 text-sm font-medium text-white">Salvar remarketing</button>
       {msg && <p className="text-xs text-grok-muted">{msg}</p>}
       <p className="text-[11px] text-grok-muted">Roda sozinho a cada 1 min pelo Cron do Cloudflare (também aceita /api/telegram/keepalive ou /api/remarketing/run).</p>
