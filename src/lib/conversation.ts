@@ -477,7 +477,7 @@ Não repita estrutura nem frases.
   const FREE_MEDIA_PER_LEAD = 1; // prévia grátis: 1 por lead; depois disso só no VIP (Pix)
   let freeLimitReached = false;
   let mediaPick: Awaited<ReturnType<typeof pickMedia>> = null;
-  if (cog.askedMedia || cog.shouldSendMedia || (newHeat >= 4 && Math.random() < newHeat * 0.07)) {
+  if (cog.askedMedia || (cog.shouldSendMedia && newHeat >= 6 && cog.purchaseIntent >= 7)) {
     try {
       const sent = await getSentMediaIds(conv.id);
       freeLimitReached = sent.length >= FREE_MEDIA_PER_LEAD;
@@ -497,10 +497,10 @@ Não repita estrutura nem frases.
   }
   if (cog.askedMedia) {
     dynamicContext += freeLimitReached && !mediaPick
-      ? `\n[MÍDIA] Você JÁ mandou uma prévia grátis para ele. NÃO mande mais nem prometa. Responda quente ao que ele disse, diga que o resto, sem censura, é só lá dentro do VIP, e pergunte se manda o Pix agora.\n`
+      ? `\n[MÍDIA] O limite de amostra gratuita já foi usado. Não envie outra prévia nem prometa. Responda ao pedido e explique com naturalidade que o catálogo completo está no VIP; informe preço e acesso somente se estiverem cadastrados.\n`
       : mediaPick
       ? `\n[MÍDIA] O lead pediu foto/vídeo. Você VAI enviar ${mediaPick.type === "photo" ? "uma foto" : "um vídeo"} logo depois desta mensagem. Escreva só 1 frase curta e provocante apresentando (ex.: um gostinho), sem dizer que não pode, sem falar de preço e sem descrever o conteúdo.\n`
-      : `\n[MÍDIA] O lead pediu foto/vídeo, mas você NÃO tem nada para enviar agora. NÃO prometa mandar. Provoque e leve para o VIP, onde fica o conteúdo completo.\n`;
+      : `\n[MÍDIA] O lead pediu foto/vídeo, mas não há arquivo disponível agora. Não prometa envio. Avise brevemente e apresente o VIP apenas se houver interesse claro e dados reais da oferta.\n`;
   }
 
   // Estilo de venda (HOT/LINK HOT): prioridade sobre a persona gravada, que costuma sair fraca/evasiva

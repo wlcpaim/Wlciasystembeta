@@ -38,3 +38,14 @@ Sem tags: categoria padrão do robô, prioridade 5. Editar a legenda atualiza a 
 - Rodada 6: MODO PUTARIA no hot-style (conduz a cena, palavrão liberado, venda no auge).
 - Rodada 7: balões com tempo de digitação proporcional (mín 1,8s, máx 7s, 'digitando' contínuo), máx 3 balões, pausa entre eles, mídia com atraso; HOT_STYLE: tesão como produto, venda só quando ele pedir/no auge.
 - Rodada 8 (auditoria): Gemini com safetySettings BLOCK_NONE (adulto) + temperatura 1.1; bloqueio de segurança não invalida mais a key; falha da IA responde em personagem (não 'probleminha técnico'); regra de venda do motor cognitivo não corta mais o clima.
+
+## Atualização HOT — humanização e conversão responsável (2026-12-07)
+
+- Refeito o prompt-base HOT para respostas curtas (1–2 frases), linguagem brasileira informal e menos repetição.
+- Personagem definida como virtual/operada por IA; responde com transparência se perguntarem.
+- Venda VIP orientada por intenção real, com preço, benefícios e condições cadastradas; sem falsa escassez ou insistência após recusa.
+- Envio de mídia deixou de ter disparo aleatório por temperatura: prioriza pedido explícito ou sinal forte de interesse comercial, usando apenas arquivos autorizados e não repetidos.
+- Ajustados os tempos de leitura/digitação no Telegram para reduzir esperas artificiais e manter variação moderada.
+- Reforçada a interrupção do conteúdo sexual se houver dúvida ou sinal de menoridade.
+
+Observação: a verificação completa de build depende da instalação das dependências do projeto. Nesta cópia, a checagem TypeScript não pôde ser concluída porque `node_modules` não está presente.

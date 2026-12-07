@@ -107,8 +107,8 @@ function splitMessage(text: string): string[] {
 
 /** Tempo de "digitando…" de quem escreve no celular: ~55 ms por letra, com variação, mín. 1,8 s e máx. 7 s. */
 function typingMs(len: number, first: boolean): number {
-  const base = (first ? 1400 : 1100) + len * rand(45, 70);
-  return Math.round(Math.min(7000, Math.max(1800, base)));
+  const base = (first ? 700 : 450) + len * rand(12, 20);
+  return Math.round(Math.min(3800, Math.max(650, base)));
 }
 
 /** Mantém o "digitando…" aceso (o Telegram apaga a cada ~5 s) durante toda a espera. */
@@ -179,7 +179,7 @@ async function sendMedia(token: string, chatId: string | number, media: MediaOut
   }
 
   await typing(token, chatId, isVideo || isAnim ? "upload_video" : "upload_photo");
-  await sleep(rand(1800, 3200));
+  await sleep(rand(700, 1300));
 
   const errors: string[] = [];
   for (const v of via) {
@@ -206,7 +206,7 @@ async function sendMedia(token: string, chatId: string | number, media: MediaOut
 
 /** Tempo de "ler" a mensagem do lead antes de começar a digitar (sem mostrar "digitando"): mais texto = leitura mais longa. */
 function readMs(readLen = 0): number {
-  return Math.round(Math.min(5000, rand(1300, 2600) + Math.min(readLen, 140) * rand(14, 30)));
+  return Math.round(Math.min(2800, rand(650, 1200) + Math.min(readLen, 120) * rand(5, 11)));
 }
 
 export async function sendReply(
@@ -243,7 +243,7 @@ export async function sendReply(
   let parts: string[];
   if (opts?.isStart) {
     parts = text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean);
-    await sleep(rand(2800, 4500));
+    await sleep(rand(1500, 2800));
   } else {
     parts = splitMessage(text);
   }

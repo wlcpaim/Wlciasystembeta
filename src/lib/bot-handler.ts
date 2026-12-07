@@ -27,12 +27,12 @@ function isServerless(): boolean {
 
 export function typingDelay(text: string, isFirst = false): number {
   // Abertura mais humana sem bloquear por longos períodos no Worker.
-  if (isServerless()) return isFirst ? 1100 + Math.random() * 700 : 450 + Math.random() * 450;
+  if (isServerless()) return isFirst ? 700 + Math.random() * 600 : 350 + Math.random() * 350;
   const chars = text.length;
-  const base = isFirst ? 1800 : 900;
-  const perChar = 18 + Math.random() * 22;
-  const thinking = 500 + Math.random() * 900;
-  return Math.min(6500, base + chars * perChar + thinking);
+  const base = isFirst ? 900 : 500;
+  const perChar = 10 + Math.random() * 12;
+  const thinking = 250 + Math.random() * 500;
+  return Math.min(4200, base + chars * perChar + thinking);
 }
 
 export function splitMessage(text: string): string[] {
@@ -88,7 +88,7 @@ export async function sendHumanized(
   }
   const parts = handled ? [] : isStart ? text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean) : splitMessage(text);
   const serverless = isServerless();
-  if (isStart && parts.length) await sleep(2800 + Math.random() * 1700); // pausa natural antes de responder
+  if (isStart && parts.length) await sleep(1500 + Math.random() * 1300); // pequena pausa inicial, sem atrasar artificialmente
 
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];

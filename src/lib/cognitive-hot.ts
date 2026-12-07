@@ -254,5 +254,5 @@ export function cognitiveHotCompose(input: CogInput, custom?: CogTree | null): s
     tail = pickFresh(branch.pull, recent);
   }
   const text = [react, tail].filter(Boolean).join(react && /[.!?…😏😈🔥]$/.test(react) ? " " : "... ");
-  return casualize(humanizeText(text, { leadName: input.leadName, maxChars: 300 }), input.leadText || "");
+  return casualize(humanizeText(text, { leadName: input.leadName, maxChars: 230 }), input.leadText || "");
 }

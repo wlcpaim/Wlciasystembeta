@@ -133,6 +133,17 @@ export function postProcessReply(
     }
   }
 
+  // Padrão HOT: mensagens curtas, sem blocos longos. Preserva o link comercial obrigatório.
+  if (mustIncludeOfferLink && offerLink && text.includes(offerLink)) {
+    const body = text.replace(offerLink, "").trim();
+    const compactBody = body.length > 210 ? body.slice(0, 207).replace(/\s+\S*$/, "") + "…" : body;
+    text = [compactBody, offerLink].filter(Boolean).join("\n");
+  } else if (text.length > 240) {
+    const sentences = text.split(/(?<=[.!?…])\s+/).filter(Boolean);
+    text = sentences.slice(0, 2).join(" ");
+    if (text.length > 240) text = text.slice(0, 237).replace(/\s+\S*$/, "") + "…";
+  }
+
   // Remove emojis excessivos no final (máximo 2)
   const emojiMatches = text.match(/[\u{1F300}-\u{1F9FF}]/gu) || [];
   if (emojiMatches.length > 3) {
