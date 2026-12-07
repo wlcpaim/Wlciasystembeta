@@ -3,6 +3,7 @@
  */
 
 import { runtimeKey } from "./scope";
+import { buildOffer } from "./offer-engine";
 import { prisma } from "./db";
 import { createPixCharge } from "./syncpay";
 
@@ -193,11 +194,28 @@ export async function createPaymentForLead(params: {
   const convBot = await prisma.conversation.findUnique({ where: { id: params.conversationId }, select: { botId: true } });
   const cfg = await getPlanConfig(await runtimeKey(params.specialistKey, convBot?.botId));
   const priorPayments = params.fixedPlan ? 0 : await prisma.payment.count({ where: { conversationId: params.conversationId } });
-  const plan = params.fixedPlan ?? negotiatePlan(cfg, {
-    priorPayments,
-    objection: params.isObjectionMoney || params.stage === "objection",
-    forceDownsell: params.forceType === "downsell",
-  });
+  let plan: { amount: number; planType: PlanType; label: string } | undefined = params.fixedPlan;
+  if (!plan) {
+    const objection = params.isObjectionMoney || params.stage === "objection" || params.forceType === "downsell";
+    try {
+      const [userMsgs, recent] = await Promise.all([
+        prisma.message.findMany({ where: { conversationId: params.conversationId, role: "user" }, orderBy: { createdAt: "desc" }, take: 12, select: { content: true } }),
+        prisma.payment.findMany({ orderBy: { createdAt: "desc" }, take: 15, select: { planLabel: true } }),
+      ]);
+      plan = buildOffer({
+        min: cfg.minPrice,
+        max: cfg.maxPrice,
+        heat: params.heatLevel,
+        purchaseIntent: params.purchaseIntent,
+        leadTexts: userMsgs.map((m) => m.content).reverse(),
+        priorPayments,
+        objection,
+        recentLabels: recent.map((r) => r.planLabel || "").filter(Boolean),
+      });
+    } catch {
+      plan = negotiatePlan(cfg, { priorPayments, objection, forceDownsell: params.forceType === "downsell" });
+    }
+  }
 
   const webhookUrl = params.webhookBaseUrl
     ? `${params.webhookBaseUrl.replace(/\/$/, "")}/api/webhook/syncpay`
