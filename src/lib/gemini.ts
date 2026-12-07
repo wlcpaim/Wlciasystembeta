@@ -271,8 +271,8 @@ export async function validateGeminiKey(apiKey: string): Promise<{
   } catch (err: unknown) {
     const message =
       err instanceof Error ? err.message : "Chave inválida ou falha de conexão com Gemini";
-    // 503/alta demanda em todos os modelos: o Google aceitou a key, só está sobrecarregado
-    if (isOverloaded(message) && !isModelGone(message)) {
+    // 503/alta demanda ou 429 temporário: key válida, só sobrecarregada/cota
+    if (isModelRetryable(message) && !isModelGone(message)) {
       return { ok: true, models: [] };
     }
     markFailure(apiKey, /429|quota|rate|resource/i.test(message));
