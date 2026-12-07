@@ -285,6 +285,7 @@ type Agent = {
   loop?: string[];
   floor: number;
   sitting: boolean;
+  from?: string;
 };
 
 export type FlowStats = {
@@ -427,7 +428,7 @@ export class FlowEngine {
       // controla intervalo via everyMs no tick (aproximado)
       this.queue.splice(i, 1);
       i--;
-      const a: Agent & { from?: string } = {
+      const a: Agent = {
         id: `lead:${q.leadId}`,
         leadId: q.leadId,
         npc: false,
