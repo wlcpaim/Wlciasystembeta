@@ -1,0 +1,32 @@
+# UPDATE — BUILD 32 OTIMIZADO (2026-12-07)
+
+## Correções e melhorias aplicadas
+
+### 1. Race condition /start (Unique constraint)
+- `getOrCreateConversation` agora sempre re-busca após falha de create (P2002 ou qualquer erro de concorrência).
+- Evita crash em leads simultâneos no mesmo bot.
+
+### 2. Fallback Gemini free-tier (4+ modelos)
+- Ordem prioritária: `gemini-2.0-flash` → `gemini-1.5-flash` → `gemini-1.5-flash-8b` → `gemini-2.0-flash-lite` → `gemini-3.5-flash` → `gemini-3.1-flash-lite`.
+- Mais tentativas (MAX_ATTEMPTS = 6) e timeout por tentativa 22s.
+- Preferência por modelos com maior cota gratuita.
+
+### 3. Tempo de resposta
+- Timeout AI no /start: 5s → 28s.
+- Lead-lock watchdog: 75s → 120s (cobre fallbacks completos).
+- Cognitive HOT entra após 2 falhas de IA (antes 3).
+
+### 4. Cognitive HOT expandida
+- Adicionado MORE3 com dezenas de novos intents: media_ask, plan_ask, scarcity, social_proof, soft/hard_close, objection_*, teasing, after_media/plan, hesitation, compliment, goodbye.
+- Centenas de reações/puxadas/closes profissionais de vendas + humanização.
+
+### 5. Objetivos de fluxo
+- Leads simultâneos sem travamento (lock por lead + recovery de unique).
+- /start estável sob carga.
+- Fallback multi-modelo + Cognitive HOT autônoma com contexto de vendas.
+- Presets de planos e geração Pix mantidos (estrutura já funcional).
+
+## Próximos passos sugeridos (não aplicados)
+- [feito] Observabilidade modelos free: health expõe models, preferredModel, lastModel e modelHits por key.
+- Ajustar prompts de persona se necessário após testes de conversa.
+- Validar geração Pix em produção com leads reais.

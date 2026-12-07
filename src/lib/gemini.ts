@@ -72,6 +72,8 @@ type KeyHealth = {
   lastSuccessAt: number;
   lastUsedAt: number;
   cooldownUntil: number;
+  lastModel?: string;
+  modelHits?: Record<string, number>;
 };
 
 const healthMap = new Map<string, KeyHealth>();
@@ -98,13 +100,18 @@ function getHealth(key: string): KeyHealth {
   return h;
 }
 
-function markSuccess(key: string) {
+function markSuccess(key: string, modelName?: string) {
   const h = getHealth(key);
   h.uses += 1;
   h.failures = 0;
   h.lastSuccessAt = Date.now();
   h.lastUsedAt = Date.now();
   h.cooldownUntil = 0;
+  if (modelName) {
+    h.lastModel = modelName;
+    h.modelHits = h.modelHits || {};
+    h.modelHits[modelName] = (h.modelHits[modelName] || 0) + 1;
+  }
   // snapshot leve a cada 25 usos
   if (h.uses % 25 === 0) {
     void persistHealthSnapshot();
@@ -340,7 +347,9 @@ export async function generateWithPersona(
       }
       if (turns.length && turns[turns.length - 1].role === "user") turns.pop();
 
+      let usedModel = currentModel();
       const result = await withModelFallback(async (modelName) => {
+        usedModel = modelName;
         const model = client.getGenerativeModel({
           model: modelName,
           systemInstruction: systemPrompt,
@@ -372,7 +381,7 @@ export async function generateWithPersona(
         continue;
       }
 
-      markSuccess(key);
+      markSuccess(key, usedModel);
       return text;
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err));
@@ -395,7 +404,7 @@ export async function generateWithPersona(
   throw lastError || new Error("Todas as APIs Gemini falharam momentaneamente");
 }
 
-/** Status detalhado para painel / logs */
+/** Status detalhado para painel / logs (keys + modelos free usados) */
 export function getGeminiHealthStatus() {
   const entries: {
     key: string;
@@ -403,6 +412,8 @@ export function getGeminiHealthStatus() {
     uses: number;
     failures: number;
     cooldownMs: number;
+    lastModel?: string;
+    modelHits?: Record<string, number>;
   }[] = [];
 
   for (const [key, h] of healthMap.entries()) {
@@ -412,9 +423,14 @@ export function getGeminiHealthStatus() {
       uses: h.uses,
       failures: h.failures,
       cooldownMs: Math.max(0, h.cooldownUntil - Date.now()),
+      lastModel: h.lastModel,
+      modelHits: h.modelHits,
     });
   }
 
-  // ordena por usos (menos usada primeiro)
-  return entries.sort((a, b) => a.uses - b.uses);
+  return {
+    models: [...GEMINI_MODELS],
+    preferredModel: currentModel(),
+    keys: entries.sort((a, b) => a.uses - b.uses),
+  };
 }
