@@ -44,11 +44,53 @@ function chronological<T extends { messages: unknown[] }>(conv: T): T {
 }
 
 export const HOT_FALLBACKS = [
-  "hmm... fala de novo, travei aqui olhando você 😈",
-  "ai, me distraí com a mão aqui... repete o que disse, amor",
-  "kkk perdi o fio, tô muito molhada. fala de novo vai",
-  "espera, a net caiu aqui. me conta de novo o que você quer que eu faça",
+  "fala de novo, travei aqui olhando você 😈",
+  "me distraí... repete o que disse",
+  "kkk perdi o fio. fala de novo vai",
+  "a net caiu aqui. me conta de novo o que você quer",
 ];
+
+/** Tokens úteis da mensagem do lead (para checar se a resposta ancorou no que ele disse). */
+function leadTokens(text: string): string[] {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 4 && !/^(quero|voce|você|como|para|isso|aqui|agora|muito|minha|meu|sua|seu|essa|esse|porque|quando)$/i.test(w));
+}
+
+/** Resposta “ancorada”: compartilha token com o lead OU é curta demais para exigir (ex.: “manda”). */
+function isGrounded(reply: string, leadText: string): boolean {
+  const lead = leadTokens(leadText);
+  if (lead.length === 0) return true;
+  const r = reply.toLowerCase();
+  const hits = lead.filter((w) => r.includes(w)).length;
+  if (hits >= 1) return true;
+  // sinais sexuais/comerciais genéricos ok se o lead foi genérico
+  if (leadText.trim().length <= 12) return true;
+  return false;
+}
+
+/** Memória curta da sessão: o que já foi perguntado/enviado, para o prompt não repetir. */
+function buildSessionMemory(messages: { role: string; content: string }[]): string {
+  const user = messages.filter((m) => m.role === "user").slice(-6).map((m) => m.content);
+  const bot = messages.filter((m) => m.role === "assistant").slice(-5).map((m) => m.content);
+  const asked: string[] = [];
+  for (const u of user) {
+    if (/quanto|pre[cç]o|valor|custa/i.test(u)) asked.push("preço");
+    if (detectMediaAsk(u).asked) asked.push("mídia");
+    if (/vip|assinar|entrar|pix|pagar/i.test(u)) asked.push("vip/pix");
+    if (/ia|rob[oô]|bot|é real|e real/i.test(u)) asked.push("se é IA");
+  }
+  const uniq = [...new Set(asked)];
+  const mediaSent = bot.filter((b) => /\[MÍDIA ENVIADA/i.test(b)).length;
+  const lines = [
+    uniq.length ? `Tópicos já levantados pelo lead: ${uniq.join(", ")}.` : null,
+    mediaSent > 0 ? `Amostras de mídia já enviadas nesta conversa: ${mediaSent}.` : "Nenhuma amostra de mídia enviada ainda.",
+    bot[0] ? `Última fala do bot (não repita estrutura/pergunta): ${String(bot[bot.length - 1]).slice(0, 120)}` : null,
+  ].filter(Boolean);
+  return lines.length ? `\n[MEMÓRIA DA SESSÃO]\n${lines.join("\n")}\n- Responda ao que ele disse AGORA. Não repita pergunta já feita. Não reinicie o flerte do zero.\n` : "";
+}
 
 export async function getOrCreateConversation(
   telegramUserId: string,
@@ -262,7 +304,7 @@ async function aiStartReply(specialistKey: string, persona: any, conv: any, gend
     let timer: ReturnType<typeof setTimeout> | undefined;
     const raw = await Promise.race([
       generateWithPersona(prompt, [], "/start", { botId: conv.botId ?? null, leadKey: conv.id }),
-      new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("timeout_start_ai")), 12_000); }),
+      new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("timeout_start_ai")), 5_000); }),
     ]).finally(() => clearTimeout(timer));
     const t = humanizeText(raw, { leadName: displayName, maxChars: 420 });
     return t.length >= 6 ? t : null;
@@ -339,11 +381,14 @@ export async function handleIncomingMessage(params: {
     await appendMessage(conv.id, "user", "/start");
     if (isNewLead) await registryFunnel("lead", conv);
 
-    // Recepção gerada pela IA a partir da persona (HOT/LINK HOT); se falhar, usa os textos prontos
+    // /start: template rico é o caminho principal (rápido e estável). IA só tempera ~35% das vezes, com timeout curto.
     const startFlow = specialistKey === "hot" || specialistKey === "linkhot" ? await getFlowMode(conv.botId) : DEFAULT_FLOW_MODE;
-    const startText =
-      (startFlow.cogFirst ? null : await aiStartReply(specialistKey, persona, conv, gender, displayName)) ||
-      buildStartReply(specialistKey, displayName, gender, persona.name);
+    const baseStart = buildStartReply(specialistKey, displayName, gender, persona.name);
+    let startText = baseStart;
+    if (!startFlow.cogFirst && (specialistKey === "hot" || specialistKey === "linkhot") && Math.random() < 0.35) {
+      const ai = await aiStartReply(specialistKey, persona, conv, gender, displayName);
+      if (ai && ai.length >= 12 && !repeatsRecent(ai, [baseStart], 0.75)) startText = ai;
+    }
 
     await appendMessage(conv.id, "assistant", startText);
 
@@ -466,6 +511,11 @@ ${offer.scarcityText ? `Escassez: ${offer.scarcityText}` : ""}
     dynamicContext += `\n[OFERTA] Nenhuma oferta cadastrada. Não invente preço/link.\n`;
   }
 
+  dynamicContext += buildSessionMemory(
+    [...(conv.messages || []).map((m) => ({ role: m.role, content: String(m.content) })), { role: "user", content: params.text }]
+  );
+  dynamicContext += `\n[OBRIGATÓRIO]\nA resposta DEVE reagir ao conteúdo literal da última mensagem do lead ("${params.text.slice(0, 160).replace(/"/g, "'")}"). Se ele falou de valor, condição, fantasia ou pedido, reconheça isso na primeira frase. Proibido resposta genérica que serviria para qualquer lead.\n`;
+
   const lastAssistant = [...conv.messages].reverse().find((m) => m.role === "assistant");
   if (lastAssistant) {
     dynamicContext += `\n[ANTI-REPETIÇÃO]
@@ -580,13 +630,21 @@ Não repita estrutura nem frases.
     offer?.link,
     lastAssistantMsg?.content
   );
-  // Motor de humanização: sem marcadores/nome/tom de atendente; registra repetição do que o bot já disse
+  // Motor de humanização + guardrail de ancoragem/anti-repetição
   {
     const recentBot = [...conv.messages].filter((m) => m.role === "assistant").slice(-5).map((m) => String(m.content));
     const cleaned = humanizeText(finalReply, { leadName: displayName, maxChars: 600 });
     if (cleaned) finalReply = cleaned;
-    if (repeatsRecent(finalReply, recentBot, 0.8)) {
-      await systemLog("warn", "humanize", "resposta muito parecida com anterior do bot", { lead: conv.id }).catch(() => {});
+    const repeated = repeatsRecent(finalReply, recentBot, 0.72);
+    const ungrounded = isHotSpec && !isGrounded(finalReply, params.text) && !cog.mustSell && !cog.askedMedia;
+    if (repeated || ungrounded) {
+      await systemLog("warn", "humanize", repeated ? "resposta repetida → cog" : "resposta sem âncora no lead → cog", { lead: conv.id }).catch(() => {});
+      if (isHotSpec) {
+        try {
+          const alt = await cogReply();
+          if (alt && !repeatsRecent(alt, recentBot, 0.72)) finalReply = humanizeText(alt, { leadName: displayName, maxChars: 600 }) || alt;
+        } catch {}
+      }
     }
   }
 

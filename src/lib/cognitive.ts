@@ -364,6 +364,9 @@ REGRAS:
 - Nunca robô prestativo. Você fecha.
 - Varie a estrutura vs mensagem anterior.
 - Pareça pessoa real no celular.
+- PRIMEIRO: responda o fato concreto da última mensagem (valor, condição, fantasia, pedido). Só depois provoque ou venda.
+- Proibido recomeçar o flerte do zero ou repetir pergunta já feita na sessão.
+- Não abra com "hmm", "ai..." ou "oii 😏".
 `;
 }
 
