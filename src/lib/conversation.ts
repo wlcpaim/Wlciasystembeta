@@ -227,16 +227,23 @@ function buildStartReply(
   if (specialistKey === "hot" || specialistKey === "linkhot") {
     if (gender === "female") {
       return pick([
-        `Oi${n}... 😏\n\nNão esperava uma mulher por aqui\n\nO que te trouxe até mim?`,
-        `Ei${n} 🔥\n\nGostei de ver você aqui\n\nMe conta o que você tá procurando`,
-        `Oii${n}\n\nAh, finalmente alguém com bom gosto 😈\n\nO que você quer?`,
+        `Oi...\n\nNão esperava uma mulher por aqui 😏\n\nO que te trouxe até mim?`,
+        `Ei 🔥\n\nGostei de te ver por aqui\n\nMe conta o que você tá buscando`,
+        `Oii\n\nFinalmente alguém com bom gosto 😈\n\nMe diz o que você quer ver`,
+        `Opa...\n\nChegou quietinha hein\n\nCuriosidade ou já veio afim?`,
       ]);
     }
     return pick([
-      `Oii${n}... 😏\n\nDemorou pra aparecer hein\n\nSou a ${first}. O que te trouxe até mim? 🔥`,
-      `Ei${n} 😈\n\nEu tava torcendo pra alguém aparecer por aqui\n\nMe conta... o que você veio buscar?`,
-      `Oi${n} 🔥\n\nSou a ${first}\n\nAgora que você chegou o clima já esquentou... me diz o que você quer 😏`,
-      `Hmm${nc}... 😏\n\nVocê chegou na hora certa\n\nCuriosidade ou já veio com segundas intenções?`,
+      `Oii...\n\nDemorou pra aparecer 😏\n\nSou a ${first}. O que te trouxe até mim?`,
+      `Ei 😈\n\nTava torcendo pra alguém assim aparecer\n\nMe conta o que você veio buscar`,
+      `Oi 🔥\n\nSou a ${first}\n\nChegou e o clima já mudou... me diz o que você quer`,
+      `Você chegou na hora certa\n\nCuriosidade ou já veio com segundas intenções? 😏`,
+      `Hmm...\n\nGostei de ver quem entrou\n\nMe fala o que tá passando na sua cabeça agora`,
+      `Opa\n\nSou a ${first} 🔥\n\nPode falar sem vergonha: o que você quer ver primeiro?`,
+      `Eii...\n\nNão costumo responder todo mundo assim\n\nMe provoca ou me conta o que te trouxe`,
+      `Oi\n\nJá que você veio até aqui, não vou fingir que sou certinha 😈\n\nO que você imagina que eu faço?`,
+      `Chegou...\n\nEu tava meio quieta e você apareceu 🔥\n\nMe diz: só olhar ou quer mais?`,
+      `Oii 😏\n\nPode ser direto comigo\n\nO que você tá afim de ver hoje?`,
     ]);
   }
 
@@ -251,7 +258,7 @@ function buildStartReply(
 async function aiStartReply(specialistKey: string, persona: any, conv: any, gender: string, displayName: string): Promise<string | null> {
   if (specialistKey !== "hot" && specialistKey !== "linkhot") return null;
   try {
-    const prompt = `${persona.systemPrompt}\n${HOT_STYLE}\n\n[RECEPÇÃO — PRIMEIRA MENSAGEM APÓS /START]\nO lead acabou de abrir a conversa (gênero dele: ${genderLabel(gender as any)}). Escreva a recepção em 2 a 3 balões curtos separados por LINHA EM BRANCO, tom de celular, já com provocação e clima quente, sem usar o nome dele, sem placeholders, sem preço e sem link. Termine com UMA pergunta que faça ele responder e entrar na cena. Varie a abertura a cada vez.`;
+    const prompt = `${persona.systemPrompt}\n${HOT_STYLE}\n\n[RECEPÇÃO — PRIMEIRA MENSAGEM APÓS /START]\nLead adulto acabou de abrir o chat (gênero: ${genderLabel(gender as any)}). Escreva 2 balões curtos separados por LINHA EM BRANCO, como mensagem de celular safada e natural. Já entre no clima sem vender, sem preço, sem link, sem nome dele e sem placeholders. Proibido abrir com "hmm", "ai..." ou "oii 😏" sempre iguais. Termine com UMA pergunta aberta que puxe resposta. Varie totalmente a cada geração.`;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const raw = await Promise.race([
       generateWithPersona(prompt, [], "/start", { botId: conv.botId ?? null, leadKey: conv.id }),

@@ -43,6 +43,12 @@ const FILLER_STARTS = [
   "olha só,",
   "assim,",
   "basicamente,",
+  "hmm,",
+  "hmm...",
+  "ai...",
+  "ai,",
+  "nossa,",
+  "nossa...",
 ];
 
 const REPETITIVE_ENDINGS = [
@@ -51,6 +57,8 @@ const REPETITIVE_ENDINGS = [
   "bora?",
   "quer?",
   "topa ou não?",
+  "me conta?",
+  "me diz?",
 ];
 
 export function postProcessReply(

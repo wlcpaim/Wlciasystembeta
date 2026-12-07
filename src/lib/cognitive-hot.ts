@@ -31,36 +31,84 @@ const CLOSERS: Record<string, string[]> = {
 
 export const DEFAULT_COG_TREE: CogTree = {
   start: {
-    cold: { react: ["oii... chegou na hora certa 😏", "ei, finalmente apareceu 🔥"], pull: ["me conta o que te trouxe até mim?", "o que você veio procurar por aqui?"] },
+    cold: {
+      react: ["chegou na hora certa", "finalmente alguém interessante por aqui 🔥", "gostei de ver quem entrou"],
+      pull: ["o que te trouxe até mim?", "me diz o que você veio buscar", "curiosidade ou já veio com segunda intenção?"],
+    },
   },
   greeting: {
-    cold: { react: ["oii 😏 que bom te ver por aqui", "hmm, apareceu né 🔥"], pull: ["me conta, o que te trouxe aqui?", "tava esperando alguém assim... o que você quer?"] },
-    warm: { react: ["oi de novo 😈 gostei de ver você", "hmm voltou rapidinho"], pull: ["senti falta de ouvir sua voz... quer dizer, ler você kkk", "me diz o que você tá afim agora"] },
-    hot: { react: ["ai... você aparece justo agora 🔥", "olha quem voltou, e eu aqui já esquentada"], pull: ["continua de onde a gente parou?", "me conta o que você tava pensando"] },
+    cold: {
+      react: ["que bom te ver por aqui", "apareceu né 🔥", "opa, chegou"],
+      pull: ["o que te trouxe aqui?", "me conta o que você quer", "pode ser direto comigo"],
+    },
+    warm: {
+      react: ["oi de novo 😈", "voltou rapidinho", "gostei de te ver de novo"],
+      pull: ["me diz o que você tá afim agora", "continua de onde parou?", "o que passou na sua cabeça desde a última?"],
+    },
+    hot: {
+      react: ["você aparece e eu já esquento 🔥", "olha quem voltou", "justo agora..."],
+      pull: ["me conta o que você tava pensando", "quer continuar sujo de onde parou?", "fala o que você quer ver"],
+    },
   },
   curiosity: {
-    cold: { react: ["gostei da curiosidade 😏", "hmm você é do tipo que pergunta antes, né"], pull: ["o que você quer saber exatamente?", "pergunta o que você quiser, eu respondo"] },
-    warm: { react: ["tá me deixando curiosa também...", "gosto de quem quer entender direitinho 😈"], pull: ["e o que você imagina que tem lá dentro?", "me fala o que te deixa mais curioso"] },
-    hot: { react: ["você sabe provocar, hein 🔥", "tô gostando do rumo disso"], pull: ["então me diz o que você quer ver primeiro", "quer que eu conte ou prefere descobrir?"] },
+    cold: {
+      react: ["gostei da curiosidade", "você pergunta antes, né", "curioso assim me agrada"],
+      pull: ["o que você quer saber exatamente?", "pergunta sem filtro", "me diz o que mais te intriga"],
+    },
+    warm: {
+      react: ["tá me deixando curiosa também", "gosto de quem quer entender 😈"],
+      pull: ["o que você imagina que tem lá dentro?", "me fala o que te deixa mais curioso"],
+    },
+    hot: {
+      react: ["você sabe provocar 🔥", "tô gostando desse rumo"],
+      pull: ["me diz o que quer ver primeiro", "quer que eu conte ou prefere descobrir?"],
+    },
   },
   desire: {
-    cold: { react: ["hmm, assim você me desconcerta 😏", "nossa, direto assim?"], pull: ["me conta mais, o que você imagina?", "e se eu quisesse ouvir mais, você me conta?"] },
-    warm: { react: ["agora você me pegou 😈", "tô gostando de como você fala comigo"], pull: ["continua... o que mais você quer?", "descreve pra mim, eu quero ouvir"] },
-    hot: { react: ["ai, você tá me deixando sem ar 🔥", "assim eu perco o controle"], pull: ["não para agora, me conta o que vem depois", "e aí, até onde você iria?"] },
+    cold: {
+      react: ["assim você me desconcerta", "direto assim?"],
+      pull: ["me conta mais o que você imagina", "e se eu quiser ouvir o resto?"],
+    },
+    warm: {
+      react: ["agora você me pegou 😈", "tô gostando de como você fala"],
+      pull: ["continua... o que mais você quer?", "descreve pra mim"],
+    },
+    hot: {
+      react: ["você tá me deixando sem ar 🔥", "assim eu perco o controle"],
+      pull: ["não para, me conta o que vem depois", "até onde você iria?"],
+    },
   },
   ask_content: {
-    cold: { react: ["calma, vai ter sim 😏", "hmm, curioso pra ver né"], pull: ["o que você quer ver primeiro?", "me diz o que mais te interessa"] },
-    warm: { react: ["gosto de quem pede o que quer 😈", "tô vendo que você quer ver de verdade"], pull: ["aqui no chat eu só provoco, o resto é lá dentro", "quer que eu te explique como funciona lá dentro?"] },
-    hot: { react: ["eu sei que você tá doido pra ver 🔥", "tá difícil segurar, né"], pull: ["lá dentro eu mostro sem censura", "quer entrar agora e ver tudo?"] },
+    cold: {
+      react: ["vai ter sim", "curioso pra ver né"],
+      pull: ["o que você quer ver primeiro?", "me diz o que mais te interessa"],
+    },
+    warm: {
+      react: ["gosto de quem pede o que quer 😈", "você quer ver de verdade"],
+      pull: ["aqui no chat eu só provoco, o resto é lá dentro", "quer que eu te explique como funciona?"],
+    },
+    hot: {
+      react: ["eu sei que você tá doido pra ver 🔥", "tá difícil segurar né"],
+      pull: ["lá dentro eu mostro sem censura", "quer entrar e ver tudo?"],
+    },
   },
   ask_price: {
-    warm: { react: ["boa pergunta 😏", "gosto de quem vai direto ao ponto"], pull: ["já te explico certinho como entrar", "me diz que você topa que eu te passo tudo"] },
+    warm: {
+      react: ["boa, direto ao ponto", "pergunta certa"],
+      pull: ["já te explico como entrar", "me diz se topa que eu te passo tudo"],
+    },
   },
   objection_money: {
-    warm: { react: ["entendo, e eu gosto de resolver isso com você 😏", "calma, a gente dá um jeito"], pull: ["me diz quanto ficaria bom pra você agora", "deixa eu ver uma condição melhor pra você"] },
+    warm: {
+      react: ["entendo, a gente resolve", "calma que dá pra ajustar"],
+      pull: ["me diz quanto ficaria bom agora", "qual valor cabe pra você hoje?"],
+    },
   },
   objection_later: {
-    warm: { react: ["deixar pra depois esfria a vontade, né 😈", "hmm, vai me deixar na vontade?"], pull: ["o que te segura agora? me conta", "me fala o que falta pra você entrar hoje"] },
+    warm: {
+      react: ["depois esfria a vontade 😈", "vai me deixar na vontade?"],
+      pull: ["o que te segura agora?", "o que falta pra entrar hoje?"],
+    },
   },
   objection_trust: {
     warm: { react: ["faz sentido você querer ter certeza", "entendo a desconfiança, é normal"], pull: ["o acesso é liberado na hora depois do Pix, quer ver como funciona?", "me pergunta o que quiser que eu te explico direitinho"] },

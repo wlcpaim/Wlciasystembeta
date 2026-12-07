@@ -49,6 +49,8 @@ export function humanizeText(raw: string, opts?: { leadName?: string | null; max
   t = stripNamePlaceholders(t);
   t = stripLeadName(t, opts?.leadName);
   for (const re of ASSISTANT_TICS) t = t.replace(re, "");
+  // Aberturas genéricas demais (deixam o bot repetitivo)
+  t = t.replace(/^(hmm+|h+m+|ai+\.?|nossa\.?|olha\.?|então\.?)\s*[.…,]*\s*/i, "");
   t = t.replace(/\n{3,}/g, "\n\n").replace(/[ \t]{2,}/g, " ").trim();
   const max = opts?.maxChars ?? 280;
   if (t.length > max) {
