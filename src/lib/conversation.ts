@@ -267,25 +267,33 @@ function buildStartReply(
   }
 
   if (specialistKey === "hot" || specialistKey === "linkhot") {
-    // Feminino só com gênero CONFIRMADO. Unknown → homem (nicho real do produto).
+    // Abertura humanizada: curta, natural, feminina. Sem venda, sem pitch, sem multi-balão.
+    // Delay de 30-60s é aplicado no envio (bot-handler). Aqui só o texto.
     if (gender === "female") {
       return pick([
-        `Oi...\n\nNão esperava uma mulher por aqui 😏\n\nO que te trouxe até mim?`,
-        `Ei 🔥\n\nGostei de te ver por aqui\n\nMe conta o que você tá buscando`,
-        `Oii\n\nFinalmente alguém com bom gosto 😈\n\nMe diz o que você quer ver`,
+        `Oi`,
+        `Oi bb`,
+        `Ei`,
+        `Oii`,
+        `Oi tudo bem?`,
+        `Ei, chegou agora?`,
+        `Oi…`,
       ]);
     }
     return pick([
-      `Oii...\n\nDemorou pra aparecer 😏\n\nSou a ${first}. O que te trouxe até mim?`,
-      `Ei 😈\n\nTava torcendo pra alguém assim aparecer\n\nMe conta o que você veio buscar`,
-      `Oi 🔥\n\nSou a ${first}\n\nChegou e o clima já mudou... me diz o que você quer`,
-      `Você chegou na hora certa\n\nCuriosidade ou já veio com segundas intenções? 😏`,
-      `Gostei de ver quem entrou\n\nMe fala o que tá passando na sua cabeça agora`,
-      `Opa\n\nSou a ${first} 🔥\n\nPode falar sem vergonha: o que você quer ver primeiro?`,
-      `Eii...\n\nNão costumo responder todo mundo assim\n\nMe provoca ou me conta o que te trouxe`,
-      `Oi\n\nJá que você veio até aqui, não vou fingir que sou certinha 😈\n\nO que você imagina que eu faço?`,
-      `Chegou...\n\nEu tava meio quieta e você apareceu 🔥\n\nMe diz: só olhar ou quer mais?`,
-      `Oii 😏\n\nPode ser direto comigo\n\nO que você tá afim de ver hoje?`,
+      `Oi`,
+      `Oi bb`,
+      `Ei`,
+      `Eii`,
+      `Oi gato`,
+      `Oi sumido`,
+      `Oiê`,
+      `Oi…`,
+      `Ei gato`,
+      `Oi tudo bem?`,
+      `Oi bb, tudo bem?`,
+      `Ei, chegou agora?`,
+      `Oi, tava aqui no celular`,
     ]);
   }
 
@@ -300,7 +308,7 @@ function buildStartReply(
 async function aiStartReply(specialistKey: string, persona: any, conv: any, gender: string, displayName: string): Promise<string | null> {
   if (specialistKey !== "hot" && specialistKey !== "linkhot") return null;
   try {
-    const prompt = `${persona.systemPrompt}\n${HOT_STYLE}\n\n[RECEPÇÃO — PRIMEIRA MENSAGEM APÓS /START]\nLead adulto acabou de abrir o chat (gênero: ${genderLabel(gender as any)}). Escreva 2 balões curtos separados por LINHA EM BRANCO, como mensagem de celular safada e natural. Já entre no clima sem vender, sem preço, sem link, sem nome dele e sem placeholders. Proibido abrir com "hmm", "ai..." ou "oii 😏" sempre iguais. Termine com UMA pergunta aberta que puxe resposta. Varie totalmente a cada geração.`;
+    const prompt = `${persona.systemPrompt}\n${HOT_STYLE}\n\n[RECEPÇÃO — PRIMEIRA MENSAGEM APÓS /START]\nLead adulto acabou de abrir o chat. Escreva UMA mensagem extremamente curta e natural (1 frase no máximo), como mulher real que acabou de ver a notificação: exemplos de tom "Oi bb", "Ei gato", "Oi tudo bem?", "Oi…". Sem venda, sem preço, sem link, sem nome, sem placeholders, sem pergunta de conteúdo. Varie.`;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const raw = await Promise.race([
       generateWithPersona(prompt, [], "/start", { botId: conv.botId ?? null, leadKey: conv.id }),
@@ -385,7 +393,7 @@ export async function handleIncomingMessage(params: {
     const startFlow = specialistKey === "hot" || specialistKey === "linkhot" ? await getFlowMode(conv.botId) : DEFAULT_FLOW_MODE;
     const baseStart = buildStartReply(specialistKey, displayName, gender, persona.name);
     let startText = baseStart;
-    if (!startFlow.cogFirst && (specialistKey === "hot" || specialistKey === "linkhot") && Math.random() < 0.35) {
+    if (!startFlow.cogFirst && (specialistKey === "hot" || specialistKey === "linkhot") && Math.random() < 0.18) {
       const ai = await aiStartReply(specialistKey, persona, conv, gender, displayName);
       if (ai && ai.length >= 12 && !repeatsRecent(ai, [baseStart], 0.75)) startText = ai;
     }

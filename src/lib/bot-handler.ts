@@ -33,12 +33,13 @@ export function readDelay(isFirst = false): number {
 
 export function typingDelay(text: string, isFirst = false): number {
   // Ritmo humano: ~35-70 ms/char + pausa de pensamento. Cap para não travar Worker.
-  if (isServerless()) return isFirst ? 800 + Math.random() * 700 : 400 + Math.random() * 450;
+  // No /start (após espera 30-60s) usa digitação um pouco mais longa para parecer natural.
+  if (isServerless()) return isFirst ? 900 + Math.random() * 900 : 400 + Math.random() * 450;
   const chars = Math.max(8, text.length);
-  const base = isFirst ? 700 : 400;
-  const perChar = 28 + Math.random() * 42;
-  const thinking = 300 + Math.random() * 900;
-  return Math.min(6500, base + chars * perChar + thinking);
+  const base = isFirst ? 900 : 400;
+  const perChar = 32 + Math.random() * 48;
+  const thinking = 400 + Math.random() * 1100;
+  return Math.min(7500, base + chars * perChar + thinking);
 }
 
 export function splitMessage(text: string): string[] {
@@ -95,8 +96,8 @@ export async function sendHumanized(
   }
   const parts = handled ? [] : isStart ? text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean) : splitMessage(text);
   if (isStart && parts.length) {
-    // /start: espera humana curta (leu + pensou), não 30-60s que perde o lead
-    await sleep(readDelay(true) + 2500 + Math.random() * 6000);
+    // /start humanizado: espera 30-60s (pessoa comum que demora pra ver) → só então digita
+    await sleep(30_000 + Math.random() * 30_000);
   }
 
   for (let i = 0; i < parts.length; i++) {
