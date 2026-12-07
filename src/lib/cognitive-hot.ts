@@ -398,6 +398,27 @@ function reactFromLead(leadText: string, recent: string[] = [], heat = 0): strin
   const pickFresh = (pool: string[], rec: string[]) => pickBest(pool, rec, { leadText, heat });
   const t = (leadText || "").toLowerCase();
   if (!t.trim()) return null;
+  // Conversa de abertura: o lead perguntou algo simples e a resposta tem que responder ISSO (não cair em "me diz com detalhe")
+  if (/\b(j[aá]\s+(gozou|gozei|se\s+tocou|ficou\s+molhad\w*))\b/.test(t)) {
+    return pickFresh([
+      "hoje ainda não... tava esperando alguém me dar motivo",
+      "ainda não, e você tá começando a me dar motivo 😏",
+    ], recent);
+  }
+  if (/\b(o\s*que|oque|oq)\s+(voc[eê]\s+|vc\s+)?(faz|t[aá]\s+fazendo|anda\s+fazendo)\b|\bfaz\s+de\s+bom\b/.test(t)) {
+    return pickFresh([
+      "tô aqui de boa no celular, esperando alguém interessante aparecer",
+      "matando o tempo por aqui, até você chegar",
+      "relaxando no meu cantinho, e você?",
+    ], recent);
+  }
+  if (/\b(tudo\s+bem|td\s+bem|como\s+(voc[eê]\s+)?(est[aá]|vai|t[aá])|e\s+(voc[eê]|vc|tu|c[eê])|bem\s+e\s+(voc[eê]|vc))\b/.test(t)) {
+    return pickFresh([
+      "tô bem sim, melhor agora que você apareceu",
+      "tudo ótimo por aqui, e com você?",
+      "tô ótima, ainda mais com você aqui",
+    ], recent);
+  }
   if (/\b(bucet\w*|ppk\w*|xerec\w*|xot\w*|vagina)\b/.test(t)) {
     return pickFresh([
       "minha buceta já pensou em você agora",

@@ -12,16 +12,11 @@
 
 import { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } from "@google/generative-ai";
 import { getSetting, setSetting } from "./db";
+import { GEMINI_MODELS } from "./ai-models";
+import { loadSlots, slotId, slotFor, inRotation, reportSuccess, reportFailure } from "./ai-health";
 
-// Modelos free-tier prioritários (maior cota grátis primeiro). Fallback automático se 404/503/quota.
-export const GEMINI_MODELS = [
-  "gemini-2.0-flash",
-  "gemini-1.5-flash",
-  "gemini-1.5-flash-8b",
-  "gemini-2.0-flash-lite",
-  "gemini-3.5-flash",
-  "gemini-3.1-flash-lite",
-];
+// Versões de chat (modelos): fonte única em ai-models.ts. Cada key guarda a versão que está funcionando (ai-health).
+export { GEMINI_MODELS };
 let modelIdx = 0;
 export const GEMINI_MODEL = GEMINI_MODELS[0];
 
@@ -46,12 +41,14 @@ function isModelRetryable(msg: string) {
   return /503|500|overload|high demand|unavailable|experiencing|internal error|timeout_gemini|429|quota|rate.?limit|resource.?exhausted|too many requests/i.test(msg);
 }
 
-/** Roda a chamada no modelo atual; se 404 ou 429/503, tenta o próximo modelo. */
-async function withModelFallback<T>(run: (model: string) => Promise<T>): Promise<T> {
+/** Roda a chamada a partir da versão `startIdx` (a da key); se 404/429/503, tenta a próxima versão. Devolve também a versão que respondeu. */
+async function withModelFallback<T>(run: (model: string) => Promise<T>, startIdx = modelIdx): Promise<{ value: T; idx: number }> {
   let lastErr: unknown = null;
-  for (let i = Math.min(modelIdx, GEMINI_MODELS.length - 1); i < GEMINI_MODELS.length; i++) {
+  const first = Math.min(Math.max(startIdx, 0), GEMINI_MODELS.length - 1);
+  for (let step = 0; step < GEMINI_MODELS.length; step++) {
+    const i = (first + step) % GEMINI_MODELS.length; // dá a volta na lista: toda versão é tentada uma vez
     try {
-      return await run(GEMINI_MODELS[i]);
+      return { value: await run(GEMINI_MODELS[i]), idx: i };
     } catch (e) {
       lastErr = e;
       const m = e instanceof Error ? e.message : String(e);
@@ -60,7 +57,7 @@ async function withModelFallback<T>(run: (model: string) => Promise<T>): Promise
       } else if (!isModelRetryable(m)) {
         throw e; // key inválida / safety / outro: não é problema de modelo
       }
-      // 429/quota neste modelo → tenta o próximo modelo (não marca key ruim ainda)
+      // 429/quota neste modelo → tenta a próxima versão (não marca key ruim ainda)
     }
   }
   throw lastErr;
@@ -238,7 +235,16 @@ export async function getKeyOrder(botId?: string | null, leadKey?: string): Prom
   const a = split(own);
   const b = split(shared);
   const cooling = [...a.cool, ...b.cool].sort((x, y) => getHealth(x).cooldownUntil - getHealth(y).cooldownUntil);
-  return [...a.ok, ...b.ok, ...cooling];
+  const ordered = [...a.ok, ...b.ok, ...cooling];
+  // Robô de saúde: keys em lista de espera/estabilizando saem do fallback (vão pro fim, só como último recurso)
+  try {
+    const slots = await loadSlots();
+    const good = ordered.filter((k) => !slots[slotId(k)] || inRotation(slots[slotId(k)]));
+    const waiting = ordered.filter((k) => slots[slotId(k)] && !inRotation(slots[slotId(k)]));
+    return [...good, ...waiting];
+  } catch {
+    return ordered;
+  }
 }
 
 /** Compat: ordem global (sem robô/lead) */
@@ -258,7 +264,7 @@ export async function validateGeminiKey(apiKey: string): Promise<{
 }> {
   try {
     const genAI = new GoogleGenerativeAI(apiKey);
-    const usedModel = await withModelFallback(async (name) => {
+    const { value: usedModel } = await withModelFallback(async (name) => {
       const model = genAI.getGenerativeModel({ model: name });
       const result = await model.generateContent("Responda apenas: OK");
       if (!result.response.text()) throw new Error("Resposta vazia da API");
@@ -349,7 +355,8 @@ export async function generateWithPersona(
       if (turns.length && turns[turns.length - 1].role === "user") turns.pop();
 
       let usedModel = currentModel();
-      const result = await withModelFallback(async (modelName) => {
+      const startIdx = (await slotFor(key).catch(() => null))?.modelIdx ?? 0;
+      const { value: result, idx: usedIdx } = await withModelFallback(async (modelName) => {
         usedModel = modelName;
         const model = client.getGenerativeModel({
           model: modelName,
@@ -368,7 +375,7 @@ export async function generateWithPersona(
         } finally {
           clearTimeout(timer);
         }
-      });
+      }, startIdx);
 
       let text = "";
       try {
@@ -383,6 +390,7 @@ export async function generateWithPersona(
       }
 
       markSuccess(key, usedModel);
+      void reportSuccess(key, usedIdx).catch(() => {});
       return text;
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err));
@@ -398,6 +406,7 @@ export async function generateWithPersona(
       if (msg.startsWith("safety_block")) { if (attempt >= 1) break; continue; } // tenta mais uma vez; nunca marca a key como ruim
       const isInvalid = /403|401|api key not valid|api_key_invalid|permission|dormant/i.test(msg);
       markFailure(key, isQuota, isInvalid);
+      void reportFailure(key, lastError.message, { allModelsFailed: true }).catch(() => {});
       continue;
     }
   }

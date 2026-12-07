@@ -7,6 +7,7 @@ import { expireOldPayments } from "./payment";
 import { runRemarketing } from "./remarketing";
 import { processRetryQueue } from "./retry-queue";
 import { processStartDelays } from "./start-delay";
+import { processHealthQueue } from "./ai-health-runner";
 
 export async function runPeriodicJobs() {
   let expired = 0;
@@ -29,6 +30,13 @@ export async function runPeriodicJobs() {
   } catch (e) {
     console.error("processRetryQueue:", e);
   }
+  // Robô de saúde das APIs: lista de espera, troca de versão e estabilização
+  let aiHealth: Awaited<ReturnType<typeof processHealthQueue>> | null = null;
+  try {
+    aiHealth = await processHealthQueue(15_000);
+  } catch (e) {
+    console.error("processHealthQueue:", e);
+  }
   const remarketing = await runRemarketing({ budgetMs: 25_000 });
-  return { expired, startDelay, retry, remarketing };
+  return { expired, startDelay, retry, aiHealth, remarketing };
 }

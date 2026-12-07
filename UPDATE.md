@@ -1,3 +1,13 @@
+# UPDATE — BUILD 34 ROBÔ DE SAÚDE DAS APIs (2026-12-07)
+
+- `ai-health.ts` / `ai-health-runner.ts`: estado por key (ok → lista de espera → estabilizando → ok), persistido em Setting `ai_health_v1`.
+- /start dispara check de TODAS as APIs em paralelo e posta no canal de registro (`ok ok ok ... 7/7 OK`), intervalo mínimo 2 min; não atrasa o lead.
+- Falha: key sai do fallback, é retestada trocando a versão do chat (modelo) até responder; após 3 testes OK seguidos volta ao fallback.
+- Cron (1/min): retesta fila de espera; varredura geral a cada 10 min (só avisa se houver problema).
+- `gemini.ts`: cada key começa pela versão que está funcionando; keys em espera vão para o fim da ordem (último recurso).
+- Cognitive HOT: respostas ancoradas para "tudo bem / e vc", "o que faz", "já gozou" (antes caíam em "me diz com detalhe").
+- Rotas: GET /api/ai-health (estado), POST /api/ai-health (rodar check agora).
+
 # UPDATE — BUILD 32 OTIMIZADO (2026-12-07)
 
 ## Correções e melhorias aplicadas

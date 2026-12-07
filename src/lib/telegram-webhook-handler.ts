@@ -16,6 +16,7 @@ import { withDbRetry, healSchema, isMissingSchema, isTransientDbError } from "@/
 import { maybeAudit } from "@/lib/audit";
 import { enqueueRetry } from "@/lib/retry-queue";
 import { enqueueStartDelay } from "@/lib/start-delay";
+import { runFullCheck } from "@/lib/ai-health-runner";
 import { ingestChannelPost, noteDetectedChannel, warnRegistry } from "@/lib/registry";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
@@ -381,6 +382,8 @@ export async function processTelegramWebhook(req: NextRequest, botId?: string) {
           }
         });
         await systemLog("info", "webhook", `/start ok ${Date.now() - started}ms`, { lead: leadKey });
+        // Robô de saúde: testa as APIs e posta no canal de registro (intervalo mínimo entre checks; não atrasa o lead)
+        defer(runFullCheck({ trigger: "/start", botId: botId || null }));
       } catch (err) {
         const m = err instanceof Error ? err.message : String(err);
         await systemLog("error", "webhook.start", m, { lead: leadKey });
