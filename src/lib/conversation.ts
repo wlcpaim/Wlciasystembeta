@@ -1,5 +1,8 @@
+/**
+ * Motor de conversa — orquestração.
+ * Persistência: conversation-repo | Recepção: conversation-start | Contratos: conversation-types
+ */
 import { prisma } from "./db";
-import { ensureSchemaOnce, isSchemaError, withDbRetry } from "./ensure-schema";
 import { generateWithPersona } from "./gemini";
 import { getPersona, getActiveSpecialistKey, SpecialistKey } from "./agents";
 import { pickMedia, countMedia } from "./media";
@@ -27,21 +30,23 @@ import { listActivePlanButtons, buildPlansIntro, type PlanView } from "./plan-bu
 import { getSentMediaIds } from "./delivery";
 import { inferGender, buildDisplayName, genderLabel } from "./identity";
 
-export type ConversationStage =
-  | "opener"
-  | "teasing"
-  | "desire"
-  | "objection"
-  | "closing"
-  | "won"
-  | "cold";
-
-// As 50 mensagens MAIS RECENTES (desc + take) devolvidas em ordem cronológica.
-// Antes era "asc + take 50", que congelava o contexto nas 50 primeiras mensagens.
-const recentMessages = { orderBy: { createdAt: "desc" as const }, take: 50 };
-function chronological<T extends { messages: unknown[] }>(conv: T): T {
-  return { ...conv, messages: [...conv.messages].reverse() };
-}
+export type { ConversationStage, IncomingMessageParams, ReplyResult, MediaOut, ConversationMeta } from "./conversation-types";
+export {
+  getOrCreateConversation,
+  setLeadBlocked,
+  appendMessage,
+  appendMediaEvent,
+  getInactiveConversations,
+  markFollowUpSent,
+  listConversations,
+  getConversationById,
+  clearConversationHistory,
+  deleteConversation,
+  clearAllConversationHistories,
+} from "./conversation-repo";
+import { getOrCreateConversation, appendMessage } from "./conversation-repo";
+import { processStartMessage } from "./conversation-start";
+import type { IncomingMessageParams, ReplyResult, ConversationStage } from "./conversation-types";
 
 export const HOT_FALLBACKS = [
   "fala de novo, travei aqui olhando você 😈",
@@ -92,133 +97,6 @@ function buildSessionMemory(messages: { role: string; content: string }[]): stri
   return lines.length ? `\n[MEMÓRIA DA SESSÃO]\n${lines.join("\n")}\n- Responda ao que ele disse AGORA. Não repita pergunta já feita. Não reinicie o flerte do zero.\n` : "";
 }
 
-export async function getOrCreateConversation(
-  telegramUserId: string,
-  chatId: string,
-  meta?: { username?: string; firstName?: string; lastName?: string; botId?: string | null; defaultSpecialist?: string; languageCode?: string; isPremium?: boolean; campaign?: string }
-) {
-  // Se o banco estiver desatualizado (coluna nova) ou a conexão oscilar, corrige/tenta de novo em vez de falhar o /start.
-  const found = await withDbRetry(() =>
-    prisma.conversation.findFirst({
-      where: { telegramUserId, chatId, botId: meta?.botId ?? null },
-      include: { messages: recentMessages },
-    })
-  );
-  let conv = found ? chronological(found) : null;
-
-  const displayName = buildDisplayName(meta?.firstName, meta?.username);
-  const gender = inferGender(meta?.firstName);
-
-  if (!conv) {
-    const defaultSpecialist = await getActiveSpecialistKey();
-    const data = {
-      telegramUserId,
-      chatId,
-      botId: meta?.botId ?? null,
-      username: meta?.username,
-      firstName: meta?.firstName,
-      lastName: meta?.lastName,
-      displayName: displayName || null,
-      gender,
-      specialistKey: meta?.defaultSpecialist || defaultSpecialist,
-      languageCode: meta?.languageCode || null,
-      isPremium: !!meta?.isPremium,
-      campaign: meta?.campaign || null,
-      heatLevel: 1,
-      stage: "opener",
-      techniquesUsed: "[]",
-      pixExpireCount: 0,
-      lastMessageAt: new Date(),
-    };
-    try {
-      conv = await prisma.conversation.create({ data, include: { messages: true } });
-    } catch (e) {
-      // Corrida entre webhooks (retentativa do Telegram / outra instância): a conversa
-      // deste robô já foi criada por outra requisição, então só reaproveita.
-      if (!isSchemaError(e)) throw e;
-      const again = await prisma.conversation.findFirst({
-        where: { telegramUserId, chatId, botId: meta?.botId ?? null },
-        include: { messages: recentMessages },
-      });
-      if (again) {
-        conv = chronological(again);
-      } else {
-        // Não existe de fato: é índice antigo/tabela faltando. Corrige o banco e recria.
-        await ensureSchemaOnce();
-        conv = await prisma.conversation.create({ data, include: { messages: true } });
-      }
-    }
-  } else {
-    // Atualiza nome/gênero se ainda não tinha
-    const updates: any = {};
-    if (!conv.displayName && displayName) updates.displayName = displayName;
-    if ((!conv.gender || conv.gender === "unknown") && gender !== "unknown") {
-      updates.gender = gender;
-    }
-    if (meta?.firstName && !conv.firstName) updates.firstName = meta.firstName;
-    if (meta?.username && !conv.username) updates.username = meta.username;
-    if (meta?.languageCode && conv.languageCode !== meta.languageCode) updates.languageCode = meta.languageCode;
-    if (meta?.isPremium !== undefined && conv.isPremium !== meta.isPremium) updates.isPremium = meta.isPremium;
-    if (meta?.campaign && !conv.campaign) updates.campaign = meta.campaign;
-    // Lead voltou a falar: não está mais bloqueado.
-    if (conv.blockedAt) updates.blockedAt = null;
-
-    if (Object.keys(updates).length > 0) {
-      conv = chronological(
-        await prisma.conversation.update({
-          where: { id: conv.id },
-          data: updates,
-          include: { messages: recentMessages },
-        })
-      );
-    }
-  }
-
-  return conv;
-}
-
-/** Marca/limpa o bloqueio do bot pelo lead (funil: "Saiu"). Nunca lança. */
-export async function setLeadBlocked(telegramUserId: string, chatId: string, botId: string | null | undefined, blocked: boolean) {
-  const run = () =>
-    prisma.conversation.updateMany({
-      where: { telegramUserId, chatId, botId: botId ?? null, blockedAt: blocked ? null : { not: null } },
-      data: { blockedAt: blocked ? new Date() : null },
-    });
-  try {
-    await run();
-  } catch (e) {
-    if (!isSchemaError(e)) return;
-    try { await ensureSchemaOnce(); await run(); } catch { /* best-effort */ }
-  }
-}
-
-export async function appendMessage(
-  conversationId: string,
-  role: "user" | "assistant" | "system",
-  content: string
-) {
-  return prisma.message.create({
-    data: { conversationId, role, content },
-  });
-}
-
-export async function appendMediaEvent(
-  conversationId: string,
-  direction: "received" | "sent",
-  type: string,
-  details?: { label?: string | null; caption?: string | null; mediaId?: string | null; status?: "sent" | "failed" }
-) {
-  const status = details?.status || "sent";
-  const label = details?.label ? ` · ${details.label}` : "";
-  const caption = details?.caption ? ` · legenda: ${details.caption.slice(0, 180)}` : "";
-  const mediaId = details?.mediaId ? ` · id: ${details.mediaId}` : "";
-  return appendMessage(
-    conversationId,
-    "system",
-    `[MÍDIA ${direction === "sent" ? "ENVIADA" : "RECEBIDA"} · ${type.toUpperCase()} · ${status.toUpperCase()}${mediaId}${label}${caption}]`
-  );
-}
-
 function mapStrategyToStage(strategy: string, current: string): ConversationStage {
   const map: Record<string, ConversationStage> = {
     warm_up: "opener",
@@ -241,125 +119,7 @@ async function getOffer(specialistKey: string) {
 }
 
 /**
- * Recepção natural por agente. Devolve mensagens CURTAS separadas por "\n\n";
- * o envio aplica pausa + "digitando" entre cada uma (como alguém real que acabou de ver a notificação).
- */
-function pick<T>(arr: T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
-
-function buildStartReply(
-  specialistKey: string,
-  displayName: string,
-  gender: string,
-  personaName: string
-): string {
-  const n = ""; // sem nome do lead na saudação (mais natural)
-  const nc = "";
-  const first = personaName.split(" ")[0];
-
-  if (specialistKey === "freefire") {
-    return pick([
-      `E aí${n} 🔥\n\nSou a ${first}... cuido do evento de gols com gift de Free Fire\n\nVocê joga ou veio só curiosar? 😏`,
-      `Oii${n} 😈\n\nChegou na hora certa, o evento tá rolando\n\nMe diz: você joga Free Fire?`,
-      `Opa${n} 🎮\n\nEu sou a ${first}\n\nQuer ganhar gift de verdade ou só tá olhando?`,
-    ]);
-  }
-
-  if (specialistKey === "hot" || specialistKey === "linkhot") {
-    // Abertura humanizada: curta, natural, feminina. Sem venda, sem pitch, sem multi-balão.
-    // Delay de 30-60s é aplicado no envio (bot-handler). Aqui só o texto.
-    if (gender === "female") {
-      return pick([
-        `Oi`,
-        `Oi bb`,
-        `Ei`,
-        `Oii`,
-        `Oi tudo bem?`,
-        `Ei, chegou agora?`,
-        `Oi…`,
-      ]);
-    }
-    return pick([
-      `Oi`,
-      `Oi bb`,
-      `Ei`,
-      `Eii`,
-      `Oi gato`,
-      `Oi sumido`,
-      `Oiê`,
-      `Oi…`,
-      `Ei gato`,
-      `Oi tudo bem?`,
-      `Oi bb, tudo bem?`,
-      `Ei, chegou agora?`,
-      `Oi, tava aqui no celular`,
-    ]);
-  }
-
-  // MKT
-  return pick([
-    `Oi${n}! Tudo bem?\n\nSou o ${first}\n\nMe conta o que você está buscando que eu vejo como posso te ajudar`,
-    `E aí${n}, tudo certo?\n\nSou o ${first}\n\nQual é o seu objetivo agora?`,
-  ]);
-}
-
-/** Recepção pós-/start gerada pela IA (contexto da persona + estilo HOT). Retorna null se não for HOT ou se a IA falhar/demorar. */
-async function aiStartReply(specialistKey: string, persona: any, conv: any, gender: string, displayName: string): Promise<string | null> {
-  if (specialistKey !== "hot" && specialistKey !== "linkhot") return null;
-  try {
-    const prompt = `${persona.systemPrompt}\n${HOT_STYLE}\n\n[RECEPÇÃO — PRIMEIRA MENSAGEM APÓS /START]\nLead adulto acabou de abrir o chat. Escreva UMA mensagem extremamente curta e natural (1 frase no máximo), como mulher real que acabou de ver a notificação: exemplos de tom "Oi bb", "Ei gato", "Oi tudo bem?", "Oi…". Sem venda, sem preço, sem link, sem nome, sem placeholders, sem pergunta de conteúdo. Varie.`;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const raw = await Promise.race([
-      generateWithPersona(prompt, [], "/start", { botId: conv.botId ?? null, leadKey: conv.id }),
-      new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("timeout_start_ai")), 5_000); }),
-    ]).finally(() => clearTimeout(timer));
-    const t = humanizeText(raw, { leadName: displayName, maxChars: 220 });
-    return t.length >= 6 ? t : null;
-  } catch (e) {
-    await systemLog("warn", "start.ai", (e instanceof Error ? e.message : String(e)).slice(0, 160), { lead: conv.id }).catch(() => {});
-    return null;
-  }
-}
-
-export async function handleIncomingMessage(params: {
-  telegramUserId: string;
-  chatId: string;
-  text: string;
-  username?: string;
-  firstName?: string;
-  lastName?: string;
-  isStart?: boolean;
-  /** reprocessamento da fila: a mensagem do lead já pode estar salva */
-  retry?: boolean;
-  /** quantas vezes a IA já falhou para esta mensagem (a partir de COG_AFTER_FAILS o Cognitive HOT assume) */
-  failedAttempts?: number;
-  botId?: string | null;
-  defaultSpecialist?: string;
-  languageCode?: string;
-  isPremium?: boolean;
-  campaign?: string;
-}): Promise<{
-  text: string;
-  heatLevel: number;
-  stage: string;
-  purchaseIntent: number;
-  media?: {
-    type: string;
-    fileId?: string | null;
-    localPath?: string | null;
-    caption?: string | null;
-    mediaId?: string | null;
-    channelId?: string | null;
-    channelMsgId?: number | null;
-  } | null;
-  /** Se presente, enviar como 2ª mensagem pura (sem quebra) para copiar o Pix */
-  pixCode?: string | null;
-  /** Id do pagamento do PIX enviado (botão "Já paguei") */
-  paymentId?: string | null;
-  /** Botões de plano a exibir (quando configurados) em vez de gerar o PIX direto */
-  plans?: PlanView[] | null;
-}> {
+export async function handleIncomingMessage(params: IncomingMessageParams): Promise<ReplyResult> {
   const conv = await getOrCreateConversation(
     params.telegramUserId,
     params.chatId,
@@ -383,45 +143,15 @@ export async function handleIncomingMessage(params: {
   const techniquesUsed = parseTechniquesUsed((conv as any).techniquesUsed);
   const pixExpireCount = (conv as any).pixExpireCount || 0;
 
-  // ===== /start — recepção curta e personalizada =====
+  // ===== /start — delegado ao módulo de recepção =====
   if (params.isStart || params.text.trim() === "/start") {
-    const isNewLead = conv.messages.length === 0;
-    await appendMessage(conv.id, "user", "/start");
-    if (isNewLead) await registryFunnel("lead", conv);
-
-    // /start: template rico é o caminho principal (rápido e estável). IA só tempera ~35% das vezes, com timeout curto.
-    const startFlow = specialistKey === "hot" || specialistKey === "linkhot" ? await getFlowMode(conv.botId) : DEFAULT_FLOW_MODE;
-    const baseStart = buildStartReply(specialistKey, displayName, gender, persona.name);
-    let startText = baseStart;
-    if (!startFlow.cogFirst && (specialistKey === "hot" || specialistKey === "linkhot") && Math.random() < 0.18) {
-      const ai = await aiStartReply(specialistKey, persona, conv, gender, displayName);
-      if (ai && ai.length >= 12 && !repeatsRecent(ai, [baseStart], 0.75)) startText = ai;
-    }
-
-    await appendMessage(conv.id, "assistant", startText);
-
-    await prisma.conversation.update({
-      where: { id: conv.id },
-      data: {
-        stage: "opener",
-        heatLevel: 1,
-        techniquesUsed: "[]",
-        pixExpireCount: 0,
-        lastMessageAt: new Date(),
-        followUpCount: 0,
-        displayName: displayName || conv.displayName,
-        gender: gender !== "unknown" ? gender : conv.gender,
-      },
+    return processStartMessage({
+      conv,
+      specialistKey,
+      persona,
+      displayName,
+      gender,
     });
-
-    return {
-      text: startText,
-      heatLevel: 1,
-      stage: "opener",
-      purchaseIntent: 1,
-      media: null,
-      pixCode: null,
-    };
   }
 
   if (params.retry) {
@@ -878,89 +608,3 @@ Não repita estrutura nem frases.
   };
 }
 
-export async function getInactiveConversations(minutesInactive = 45, maxFollowUps = 2) {
-  const cutoff = new Date(Date.now() - minutesInactive * 60 * 1000);
-  return prisma.conversation.findMany({
-    where: {
-      lastMessageAt: { lt: cutoff },
-      followUpCount: { lt: maxFollowUps },
-      stage: { notIn: ["won", "cold"] },
-      messages: { some: {} },
-    },
-    include: {
-      messages: { orderBy: { createdAt: "desc" }, take: 8 },
-    },
-    take: 15,
-  });
-}
-
-export async function markFollowUpSent(conversationId: string) {
-  await prisma.conversation.update({
-    where: { id: conversationId },
-    data: {
-      followUpCount: { increment: 1 },
-      lastFollowUpAt: new Date(),
-      lastMessageAt: new Date(),
-    },
-  });
-}
-
-export async function listConversations(limit = 50) {
-  return prisma.conversation.findMany({
-    orderBy: { lastMessageAt: "desc" },
-    take: limit,
-    include: {
-      messages: { orderBy: { createdAt: "asc" } },
-      _count: { select: { messages: true } },
-    },
-  });
-}
-
-export async function getConversationById(id: string) {
-  return prisma.conversation.findUnique({
-    where: { id },
-    include: {
-      messages: { orderBy: { createdAt: "asc" } },
-    },
-  });
-}
-
-
-/** Apaga só as mensagens e reinicia estágio/heat da conversa. */
-export async function clearConversationHistory(id: string) {
-  await prisma.message.deleteMany({ where: { conversationId: id } });
-  return prisma.conversation.update({
-    where: { id },
-    data: {
-      stage: "opener",
-      heatLevel: 1,
-      techniquesUsed: "[]",
-      followUpCount: 0,
-      pixExpireCount: 0,
-      lastMessageAt: new Date(),
-    },
-    include: { messages: { orderBy: { createdAt: "asc" } } },
-  });
-}
-
-/** Apaga a conversa inteira (mensagens em cascade). */
-export async function deleteConversation(id: string) {
-  await prisma.conversation.delete({ where: { id } });
-  return true;
-}
-
-/** Apaga histórico de TODAS as conversas (mantém leads/registros vazios reiniciados). */
-export async function clearAllConversationHistories() {
-  await prisma.message.deleteMany({});
-  await prisma.conversation.updateMany({
-    data: {
-      stage: "opener",
-      heatLevel: 1,
-      techniquesUsed: "[]",
-      followUpCount: 0,
-      pixExpireCount: 0,
-      lastMessageAt: new Date(),
-    },
-  });
-  return true;
-}
