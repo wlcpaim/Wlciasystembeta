@@ -436,8 +436,8 @@ Não repita estrutura nem frases.
       // (se o nó estiver ligado no fluxo; senão, só após COG_AFTER_FAILS tentativas). Fora do HOT a mensagem volta para a fila.
       const em = e instanceof Error ? e.message : String(e);
       await systemLog("error", "gemini.fallback", em.slice(0, 200), { lead: conv.id }).catch(() => {});
-      const takeover = isHotSpec && flowMode.cogConnected && (params.failedAttempts ?? 0) >= COG_AFTER_FAILS;
-      if (takeover) {
+      // HOT + cog ligado: assume imediatamente (sem esperar 2–3 min de retries; lead sempre responde)
+      if (isHotSpec && flowMode.cogConnected) {
         rawReply = await cogReply();
         await systemLog("warn", "cognitive-hot", `assumiu (IA falhou; intent=${cog.intent}, heat=${newHeat}, tentativas=${params.failedAttempts ?? 0})`, { lead: conv.id }).catch(() => {});
       } else {

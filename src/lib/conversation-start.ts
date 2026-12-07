@@ -97,7 +97,8 @@ export async function processStartMessage(opts: {
       : DEFAULT_FLOW_MODE;
   const baseStart = buildStartReply(specialistKey, displayName, gender, persona.name);
   let startText = baseStart;
-  if (!startFlow.cogFirst && (specialistKey === "hot" || specialistKey === "linkhot") && Math.random() < 0.18) {
+  // AI no /start só em 8% (evita queimar cota free na recepção; estática é instantânea e humana)
+  if (!startFlow.cogFirst && (specialistKey === "hot" || specialistKey === "linkhot") && Math.random() < 0.08) {
     const ai = await aiStartReply(specialistKey, persona, conv, displayName);
     if (ai && ai.length >= 12 && !repeatsRecent(ai, [baseStart], 0.75)) startText = ai;
   }

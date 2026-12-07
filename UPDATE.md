@@ -26,7 +26,12 @@
 - Fallback multi-modelo + Cognitive HOT autônoma com contexto de vendas.
 - Presets de planos e geração Pix mantidos (estrutura já funcional).
 
-## Próximos passos sugeridos (não aplicados)
-- [feito] Observabilidade modelos free: health expõe models, preferredModel, lastModel e modelHits por key.
-- Ajustar prompts de persona se necessário após testes de conversa.
-- Validar geração Pix em produção com leads reais.
+## Correções extras (relatório 19:51 + chats)
+- Fallback de modelo troca também em 429/quota (não fica preso no gemini-3.5-flash).
+- /start usa AI só em 8% (recepção estática prioritária).
+- Cognitive HOT assume na 1ª falha de IA no HOT — resposta imediata, sem timeout Telegram.
+- Observabilidade de modelos free no health.
+
+## Próximos
+- Ajustar prompts de persona após testes.
+- Validar Pix em produção.

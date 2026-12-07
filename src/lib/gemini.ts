@@ -41,12 +41,12 @@ function currentModel() {
 function isModelGone(msg: string) {
   return /404|not found|no longer|not supported for generatecontent/i.test(msg);
 }
-// Modelo sobrecarregado/instável (503, "high demand", timeout): tenta o próximo modelo só nesta chamada
-function isOverloaded(msg: string) {
-  return /503|500|overload|high demand|unavailable|experiencing|internal error|timeout_gemini/i.test(msg);
+// 503/overload/timeout ou 429/quota de modelo: tenta o próximo modelo na mesma chamada (cotas free são por modelo)
+function isModelRetryable(msg: string) {
+  return /503|500|overload|high demand|unavailable|experiencing|internal error|timeout_gemini|429|quota|rate.?limit|resource.?exhausted|too many requests/i.test(msg);
 }
 
-/** Roda a chamada no modelo atual; se estiver desligado (404) ou sobrecarregado (503), tenta o próximo. */
+/** Roda a chamada no modelo atual; se 404 ou 429/503, tenta o próximo modelo. */
 async function withModelFallback<T>(run: (model: string) => Promise<T>): Promise<T> {
   let lastErr: unknown = null;
   for (let i = Math.min(modelIdx, GEMINI_MODELS.length - 1); i < GEMINI_MODELS.length; i++) {
@@ -57,9 +57,10 @@ async function withModelFallback<T>(run: (model: string) => Promise<T>): Promise
       const m = e instanceof Error ? e.message : String(e);
       if (isModelGone(m)) {
         modelIdx = Math.min(i + 1, GEMINI_MODELS.length - 1); // permanente: modelo não existe mais
-      } else if (!isOverloaded(m)) {
-        throw e; // erro de key/quota/etc: não é problema de modelo
+      } else if (!isModelRetryable(m)) {
+        throw e; // key inválida / safety / outro: não é problema de modelo
       }
+      // 429/quota neste modelo → tenta o próximo modelo (não marca key ruim ainda)
     }
   }
   throw lastErr;
