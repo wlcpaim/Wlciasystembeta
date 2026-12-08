@@ -2,21 +2,26 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "WLC IA — Painel",
-  description: "Vendas automatizadas com IA no Telegram",
+  title: "WlcBot — Vendas automatizadas com IA no Telegram",
+  description:
+    "Suas vendas no Telegram automatizadas por agentes especializados.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#07090d",
+  themeColor: "#06080c",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
     <html lang="pt-BR">
-      <body>{children}</body>
+      <body className="bg-ink-950 text-grok-text antialiased">{children}</body>
     </html>
   );
 }

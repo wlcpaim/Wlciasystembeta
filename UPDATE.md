@@ -1,3 +1,40 @@
+# UPDATE — BUILD 53 PLAN-LADDER-1000 (2026-12-08)
+
+- Catálogo **1000 planos** em escada de valor (entrada → meio → premium/vitalício).
+- Preço final sempre derivado do **min/max do bot** (tier relativo 1–100).
+- Menu 3–5 botões com valores **distintos**, cores por degrau e menos repetição de tema.
+- Labels comerciais (completo + mimo, VIP 7/14/30, vitalício) para converter.
+
+# UPDATE — BUILD 52 PLAN-MENU (2026-12-08)
+
+- Intent: `isPlanAsk` detecta "quais planos / pacotes / opções / menu".
+- Pedido de planos dispara menu de **3 a 5 botões** contextuais (não só texto).
+- Modo IA ignora PlanButton solitário no banco; usa catálogo adaptado ao min/max.
+- Reenvio do menu se o lead pedir planos de novo.
+
+# UPDATE — BUILD 51 PLANOS-500 (2026-12-08)
+
+- Catálogo expandido para **520 planos** distintos (packs, VIP, ao vivo, áudio, custom).
+- Preços **escalam** para o min/max do painel (não colapsam em um valor só).
+- Menu contextual garante preços diferentes entre os botões.
+- PIX no clique usa o mesmo preço adaptado do botão.
+
+# UPDATE — BUILD 50 MOTORS-8 (2026-12-08)
+
+Meta ≥8/10 por motor (código):
+- Gemini: timeout 14s, max 4 attempts, budget 28s, exhaustive off
+- Webhook UX: typing delay menor (menos risco de timeout Telegram)
+- Media: prioriza fileId pronto + heat match
+- Intent: mais sinais de compra/valor
+- Remarketing/psych/postprocess (49) mantidos
+
+# UPDATE — BUILD 49 RE (2026-12-08)
+
+Engenharia reversa:
+- Remarketing: não convida Pix no silêncio; strip preço; fallback silenceCopy.
+- Postprocess: strip admissão de IA/bot/personagem virtual.
+- Psych + vendas (builds anteriores) mantidos.
+
 # UPDATE — BUILD 48 PSYCH (2026-12-08)
 
 - Novo motor `sales-psychology.ts`: fase (hook→close), readiness 0–10, quando enviar mídia, soft tease VIP, silêncio.
@@ -179,3 +216,5 @@ Divergências achadas e corrigidas:
 ## Próximos
 - Ajustar prompts de persona após testes.
 - Validar Pix em produção.
+
+
