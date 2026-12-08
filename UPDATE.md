@@ -1,3 +1,7 @@
+# UPDATE — BUILD 44+ (2026-12-08)
+
+- Cognitive HOT ampliado para **~10.000 contextos** (3304 tópicos × 3): partes A–G, putaria explícita e variações avançadas.
+
 # UPDATE — BUILD 44 (2026-12-08)
 
 - Cognitive HOT: +1089 contextos explícitos (total 3510). Putaria progressiva sem censura.
