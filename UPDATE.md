@@ -1,3 +1,8 @@
+# UPDATE — BUILD 48 PSYCH (2026-12-08)
+
+- Novo motor `sales-psychology.ts`: fase (hook→close), readiness 0–10, quando enviar mídia, soft tease VIP, silêncio.
+- Integrado em conversation (amostra psicológica + beat humano no prompt).
+
 # UPDATE — BUILD 47 E2E (2026-12-08)
 
 Ponta a ponta:

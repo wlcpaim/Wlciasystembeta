@@ -19,6 +19,7 @@ import {
 import { enforcePrecision, enforceRealContext, isGrounded as precisionGrounded } from "./precision-gate";
 import { realContextBlock } from "./real-context";
 import { funnelStep } from "./funnel";
+import { salesPsychology } from "./sales-psychology";
 import { postProcessReply } from "./postprocess";
 import { humanizeText, repeatsRecent } from "./humanize";
 import { HOT_STYLE } from "./hot-style";
@@ -337,7 +338,20 @@ Não repita estrutura nem frases.
   const FREE_MEDIA_PER_LEAD = 1; // prévia grátis: 1 por lead; depois disso só no VIP (Pix)
   let freeLimitReached = false;
   let mediaPick: Awaited<ReturnType<typeof pickMedia>> = null;
-  if (cog.askedMedia || funnel.sendSample || (cog.shouldSendMedia && newHeat >= 6 && cog.purchaseIntent >= 7)) {
+  const psychEarly = salesPsychology({
+    userTurns: sessionMessages.filter((m) => m.role === "user").length + 1,
+    heat: newHeat,
+    intent: String(cog.intent),
+    askedMedia: !!cog.askedMedia,
+    sampleSent: sentSample.length > 0,
+    sampleAvailable: true,
+    offerAlreadySent: sessionMessages.some((m) => m.role === "assistant" && PIX_OR_PLANS.test(String(m.content))),
+    explicitBuy: cog.intent === "ready_to_buy" || cog.intent === "ask_price",
+    isComplaint,
+    isAskAi: cog.intent === "ask_ai",
+    paidClaim: false,
+  });
+  if (cog.askedMedia || funnel.sendSample || psychEarly.sendMedia || (cog.shouldSendMedia && newHeat >= 6 && cog.purchaseIntent >= 7)) {
     try {
       const sent = await getSentMediaIds(conv.id);
       freeLimitReached = sent.length >= FREE_MEDIA_PER_LEAD;
@@ -392,6 +406,8 @@ Não repita estrutura nem frases.
     // Contexto Real: tipo da fala do lead (pergunta/resposta) + pergunta aberta do bot
     dynamicContext += "\n" + realContextBlock(params.text, recentBotTxt[recentBotTxt.length - 1]);
     if (funnel.hint) dynamicContext += "\n" + funnel.hint + "\n";
+    dynamicContext += `\n[PSICOLOGIA DE VENDA] fase=${psychEarly.phase} readiness=${psychEarly.readiness}/10\n${psychEarly.humanBeat}\n`;
+    if (psychEarly.softTeaseVip) dynamicContext += "\n[TEASE VIP] Pode mencionar o VIP/conteúdo sem citar preço nem Pix.\n";
   }
 
   // Ordem do fluxo visual (Start → IA → Cognitive HOT, ou Start → Cognitive HOT → IA)
