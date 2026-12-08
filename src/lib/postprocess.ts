@@ -87,9 +87,18 @@ export function postProcessReply(
   recommendedLength: "very_short" | "short" | "medium",
   mustIncludeOfferLink: boolean,
   offerLink?: string | null,
-  lastBotMessage?: string | null
+  lastBotMessage?: string | null,
+  allowPrice = false
 ): string {
   let text = stripInternalLeaks(raw.trim());
+  // Remove preço/Pix inventados em conversa que não é fechamento do sistema
+  if (!allowPrice && !mustIncludeOfferLink) {
+    text = text.replace(/\bR\$\s*\d+[.,]?\d*/gi, "");
+    text = text.replace(/\b\d+[.,]\d{2}\s*(reais|real)?\b/gi, "");
+    text = text.replace(/br\.gov\.bcb\.pix\S*/gi, "");
+    text = text.replace(/(^|\n)000201[\s\S]{10,}/g, "");
+    text = text.replace(/[ \t]{2,}/g, " ").replace(/\s+([.,!?])/g, "$1").trim();
+  }
 
   // Remove frases robóticas
   for (const phrase of ROBOTIC_PHRASES) {

@@ -1,3 +1,10 @@
+# UPDATE — BUILD 47 E2E (2026-12-08)
+
+Ponta a ponta:
+- Cognitive: mustSell não manda inventar Pix; fechamento só com ask_price/ready_to_buy no texto.
+- HOT_STYLE + postprocess: remove R$/Pix inventados em conversa normal.
+- Builds anteriores: 1 rewrite, planos clamp, catálogo, explicitBuy, humano, 10k HOT.
+
 # UPDATE — BUILD 46 PRO (2026-12-08)
 
 Auditoria → código:

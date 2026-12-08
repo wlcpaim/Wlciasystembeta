@@ -327,14 +327,15 @@ export function buildCognitiveInstruction(cog: CognitiveResult, specialistKey: s
   };
 
   let sellBlock = "";
-  if (cog.mustSell) {
+  if (cog.mustSell && (cog.intent === "ask_price" || cog.intent === "ready_to_buy")) {
     sellBlock =
       specialistKey === "hot" || specialistKey === "linkhot"
-        ? `\nFECHAR: continue na cena (tom sujo se já sexual) e convide pro VIP/Pix a partir do que ELE pediu.`
-        : `\nOBRIGATÓRIO: avance a venda com o ângulo da última mensagem.`;
+        ? `\nFECHAR: reconheça o pedido de preço/compra em 1 frase; o sistema envia o menu/Pix — NÃO invente valor nem código.`
+        : `\nOBRIGATÓRIO: reconheça a compra; sistema envia preço/Pix real.`;
+  } else if (cog.mustSell) {
+    sellBlock = `\nPode aquecer/convidar o VIP sem citar preço, Pix ou link inventado.`;
   }
-  if (cog.forceDownsell) sellBlock += `\nDOWNSELL: valor/desconto real; não repita o pitch anterior.`;
-  if (cog.purchaseIntent >= 7) sellBlock += `\nPurchase Intent ${cog.purchaseIntent}/10 — momento de fechar.`;
+  if (cog.forceDownsell) sellBlock += `\nDOWNSELL: só se o lead pediu desconto/barato; senão não fale de valor.`;
 
   const shots = INTENT_SHOTS[cog.intent] || INTENT_SHOTS.unknown;
 
@@ -361,7 +362,7 @@ REGRAS DURAS:
 - Lead curto → resposta curta.
 - Proibido robô prestativo, bordão, reabrir flerte do zero.
 - Proibido abrir com "hmm", "ai...", "oii 😏", "sumido".
-- Venda só se mustSell / ask_price / ready_to_buy; senão continue a cena.
+- Nunca invente R$/Pix/link. Menu e Pix só o sistema envia quando o lead pedir preço/compra.
 - Pareça pessoa real no celular BR.
 `;
 }
