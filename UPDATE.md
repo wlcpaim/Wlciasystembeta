@@ -1,5 +1,7 @@
 # UPDATE — BUILD 55 FIX-ROUTES (2026-12-08)
 
+- Dashboard novo em `(panel)/dashboard`; `(app)/dashboard` removido no build (clean-routes).
+- globals.css atualizado com estilos `sb-*` do novo layout (páginas estavam sem CSS).
 - Mantém o dashboard novo em `(panel)/dashboard`; remove o antigo `(app)/dashboard` (mesma rota /dashboard).
 - Páginas bots/fluxos/gateways/mais mantidas.
 
