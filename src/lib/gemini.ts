@@ -12,9 +12,10 @@
 
 import { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } from "@google/generative-ai";
 import { getSetting, setSetting } from "./db";
-import { GEMINI_MODELS } from "./ai-models";
+import { GEMINI_MODELS, chatIdOf, apiIdAt } from "./ai-models";
+import { traceMany, type TraceEv } from "./trace";
 import { claimLeastRecent, newStartId, readAssign, saveAssign } from "./ai-lru";
-import { loadSlots, slotId, slotFor, inRotation, reportSuccess, reportFailure } from "./ai-health";
+import { loadSlots, slotId, slotFor, inRotation, reportSuccess, reportFailure, classify } from "./ai-health";
 
 // Versões de chat (modelos): fonte única em ai-models.ts. Cada key guarda a versão que está funcionando (ai-health).
 export { GEMINI_MODELS };
@@ -355,8 +356,31 @@ export async function generateWithPersona(
   systemPrompt: string,
   history: { role: "user" | "model"; parts: { text: string }[] }[],
   userMessage: string,
-  opts?: { botId?: string | null; leadKey?: string; budgetMs?: number }
+  opts?: { botId?: string | null; leadKey?: string; budgetMs?: number; engine?: string }
 ): Promise<string> {
+  const t0 = Date.now();
+  const events: TraceEv[] = [];
+  try {
+    return await generateCore(systemPrompt, history, userMessage, opts, events);
+  } catch (e) {
+    events.push({ leadId: opts?.leadKey, botId: opts?.botId, engine: opts?.engine || "ia", step: "call", ok: false, ms: Date.now() - t0, detail: (e instanceof Error ? e.message : String(e)).slice(0, 200) });
+    throw e;
+  } finally {
+    await traceMany(events);
+  }
+}
+
+async function generateCore(
+  systemPrompt: string,
+  history: { role: "user" | "model"; parts: { text: string }[] }[],
+  userMessage: string,
+  opts: { botId?: string | null; leadKey?: string; budgetMs?: number; engine?: string } | undefined,
+  events: TraceEv[]
+): Promise<string> {
+  const t0 = Date.now();
+  const engine = opts?.engine || "ia";
+  const allKeys = [...new Set([...(opts?.botId ? await getKeysCached(opts.botId) : []), ...(await getKeysCached(null))])];
+  const apiIdOf = (k: string) => apiIdAt(Math.max(0, allKeys.indexOf(k)));
   const deadline = Date.now() + (opts?.budgetMs ?? DEFAULT_BUDGET_MS);
   const keys = await getKeyOrder(opts?.botId, opts?.leadKey ? `${opts.botId || ""}:${opts.leadKey}` : undefined);
   if (keys.length === 0) {
@@ -370,6 +394,7 @@ export async function generateWithPersona(
     if (mine) keys.splice(0, keys.length, mine, ...keys.filter((k) => k !== mine));
   }
 
+  const base = { leadId: opts?.leadKey, botId: opts?.botId, startId: assigned?.startId, engine };
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt < Math.min(keys.length, MAX_ATTEMPTS); attempt++) {
@@ -405,13 +430,20 @@ export async function generateWithPersona(
         if (left < 1_500) throw new Error("budget_exhausted");
         const limit = Math.min(PER_ATTEMPT_TIMEOUT_MS, left);
         let timer: ReturnType<typeof setTimeout> | undefined;
+        const ta = Date.now();
         try {
-          return await Promise.race([
+          const r = await Promise.race([
             model.startChat({ history: turns }).sendMessage(userMessage),
             new Promise<never>((_, reject) => {
               timer = setTimeout(() => reject(new Error(limit < PER_ATTEMPT_TIMEOUT_MS ? "budget_exhausted" : "timeout_gemini")), limit);
             }),
           ]);
+          events.push({ ...base, step: "chat", ok: true, apiId: apiIdOf(key), chatId: chatIdOf(modelName), ms: Date.now() - ta });
+          return r;
+        } catch (e) {
+          const em = e instanceof Error ? e.message : String(e);
+          events.push({ ...base, step: "chat", ok: false, apiId: apiIdOf(key), chatId: chatIdOf(modelName), ms: Date.now() - ta, detail: `${classify(em)}: ${em.slice(0, 120)}` });
+          throw e;
         } finally {
           clearTimeout(timer);
         }
@@ -430,6 +462,7 @@ export async function generateWithPersona(
       }
 
       markSuccess(key, usedModel);
+      events.push({ ...base, step: "call", ok: true, apiId: apiIdOf(key), chatId: chatIdOf(usedModel), ms: Date.now() - t0, detail: `tentativas=${attempt + 1}` });
       void reportSuccess(key, usedIdx).catch(() => {});
       // outra API respondeu no lugar da reservada: a conversa passa a ficar nela
       if (opts?.leadKey && assigned && assigned.slot !== slotId(key)) void saveAssign(opts.leadKey, assigned.startId, slotId(key));

@@ -429,7 +429,32 @@ function reactFromLead(leadText: string, recent: string[] = [], heat = 0): strin
   if (/\b(peit\w*|tet\w*|seio\w*)\b/.test(t)) {
     return pickFresh(["meus peitos já ficaram duros só de ler", "quer ver de perto o que você perguntou"], recent);
   }
-  if (/\b(sexo|foder|fode|transar|comer|gozar|porra)\b/.test(t)) {
+  if (/\b(quantos\s+anos|qual\s+(a\s+)?(sua|tua)\s+idade|que\s+idade)\b/.test(t)) {
+    return pickFresh(["tenho 24, e você?", "24 aninhos, e você, quantos tem?"], recent);
+  }
+  if (/\b(qual\s+(o\s+)?(seu|teu)\s+nome|como\s+(voc[eê]\s+|vc\s+)?(se\s+)?chama)\b/.test(t)) {
+    return pickFresh(["me chama de Aline, e você?", "Aline, e o seu?"], recent);
+  }
+  if (/\b(onde\s+(voc[eê]\s+|vc\s+)?(mora|[eé])|de\s+onde\s+(voc[eê]|vc)|qual\s+(sua|tua)\s+cidade)\b/.test(t)) {
+    return pickFresh(["moro por aqui mesmo, e você é de onde?", "sou daqui do Brasil, e você?"], recent);
+  }
+  if (/\b(namorad\w*|casad\w*|solteir\w*|compromissad\w*)\b/.test(t)) {
+    return pickFresh(["solteira e sem ninguém pra me tirar do tédio", "sem ninguém, por isso tô aqui conversando contigo"], recent);
+  }
+  if (/\b(pelad[ao]\w*|sem\s+roupa|nua\b|de\s+calcinha|calcinha|de\s+lingerie|que\s+roupa|vestid[ao]|usando\s+o\s+que)\b/.test(t)) {
+    return pickFresh([
+      "tô de calcinha só, e já quase tirando 😏",
+      "quase pelada... falta só você pedir direito",
+      "tô com bem pouca roupa, e você, o que tá fazendo pra mudar isso?",
+    ], recent);
+  }
+  if (/\b(cuzinho|rabo|bunda|b[ou]nd[aã]o|cu\b|anal)\b/.test(t)) {
+    return pickFresh([
+      "adoro quando alguém pergunta isso, me deixa bem molhadinha",
+      "gosto sim, e gosto mais ainda de quem fala sem vergonha",
+    ], recent);
+  }
+  if (/\b(sexo|foder|fode|fud\w*|transar|trepar|meter|comer|gozar|porra|gosta\s+de\s+(dar|foder|fud\w*|sexo))\b/.test(t)) {
     return pickFresh([
       "então para de enrolar e me diz como você me comeria",
       "sexo eu entendo... me fala do seu jeito, sujo",

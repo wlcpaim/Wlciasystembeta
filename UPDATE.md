@@ -1,3 +1,15 @@
+# UPDATE — BUILD 39 OTIMIZAÇÃO (2026-12-07)
+
+- Resposta do lead não espera mais 40s com as APIs fora: se nenhuma API está disponível, o Cognitive HOT responde direto; com cog ligado o orçamento da IA caiu para 20s (antes 40s).
+- Cognitive HOT ancora em mais perguntas reais dos chats: "fuder/fudeu/meter", "peladinha/calcinha/roupa", "cuzinho/bunda", idade, nome, cidade, namorado(a) (antes caíam em "o que você imagina que tem lá dentro?").
+
+# UPDATE — BUILD 38 IDs + FUNIL DE AUDITORIA DOS MOTORES (2026-12-07)
+
+- IDs: cada API = `api001…` (posição na lista de keys); cada chat = `cht-gem3.8`, `cht-gem3.6`, `cht-gem3.5l`, `cht-gem3.1l` (`ai-models.ts`).
+- Nova tabela `EngineTrace` (criada sozinha, retenção 7 dias) — `src/lib/trace.ts`. Cada resposta registra: funil (fase/intent/calor), tentativa de chat (apiId, chatId, ms, erro), origem (ia/cog), precisão, contexto real, humanize e checagem final de contexto (`context/final` ok=false → resposta fora do contexto ou repetida).
+- Motores etiquetados: ia, start, precision, realctx, pix, remarketing, audit.
+- Rota `GET /api/trace?lead=<conversationId>&hours=24&limit=100` → resumo por motor/etapa, por API+chat (falhas e tempo médio) e eventos.
+
 # UPDATE — BUILD 37 SÓ 4 MODELOS (2026-12-07)
 
 - Modelos permitidos, do mais avançado ao mais limitado: gemini-3.8-flash → gemini-3.6-flash → gemini-3.5-flash-lite → gemini-3.1-flash-lite.

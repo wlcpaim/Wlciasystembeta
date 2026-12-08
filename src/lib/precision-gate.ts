@@ -102,7 +102,7 @@ export async function enforcePrecision(opts: {
       REWRITE_PROMPT.replace("{{LEAD}}", leadText.slice(0, 280)).replace("{{BAD}}", reply.slice(0, 220));
     let timer: ReturnType<typeof setTimeout> | undefined;
     const raw = await Promise.race([
-      generateWithPersona(prompt, [], leadText, { botId: botId ?? null, leadKey, budgetMs: 6_000 }),
+      generateWithPersona(prompt, [], leadText, { botId: botId ?? null, leadKey, engine: "precision", budgetMs: 6_000 }),
       new Promise<never>((_, rej) => {
         timer = setTimeout(() => rej(new Error("timeout_precision")), 6_000);
       }),
@@ -146,7 +146,7 @@ export async function enforceRealContext(opts: {
         .replace("{{BAD}}", reply.slice(0, 220));
     let timer: ReturnType<typeof setTimeout> | undefined;
     const raw = await Promise.race([
-      generateWithPersona(prompt, [], leadText, { botId: botId ?? null, leadKey, budgetMs: 6_000 }),
+      generateWithPersona(prompt, [], leadText, { botId: botId ?? null, leadKey, engine: "realctx", budgetMs: 6_000 }),
       new Promise<never>((_, rej) => {
         timer = setTimeout(() => rej(new Error("timeout_real_context")), 6_000);
       }),

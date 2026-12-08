@@ -3,7 +3,7 @@
  * Persistência: conversation-repo | Recepção: conversation-start | Contratos: conversation-types
  */
 import { prisma } from "./db";
-import { generateWithPersona } from "./gemini";
+import { generateWithPersona, aiAvailable } from "./gemini";
 import { getPersona, getActiveSpecialistKey, SpecialistKey } from "./agents";
 import { pickMedia, countMedia } from "./media";
 import { detectMediaAsk, isComplaint as detectComplaint, isPriceAsk, isVipMention, isAskAi, isBuySignal, isResendAsk, isPaidClaim, DIRECT_QUESTION_INTENTS } from "./intent";
@@ -29,6 +29,7 @@ import { createPaymentForLead, getPendingPayment, normalizePixCode } from "./pay
 import { makePixParts } from "./pix-copy";
 import { registryFunnel, warnRegistry } from "./registry";
 import { systemLog } from "./system-log";
+import { traceMany, type TraceEv } from "./trace";
 import { getSalesCfg } from "./sales";
 import { listActivePlanButtons, buildPlansIntro, type PlanView } from "./plan-buttons";
 import { getSentMediaIds } from "./delivery";
@@ -420,18 +421,27 @@ Não repita estrutura nem frases.
     }
   };
 
+  const tr: TraceEv[] = [];
+  const trBase = { leadId: conv.id, botId: conv.botId ?? null };
+  const snip = (t: string, n = 70) => String(t || "").replace(/\s+/g, " ").slice(0, n);
+  tr.push({ ...trBase, engine: "funnel", step: funnel.phase, detail: `turno=${sessionUserTurns} intent=${cog.intent} heat=${newHeat} stage=${newStage} amostra=${funnel.sendSample} oferta=${funnel.forceOffer} cogDono=${cogOwnsTurn} lead="${snip(params.text)}"` });
   let rawReply: string;
   let usedCog = false; // resposta pronta do Cognitive HOT: não passa por reescrita via IA (já é contextual e a IA pode estar fora)
   if (cogOwnsTurn) {
     usedCog = true;
     rawReply = await cogReply();
+  } else if (isHotSpec && flowMode.cogConnected && !(await aiAvailable())) {
+    // Todas as APIs fora/esfriando: responde direto pelo Cognitive HOT (sem gastar o orçamento de IA)
+    usedCog = true;
+    rawReply = await cogReply();
+    tr.push({ ...trBase, engine: "reply", step: "ia_indisponivel", ok: false, detail: "pulou a IA: nenhuma API disponível" });
   } else {
     try {
       rawReply = await generateWithPersona(
         persona.systemPrompt + dynamicContext,
         history,
         params.text,
-        { botId: conv.botId ?? params.botId ?? null, leadKey: conv.id }
+        { botId: conv.botId ?? params.botId ?? null, leadKey: conv.id, budgetMs: isHotSpec && flowMode.cogConnected ? 20_000 : undefined }
       );
     } catch (e) {
       // Nunca deixa o lead esperando com "probleminha técnico": registra o erro e, no nicho HOT, o Cognitive HOT assume na hora
@@ -444,10 +454,12 @@ Não repita estrutura nem frases.
         rawReply = await cogReply();
         await systemLog("warn", "cognitive-hot", `assumiu (IA falhou; intent=${cog.intent}, heat=${newHeat}, tentativas=${params.failedAttempts ?? 0})`, { lead: conv.id }).catch(() => {});
       } else {
+        await traceMany([...tr, { ...trBase, engine: "reply", step: "erro", ok: false, detail: em.slice(0, 160) }]);
         throw e;
       }
     }
   }
+  tr.push({ ...trBase, engine: "reply", step: usedCog ? "cog" : "ia", detail: `bruta="${snip(rawReply)}"` });
 
   const mustIncludeLink =
     specialistKey === "linkhot" &&
@@ -473,6 +485,7 @@ Não repita estrutura nem frases.
     if (cleaned) finalReply = cleaned;
     // Precision Gate 10/10: ancora resposta no lead (1 reescrita se preciso)
     if ((isHotSpec || specialistKey === "mkt") && !usedCog) {
+      const before = finalReply;
       finalReply = await enforcePrecision({
         reply: finalReply,
         leadText: params.text,
@@ -481,9 +494,11 @@ Não repita estrutura nem frases.
         leadKey: conv.id,
         leadName: displayName,
       });
+      tr.push({ ...trBase, engine: "precision", step: finalReply !== before ? "reescreveu" : "ok", detail: finalReply !== before ? `de="${snip(before, 50)}" para="${snip(finalReply, 50)}"` : null });
     }
     // Contexto Real: pergunta → resposta; resposta → sem repetir a pergunta (1 reescrita)
     if ((isHotSpec || specialistKey === "mkt") && !usedCog) {
+      const before = finalReply;
       finalReply = await enforceRealContext({
         reply: finalReply,
         leadText: params.text,
@@ -493,6 +508,7 @@ Não repita estrutura nem frases.
         leadKey: conv.id,
         leadName: displayName,
       });
+      tr.push({ ...trBase, engine: "realctx", step: finalReply !== before ? "reescreveu" : "ok", detail: finalReply !== before ? `de="${snip(before, 50)}" para="${snip(finalReply, 50)}"` : null });
     }
     const repeated = repeatsRecent(finalReply, recentBot, 0.72);
     // Pergunta direta (conteúdo/preço/IA/objeção): nunca troca a resposta da IA por fala pronta do plano B
@@ -500,6 +516,7 @@ Não repita estrutura nem frases.
     const ungrounded = isHotSpec && !isGrounded(finalReply, params.text) && !cog.mustSell && !cog.askedMedia && !directQuestion;
     if (repeated || ungrounded) {
       await systemLog("warn", "humanize", repeated ? "resposta repetida → cog" : "resposta sem âncora no lead → cog", { lead: conv.id }).catch(() => {});
+      tr.push({ ...trBase, engine: "humanize", step: repeated ? "repetida" : "sem_ancora", ok: false, detail: `resposta="${snip(finalReply, 60)}" lead="${snip(params.text, 50)}"` });
       if (isHotSpec) {
         try {
           const alt = await cogReply();
@@ -508,6 +525,16 @@ Não repita estrutura nem frases.
       }
     }
   }
+
+  // Auditoria de contexto: a resposta final está ancorada no lead e não repete o bot?
+  tr.push({
+    ...trBase,
+    engine: "context",
+    step: "final",
+    ok: isGrounded(finalReply, params.text) && !repeatsRecent(finalReply, [...conv.messages].filter((m) => m.role === "assistant").slice(-5).map((m) => String(m.content)), 0.72),
+    detail: `lead="${snip(params.text, 60)}" resposta="${snip(finalReply, 60)}" origem=${usedCog ? "cog" : "ia"}`,
+  });
+  await traceMany(tr);
 
   // ===== GERAÇÃO DE PIX INTELIGENTE =====
   // LINK HOT prioriza o link do evento; PIX só se o lead pedir preço/pagamento

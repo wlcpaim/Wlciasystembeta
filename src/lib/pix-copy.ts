@@ -102,7 +102,7 @@ Responda apenas com a mensagem.`;
     generateWithPersona(persona.systemPrompt + task, history, "[gere só a mensagem que acompanha o Pix]", {
       botId: i.botId ?? null,
       leadKey: i.conversationId,
-      budgetMs: 8_000,
+      engine: "pix", budgetMs: 8_000,
     }),
     new Promise<null>((r) => setTimeout(() => r(null), 8000)),
   ]);

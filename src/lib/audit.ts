@@ -208,7 +208,7 @@ export async function runAudit(opts?: { min?: number }): Promise<{ ran: boolean;
     const persona = await getPersona(g.specialistKey, g.botId);
     const existing = splitBlock(persona.contextRules || "");
     const user = `Agente: ${persona.name} (${g.specialistKey}). Leads sem compra neste lote: ${ids.length}.\nRegras já aplicadas (não repetir): ${existing.block.length ? existing.block.join(" | ") : "nenhuma"}\n\nCONVERSAS:\n${await transcript(ids)}\n\nGere o JSON da auditoria.`;
-    const raw = await generateWithPersona(SYSTEM, [], user, { botId: g.botId, budgetMs: 30_000 });
+    const raw = await generateWithPersona(SYSTEM, [], user, { botId: g.botId, engine: "audit", budgetMs: 30_000 });
     const j = parseJson(raw);
     if (!j) throw new Error("resposta da auditoria sem JSON");
 
