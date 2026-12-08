@@ -6,7 +6,7 @@ import { prisma } from "./db";
 import { generateWithPersona } from "./gemini";
 import { getPersona, getActiveSpecialistKey, SpecialistKey } from "./agents";
 import { pickMedia, countMedia } from "./media";
-import { detectMediaAsk, isComplaint as detectComplaint, isPriceAsk, isVipMention, isAskAi, isBuySignal, isResendAsk, isPaidClaim, DIRECT_QUESTION_INTENTS } from "./intent";
+import { detectMediaAsk, isComplaint as detectComplaint, isPriceAsk, isAccessAsk, isVipMention, isAskAi, isBuySignal, isResendAsk, isPaidClaim, DIRECT_QUESTION_INTENTS } from "./intent";
 import { runtimeKey, activeScope, cfgKey } from "./scope";
 import {
   analyzeMessage,
@@ -270,7 +270,7 @@ ${offer.scarcityText ? `Escassez: ${offer.scarcityText}` : ""}
 `;
   } else {
     dynamicContext += `
-[VENDA] NÃO invente link. Use apenas Pix/planos reais do sistema. Pacotes possíveis: VIP 30 dias, pack fotos+vídeos, vídeo-chamada — preço entre min e max cadastrados. Após pagar, o lead recebe os Entregáveis configurados.
+[VENDA] NÃO invente link, preço nem Pix. O sistema envia planos/Pix só quando o lead pedir. Após pagar, o lead recebe os Entregáveis configurados.
 `;
   }
 
@@ -285,10 +285,10 @@ ${offer.scarcityText ? `Escassez: ${offer.scarcityText}` : ""}
   dynamicContext += `
 [PIPELINE DE VENDA — SIGA A ETAPA]
 Stage atual: ${newStage} | Heat: ${newHeat}/10 | Estratégia: ${cog.strategy}
-1. opener/teasing → saudação + provocação leve + análise do que ele disse
-2. desire → esquentar no contexto dele (use o que ele pediu) + amostra se houver
-3. closing → oferta contextual (ex: se pediu peito/bunda, foque nisso) + PIX só com sinal claro
-Textos: 1-2 frases curtas, humanizados, sem textão. Oferta nasce do contexto do lead.
+1. opener/teasing → saudação + provocação leve + reagir ao que ele disse
+2. desire → esquentar no contexto dele + amostra se houver
+3. closing → o SISTEMA envia menu/PIX quando o lead pedir preço/pix/comprar; você NÃO inventa valor nem código
+Textos: 1-2 frases curtas. Proibido inventar R$, Pix ou “só hoje”.
 `;
 
   if (isComplaint) {
@@ -496,7 +496,7 @@ Não repita estrutura nem frases.
     const cleaned = humanizeText(finalReply, { leadName: displayName, maxChars: 220 });
     if (cleaned && cleaned !== finalReply) T.add("humanize", "limpeza", { detail: `de="${snip(finalReply, 50)}" para="${snip(cleaned, 50)}"`, data: { antes: finalReply, depois: cleaned } });
     if (cleaned) finalReply = cleaned;
-    // Precision Gate 10/10: ancora resposta no lead (1 reescrita se preciso)
+    // No máximo 1 reescrita IA por turno (precision OU real-context) — evita timeout/503 no webhook
     if ((isHotSpec || specialistKey === "mkt") && !usedCog) {
       const before = finalReply;
       const tPrec = Date.now();
@@ -508,22 +508,25 @@ Não repita estrutura nem frases.
         leadKey: conv.id,
         leadName: displayName,
       });
-      T.add("precision", finalReply !== before ? "reescreveu" : "ok", { ms: Date.now() - tPrec, detail: finalReply !== before ? `de="${snip(before, 50)}" para="${snip(finalReply, 50)}"` : null, data: { ancorada_no_lead: precisionGrounded(before, params.text), antes: before, depois: finalReply } });
-    }
-    // Contexto Real: pergunta → resposta; resposta → sem repetir a pergunta (1 reescrita)
-    if ((isHotSpec || specialistKey === "mkt") && !usedCog) {
-      const before = finalReply;
-      const tRc = Date.now();
-      finalReply = await enforceRealContext({
-        reply: finalReply,
-        leadText: params.text,
-        lastBotText: recentBot[recentBot.length - 1],
-        systemPrompt: persona.systemPrompt + "\n" + (isHotSpec ? HOT_STYLE : ""),
-        botId: conv.botId ?? null,
-        leadKey: conv.id,
-        leadName: displayName,
-      });
-      T.add("realctx", finalReply !== before ? "reescreveu" : "ok", { ms: Date.now() - tRc, detail: finalReply !== before ? `de="${snip(before, 50)}" para="${snip(finalReply, 50)}"` : null, data: { pergunta_do_bot: recentBot[recentBot.length - 1] ?? null, antes: before, depois: finalReply } });
+      const precisionChanged = finalReply !== before;
+      T.add("precision", precisionChanged ? "reescreveu" : "ok", { ms: Date.now() - tPrec, detail: precisionChanged ? `de="${snip(before, 50)}" para="${snip(finalReply, 50)}"` : null, data: { ancorada_no_lead: precisionGrounded(before, params.text), antes: before, depois: finalReply } });
+      // real-context só se precision não reescreveu (orçamento de latência)
+      if (!precisionChanged) {
+        const beforeRc = finalReply;
+        const tRc = Date.now();
+        finalReply = await enforceRealContext({
+          reply: finalReply,
+          leadText: params.text,
+          lastBotText: recentBot[recentBot.length - 1],
+          systemPrompt: persona.systemPrompt + "\n" + (isHotSpec ? HOT_STYLE : ""),
+          botId: conv.botId ?? null,
+          leadKey: conv.id,
+          leadName: displayName,
+        });
+        T.add("realctx", finalReply !== beforeRc ? "reescreveu" : "ok", { ms: Date.now() - tRc, detail: finalReply !== beforeRc ? `de="${snip(beforeRc, 50)}" para="${snip(finalReply, 50)}"` : null, data: { pergunta_do_bot: recentBot[recentBot.length - 1] ?? null, antes: beforeRc, depois: finalReply } });
+      } else {
+        T.add("realctx", "skipped_after_precision", { detail: "1 reescrita já feita neste turno" });
+      }
     }
     const repeated = repeatsRecent(finalReply, recentBot, 0.72);
     // Pergunta direta (conteúdo/preço/IA/objeção): nunca troca a resposta da IA por fala pronta do plano B
@@ -563,18 +566,23 @@ Não repita estrutura nem frases.
   const explicitBuy =
     cog.intent === "ready_to_buy" ||
     cog.intent === "ask_price" ||
-    isBuySignal(params.text);
-  const mediaGate = !!mediaPick && cog.askedMedia && cog.intent !== "ready_to_buy" && cog.intent !== "ask_price";
+    isBuySignal(params.text) ||
+    isPriceAsk(params.text) ||
+    isAccessAsk(params.text);
+  // Mídia primeiro só se NÃO for compra explícita
+  const mediaGate = !!mediaPick && cog.askedMedia && !explicitBuy;
   const PIX_MSG = /br\.gov\.bcb\.pix|(^|\n)000201/;
   const allMsgs = conv.messages || [];
   let lastPixIdx = -1;
   for (let i = allMsgs.length - 1; i >= 0; i--) {
     if (allMsgs[i].role === "assistant" && PIX_MSG.test(String(allMsgs[i].content))) { lastPixIdx = i; break; }
   }
+  const claimsPaidEarly = isPaidClaim(params.text);
   const shouldCreatePix =
     !isLinkOnlyMode &&
     !mediaGate &&
     !isComplaint &&
+    !claimsPaidEarly &&
     explicitBuy;
 
   T.add("pix", "decisao", {
@@ -623,9 +631,10 @@ Não repita estrutura nem frases.
         "Já te mandei o Pix, tá logo acima 👆 Qualquer problema me avisa",
       ]);
     } else if (!existing && planButtons.length > 0) {
-      // Planos configurados: o lead escolhe no botão e o PIX sai em bloco no clique
+      // Planos configurados/catálogo: lead escolhe no botão → PIX no clique
       plansOut = planButtons;
       finalReply = buildPlansIntro(displayName, specialistKey);
+      newStage = "closing";
       T.add("plans", "menu", { detail: `${planButtons.length} botão(ões)`, data: { planos: planButtons.map((p) => ({ label: p.label, preco: p.price })), texto: finalReply } });
     } else if (!existing) {
       // Prioridade: URL salva no painel (set-webhook) > env > localhost
@@ -653,6 +662,7 @@ Não repita estrutura nem frases.
       });
 
       if (pay.ok) {
+        newStage = "closing";
         await prisma.conversation.update({
           where: { id: conv.id },
           data: { lastPlanType: pay.planLabel || "base" },

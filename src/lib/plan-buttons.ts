@@ -47,17 +47,19 @@ export async function listContextualPlanButtons(
 ): Promise<PlanView[]> {
   const { getSalesCfg } = await import("./sales");
   const { pickPlansForContext } = await import("./plan-catalog");
+  const { getPlanConfig } = await import("./payment");
   const layout = (await getSalesCfg(specialistKey)).layout;
-  // Prefer botões cadastrados no painel; se vazio, usa catálogo inteligente
   const fromDb = await listActivePlanButtons(specialistKey);
   if (fromDb.length > 0) return fromDb;
-  return pickPlansForContext(leadTexts, 6).map((p) => ({
-    id: `cat:${p.id}`,
-    label: p.label,
-    price: p.price,
-    color: p.color,
-    layout,
-  }));
+  const cfg = await getPlanConfig(specialistKey);
+  const min = Math.min(cfg.minPrice, cfg.maxPrice);
+  const max = Math.max(cfg.minPrice, cfg.maxPrice);
+  return pickPlansForContext(leadTexts, 6)
+    .map((p) => {
+      const price = Math.round(Math.min(max, Math.max(min, p.price)) * 100) / 100;
+      return { id: `cat:${p.id}`, label: p.label, price, color: p.color, layout };
+    })
+    .filter((p, i, arr) => arr.findIndex((x) => x.label === p.label && x.price === p.price) === i);
 }
 
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

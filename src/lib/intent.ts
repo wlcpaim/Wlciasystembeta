@@ -38,10 +38,12 @@ const DESIRE = [
   "me manda", "tem foto", "tem video", "tem vídeo", "gostosa", "delicia", "delícia",
   "safada", "tesão", "tesao", "pack", "conteúdo", "conteudo", "only", "privacy",
 ];
-const PRICE = ["quanto", "preço", "preco", "valor", "custa", "barato", "caro", "preços"];
+const PRICE = ["quanto", "preço", "preco", "valor", "custa", "preços", "quanto fica", "quanto sai"];
 const READY = [
   "já quero", "manda o link", "quero comprar", "quero assinar", "pode mandar",
   "fecha", "bora", "manda aí", "manda ai", "quero agora", "vou entrar", "vou assinar",
+  "quero o vip", "quero vip", "quero entrar", "me passa o pix", "manda o pix", "gera o pix",
+  "quero o pack", "quero pack", "fechar agora", "pode fechar", "vou pagar", "quero pagar",
 ];
 
 function containsAny(text: string, list: string[]): boolean {

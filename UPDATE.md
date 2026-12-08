@@ -1,3 +1,17 @@
+# UPDATE — BUILD 46 PRO (2026-12-08)
+
+Auditoria → código:
+- HOT agent: humana real; proibido inventar preço/Pix; conversão só com pedido do lead.
+- 1 reescrita IA por turno (precision XOR real-context) → menos 503/timeout.
+- Catálogo de planos clampado no min/max do painel.
+- Pipeline/dynamicContext sem empurrar preço; intents de compra ampliados (builds anteriores).
+
+# UPDATE — BUILD 45 SALES-LOCK (2026-12-08)
+
+- Fluxo de venda cruzado: compra explícita inclui preço/acesso; "já paguei" não gera PIX novo.
+- READY ampliado (quero vip/pack/pix/fechar); PRICE sem confusão com barato/caro.
+- Menu/PIX sobem stage para closing; catálogo + callback cat: operacionais.
+
 # UPDATE — BUILD 44+++ ALIGN HOT (2026-12-08)
 
 - Cognitive HOT alinhado: se o lead pergunta, responde com afirmação (não devolve pergunta).
