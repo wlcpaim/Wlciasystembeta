@@ -1,3 +1,10 @@
+# UPDATE — BUILD 53 PLAN-LADDER-1000 (2026-12-08)
+
+- Catálogo **1000 planos** em escada de valor (entrada → meio → premium/vitalício).
+- Preço final sempre derivado do **min/max do bot** (tier relativo 1–100).
+- Menu 3–5 botões com valores **distintos**, cores por degrau e menos repetição de tema.
+- Labels comerciais (completo + mimo, VIP 7/14/30, vitalício) para converter.
+
 # UPDATE — BUILD 52 PLAN-MENU (2026-12-08)
 
 - Intent: `isPlanAsk` detecta "quais planos / pacotes / opções / menu".
