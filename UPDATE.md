@@ -1,3 +1,13 @@
+# UPDATE — BUILD 43 (2026-12-07)
+
+- O JSON de auditoria agora inclui `historico_conversas` (todas as mensagens lead/bot de cada conversa do período) e `status_log`.
+- Novo `GET /api/trace?format=status`: mostra se o log está gravando (total, último evento, último erro de gravação). Painel `/auditoria` avisa quando não há eventos.
+- Falha de gravação do log não é mais silenciosa (fica no status) e a tabela é recriada/alterada na próxima tentativa.
+
+# UPDATE — BUILD 42 (2026-12-07)
+
+- Corrige erro "Unique constraint failed (telegramUserId, chatId, botId)" no /start: ao perder a corrida de criação, a conversa é reencontrada com até 5 leituras espaçadas (antes 1 só, falhava com cache/réplica).
+
 # UPDATE — BUILD 41 LOG DE AUDITORIA COMPLETO (2026-12-07)
 
 - Cada passo depois do /start é gravado em `EngineTrace` (coluna nova `data` com texto/decisões completos, hora real de cada etapa). Motores: webhook, start, ia (API×chat), cognitive, funnel, media, precision, realctx, humanize, context, pix, plans, send (leitura, digitação, cada balão, mídia), remarketing, retry.

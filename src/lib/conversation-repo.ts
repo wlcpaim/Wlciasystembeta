@@ -88,19 +88,31 @@ export async function getOrCreateConversation(
       pixExpireCount: 0,
       lastMessageAt: new Date(),
     };
-    try {
-      conv = await prisma.conversation.create({ data, include: { messages: true } });
-    } catch (e) {
-      // P2002 unique ou schema: sempre tenta reencontrar (race de /start simultâneo)
-      const again = await prisma.conversation.findFirst({
+    const refind = () =>
+      prisma.conversation.findFirst({
         where: { telegramUserId, chatId, botId: meta?.botId ?? null },
         include: { messages: recentMessages },
       });
+    try {
+      conv = await prisma.conversation.create({ data, include: { messages: true } });
+    } catch (e) {
+      // P2002 (/start simultâneo): a outra requisição já criou. Reencontra com pequenas esperas (réplica/cache pode atrasar a leitura).
+      let again = null as Awaited<ReturnType<typeof refind>>;
+      for (let i = 0; i < 5 && !again; i++) {
+        if (i > 0) await new Promise((r) => setTimeout(r, 150 * i));
+        again = await refind().catch(() => null);
+      }
       if (again) {
         conv = chronological(again);
       } else if (isSchemaError(e)) {
         await ensureSchemaOnce();
-        conv = await prisma.conversation.create({ data, include: { messages: true } });
+        try {
+          conv = await prisma.conversation.create({ data, include: { messages: true } });
+        } catch (e2) {
+          const last = await refind().catch(() => null);
+          if (!last) throw e2;
+          conv = chronological(last);
+        }
       } else {
         throw e;
       }

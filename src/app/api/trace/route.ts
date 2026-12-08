@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readTrace, readTraceRows, clearTrace } from "@/lib/trace";
+import { readTrace, readTraceRows, clearTrace, traceStatus } from "@/lib/trace";
+import { prisma } from "@/lib/db";
 import { buildAudit } from "@/lib/audit-analysis";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const q = req.nextUrl.searchParams;
+    if (q.get("format") === "status") return NextResponse.json({ ok: true, ...(await traceStatus()) });
     if (q.get("format") === "json") {
       const hours = Number(q.get("hours") || 24);
       const since = q.get("since") ? Date.parse(q.get("since") as string) : NaN;
@@ -24,7 +26,9 @@ export async function GET(req: NextRequest) {
         sinceMs: Number.isFinite(since) ? since : undefined,
         limit: Number(q.get("limit") || 20000),
       });
-      const audit = buildAudit(rows, { filtro: { lead: q.get("lead"), bot: q.get("bot"), horas: hours, desde: q.get("since") } });
+      const audit: any = buildAudit(rows, { filtro: { lead: q.get("lead"), bot: q.get("bot"), horas: hours, desde: q.get("since") } });
+      audit.status_log = await traceStatus();
+      audit.historico_conversas = await loadConversations(q.get("lead"), q.get("bot"), hours, rows.map((r) => r.leadId).filter((x): x is string => !!x));
       const body = JSON.stringify(audit, null, 2);
       const headers: Record<string, string> = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
       if (q.get("download") === "1") {
@@ -50,5 +54,28 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ ok: true, removed });
   } catch (err) {
     return NextResponse.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, { status: 500 });
+  }
+}
+
+/** Histórico completo das conversas (mensagens do lead e do bot) dos leads do período. */
+async function loadConversations(lead: string | null, bot: string | null, hours: number, ids: string[]) {
+  try {
+    const since = new Date(Date.now() - hours * 3600_000);
+    const where: any = lead
+      ? { id: lead }
+      : { OR: [{ id: { in: [...new Set(ids)] } }, { lastMessageAt: { gte: since } }], ...(bot ? { botId: bot === "main" ? null : bot } : {}) };
+    const convs: any[] = await prisma.conversation.findMany({
+      where,
+      orderBy: { lastMessageAt: "desc" },
+      take: 60,
+      include: { messages: { orderBy: { createdAt: "asc" }, take: 400 } },
+    });
+    return convs.map((c) => ({
+      lead: c.id, bot: c.botId ?? null, nome: c.displayName || c.firstName || c.username || null, username: c.username || null,
+      estagio: c.stage, calor: c.heatLevel, ultima_mensagem: c.lastMessageAt,
+      mensagens: (c.messages || []).map((m: any) => ({ t: m.createdAt, quem: m.role === "user" ? "lead" : m.role === "assistant" ? "bot" : m.role, texto: m.content })),
+    }));
+  } catch (e) {
+    return { erro: e instanceof Error ? e.message : String(e) };
   }
 }

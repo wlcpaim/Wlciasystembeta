@@ -25,6 +25,8 @@ export type TraceEv = {
 
 let ready = false;
 let inserts = 0;
+let lastWriteError: { at: string; message: string } | null = null;
+let writesOk = 0;
 
 async function ensure() {
   if (ready) return;
@@ -71,13 +73,34 @@ export async function traceMany(events: TraceEv[]): Promise<void> {
       ...params
     );
     inserts += events.length;
+    writesOk += events.length;
     if (inserts >= 300) {
       inserts = 0;
       await prisma.$executeRawUnsafe(`DELETE FROM "EngineTrace" WHERE "at" < now() - interval '7 days'`).catch(() => {});
     }
-  } catch {
-    /* auditoria nunca derruba o atendimento */
+  } catch (e) {
+    // auditoria nunca derruba o atendimento, mas o erro fica visível em /api/trace?format=status
+    lastWriteError = { at: new Date().toISOString(), message: (e instanceof Error ? e.message : String(e)).slice(0, 500) };
+    ready = false; // tenta recriar/alterar a tabela na próxima vez
   }
+}
+
+/** Diagnóstico: o log está sendo gravado? */
+export async function traceStatus() {
+  const out: Record<string, unknown> = { gravados_nesta_instancia: writesOk, ultimo_erro_de_gravacao: lastWriteError };
+  try {
+    await ensure();
+    const r: any[] = await prisma.$queryRawUnsafe(
+      `SELECT count(*)::int AS total,(extract(epoch from max("at"))*1000)::double precision AS ultimo FROM "EngineTrace"`
+    );
+    out.tabela_ok = true;
+    out.total_eventos = r[0]?.total ?? 0;
+    out.ultimo_evento = r[0]?.ultimo ? new Date(Number(r[0].ultimo)).toISOString() : null;
+  } catch (e) {
+    out.tabela_ok = false;
+    out.erro_tabela = (e instanceof Error ? e.message : String(e)).slice(0, 500);
+  }
+  return out;
 }
 
 /** Registra um único evento agora (para etapas fora do pipeline principal: webhook, fila, remarketing). */

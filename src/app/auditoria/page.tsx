@@ -66,6 +66,14 @@ export default function AuditoriaPage() {
           <div style={{ color: "#8ad" }}>→ {f.sugestao}</div>
         </div>
       ))}
+      {t && t.eventos === 0 && (
+        <p style={{ color: "#fa0" }}>
+          Nenhum evento gravado neste período. Confira se o build 42 foi publicado e mande um /start no bot.
+          {data?.status_log?.ultimo_erro_de_gravacao ? ` Erro de gravação: ${data.status_log.ultimo_erro_de_gravacao.message}` : ""}
+          {data?.status_log?.tabela_ok === false ? ` Erro na tabela: ${data.status_log.erro_tabela}` : ""}
+        </p>
+      )}
+      {data?.status_log && <p style={{ color: "#888", fontSize: 12 }}>Log: {data.status_log.total_eventos ?? "?"} eventos no banco · último: {data.status_log.ultimo_evento || "—"} · conversas no JSON: {Array.isArray(data.historico_conversas) ? data.historico_conversas.length : 0}</p>}
       {t && finds.length === 0 && <p style={{ color: "#6c6" }}>Nenhum problema detectado neste período.</p>}
     </main>
   );
