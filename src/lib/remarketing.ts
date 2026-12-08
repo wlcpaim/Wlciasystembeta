@@ -9,6 +9,7 @@ import { getBotById, getPrimaryBotToken, listActiveBots } from "./bots";
 import { systemLog } from "./system-log";
 import { traceOne } from "./trace";
 import { HOT_STYLE } from "./hot-style";
+import { silenceCopy } from "./sales-psychology";
 import { ensureSchemaOnce, isSchemaError } from "./ensure-schema";
 import { setLeadBlocked } from "./conversation";
 import { getPersona } from "./agents";
@@ -101,7 +102,7 @@ async function aiText(conv: any, hints: string[] = [], avoid: string[] = []): Pr
     const hotLead = (conv.heatLevel || 0) >= 5;
     const style = spec === "hot" || spec === "linkhot" ? `\n${HOT_STYLE}` : "";
     return await generateWithPersona(
-      `${persona.systemPrompt}${style}\n\n[REMARKETING — CONTINUAÇÃO DA CONVERSA]\nO lead parou de responder há ${idleMin >= 120 ? `${Math.round(idleMin / 60)} h` : `${idleMin} min`}. Calor dele: ${conv.heatLevel || 1}/10. Esta é a ${conv.followUpCount + 1}ª vez que você puxa ele de volta.\nEscreva como se a conversa seguisse naturalmente: pegue o ÚLTIMO assunto/cena do papo (o que ele disse ou o que você estava fazendo/prometendo) e continue dali, no mesmo clima e no mesmo nível de safadeza dele. ${hotLead ? "Ele estava quente: continue a cena com um detalhe novo e convide para o próximo passo (ver tudo no VIP / te mandar o Pix)." : "Reacenda o clima com um detalhe novo e uma pergunta que ele queira responder."}\nNão use o nome dele nem placeholders como {nome}.\n${hints.length ? `Ideias/argumentos do dono (NÃO copie; reescreva com suas palavras e encaixe no que o papo estava falando): ${hints.join(" | ")}\n` : ""}${avoid.length ? `Mensagens suas recentes que NÃO pode repetir nem parafrasear: ${avoid.map((h) => h.slice(0, 120)).join(" | ")}\n` : ""}1 a 2 frases, tom de celular. NÃO diga "sumiu", "ainda está aí?", "oi de novo" nem nada genérico; não repita nenhuma mensagem sua anterior (veja o histórico). Sem preço e sem link na mensagem.`,
+      `${persona.systemPrompt}${style}\n\n[REMARKETING — CONTINUAÇÃO DA CONVERSA]\nO lead parou de responder há ${idleMin >= 120 ? `${Math.round(idleMin / 60)} h` : `${idleMin} min`}. Calor dele: ${conv.heatLevel || 1}/10. Esta é a ${conv.followUpCount + 1}ª vez que você puxa ele de volta.\nEscreva como se a conversa seguisse naturalmente: pegue o ÚLTIMO assunto/cena do papo (o que ele disse ou o que você estava fazendo/prometendo) e continue dali, no mesmo clima e no mesmo nível de safadeza dele. ${hotLead ? "Ele estava quente: continue a cena com um detalhe novo e provocante; NÃO cite preço, Pix nem peça pagamento — só reacenda o desejo." : "Reacenda o clima com um detalhe novo e uma pergunta que ele queira responder."}\nNão use o nome dele nem placeholders como {nome}.\n${hints.length ? `Ideias/argumentos do dono (NÃO copie; reescreva com suas palavras e encaixe no que o papo estava falando): ${hints.join(" | ")}\n` : ""}${avoid.length ? `Mensagens suas recentes que NÃO pode repetir nem parafrasear: ${avoid.map((h) => h.slice(0, 120)).join(" | ")}\n` : ""}1 a 2 frases, tom de celular. NÃO diga "sumiu", "ainda está aí?", "oi de novo" nem nada genérico; não repita nenhuma mensagem sua anterior (veja o histórico). Sem preço e sem link na mensagem.`,
       history,
       "[Lead sumiu. Mensagem curta de reengajamento]",
       { botId: conv.botId ?? null, leadKey: conv.id, engine: "remarketing", budgetMs: 12_000 }
@@ -112,13 +113,28 @@ async function aiText(conv: any, hints: string[] = [], avoid: string[] = []): Pr
 }
 
 /** Gera a mensagem a partir do chat (1 retentativa se vier vazia ou repetida). Vazio = não enviar agora. */
+function stripPriceLeak(s: string): string {
+  return String(s || "")
+    .replace(/\bR\$\s*\d+[.,]?\d*/gi, "")
+    .replace(/\b\d+[.,]\d{2}\s*(reais|real)?\b/gi, "")
+    .replace(/\b(pix|pague|pagamento|plano)\b/gi, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
 async function composeText(conv: any, cfg: RemarketingCfg, n: number, name: string): Promise<string> {
   const hints = cfg.messages.length ? [cfg.messages[n % cfg.messages.length], cfg.messages[(n + 1) % cfg.messages.length]].filter((v, i, a) => a.indexOf(v) === i).map((m) => stripNamePlaceholders(m.replace(/\{nome\}/gi, ""))) : [];
   const recent = (conv.messages || []).filter((m: any) => m.role === "assistant").slice(0, 5).map((m: any) => String(m.content));
   for (let i = 0; i < 2; i++) {
-    const t = humanizeText(await aiText(conv, hints, recent), { leadName: name, maxChars: 180 });
+    let t = humanizeText(await aiText(conv, hints, recent), { leadName: name, maxChars: 180 });
+    t = stripPriceLeak(t || "");
     if (t && !repeatsRecent(t, recent)) return t;
   }
+  // fallback psicológico sem IA
+  const hours = Math.max(0, (Date.now() - lastActivity(conv)) / 3600000);
+  const tone = hours >= 48 ? "value" : hours >= 12 ? "tease" : "soft";
+  const pool = silenceCopy(tone as any, null).filter((x) => !repeatsRecent(x, recent));
+  if (pool.length) return pool[Math.floor(Math.random() * pool.length)];
   // IA sem resposta nova: o Cognitive HOT escreve a partir do contexto (calor/etapa) em vez de pular o envio
   const spec = conv.specialistKey || "hot";
   if (spec === "hot" || spec === "linkhot") {

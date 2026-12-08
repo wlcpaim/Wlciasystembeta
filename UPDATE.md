@@ -1,3 +1,10 @@
+# UPDATE — BUILD 49 RE (2026-12-08)
+
+Engenharia reversa:
+- Remarketing: não convida Pix no silêncio; strip preço; fallback silenceCopy.
+- Postprocess: strip admissão de IA/bot/personagem virtual.
+- Psych + vendas (builds anteriores) mantidos.
+
 # UPDATE — BUILD 48 PSYCH (2026-12-08)
 
 - Novo motor `sales-psychology.ts`: fase (hook→close), readiness 0–10, quando enviar mídia, soft tease VIP, silêncio.
