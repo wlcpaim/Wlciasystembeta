@@ -1,3 +1,8 @@
+# UPDATE — BUILD 43+ (2026-12-08)
+
+- Cognitive HOT: +726 contextos (total 1269 = 423 tópicos × 3). Novo `cog-contexts-d.ts` (conversa fluida, desejo, fantasia, roleplay, objeções, mídia, closes).
+- Removidas restrições duras de resposta (áudio, videochamada, encontro, endereço, rosto): respostas mais abertas e fluídas, redirecionando ao VIP sem recusa seca.
+
 # UPDATE — BUILD 43 (2026-12-07)
 
 - O JSON de auditoria agora inclui `historico_conversas` (todas as mensagens lead/bot de cada conversa do período) e `status_log`.
