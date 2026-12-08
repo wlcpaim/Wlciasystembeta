@@ -83,7 +83,7 @@ const MAX_ATTEMPTS = 6; // mais tentativas para cobrir keys + modelos free
 const POOL_TTL_MS = 30_000;
 const MAX_FAILURES_BEFORE_COOLDOWN = 2;
 const DEFAULT_BUDGET_MS = 40_000; // orçamento TOTAL de uma chamada (todas as keys/versões) — abaixo do watchdog do lead (120s)
-const MODELS_PER_KEY = 2; // versões tentadas por key numa chamada; o robô de saúde cuida das demais
+const MODELS_PER_KEY = 3; // versões tentadas por key numa chamada; o robô de saúde cuida das demais
 const PER_ATTEMPT_TIMEOUT_MS = 22_000; // 22s por tentativa → orçamento total ~2-3 min com fallbacks antes de cog
 
 function getHealth(key: string): KeyHealth {

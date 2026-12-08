@@ -1,3 +1,9 @@
+# UPDATE — BUILD 44 (2026-12-08)
+
+- Cognitive HOT: +1089 contextos explícitos (total 3510). Putaria progressiva sem censura.
+- Planos inteligentes: ao vivo+WhatsApp (~R$80), packs cuzinho/buceta/foto+vídeo, VIP 7/15/30/60 dias. Desconto só sob objeção/Pix anterior.
+- PIX continua só com pedido explícito. Gemini: +1 modelo por key no fallback (503/timeout).
+
 # UPDATE — BUILD 43++++ (2026-12-08)
 
 - BUG MÁXIMO: plano/PIX sem pedido — removido. `shouldCreatePix` só com compra explícita (ask_price, ready_to_buy, isBuySignal).
