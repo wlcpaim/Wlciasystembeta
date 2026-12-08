@@ -1,3 +1,8 @@
+# UPDATE — BUILD 55 FIX-ROUTES (2026-12-08)
+
+- Remove `src/app/(panel)` que conflitava com `src/app/(app)` (mesmo path /dashboard).
+- Build Cloudflare/OpenNext volta a compilar sem parallel pages.
+
 # UPDATE — BUILD 54 UI-SHARK (2026-12-08)
 
 - Novo layout profissional inspirado em painéis modernos (dark, cards, mobile bottom nav).
