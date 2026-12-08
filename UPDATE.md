@@ -1,3 +1,10 @@
+# UPDATE — BUILD 54 UI-SHARK (2026-12-08)
+
+- Novo layout profissional inspirado em painéis modernos (dark, cards, mobile bottom nav).
+- Rotas: /dashboard, /bots, /fluxos, /gateways, /mais + auditoria no mesmo shell.
+- Sidebar desktop + navegação inferior no mobile.
+- Home redireciona para o dashboard.
+
 # UPDATE — BUILD 53 PLAN-LADDER-1000 (2026-12-08)
 
 - Catálogo **1000 planos** em escada de valor (entrada → meio → premium/vitalício).
