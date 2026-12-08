@@ -1,3 +1,10 @@
+# UPDATE — BUILD 43+++ (2026-12-08)
+
+- URGENTE conversão: identidade SEMPRE humana. Removido "personagem virtual/IA" de cognitive-hot, hot-style, agents/hot, cognitive, precision-gate.
+- Precision gate agora REJEITA resposta que admite IA/bot/virtual quando o lead pergunta.
+- +1152 contextos (total 2421): identidade humana, videochamada/áudio/pack venda, closes, objeções, pontes de conversão.
+- Ofertas por serviço + low-ticket (build anterior) mantidas.
+
 # UPDATE — BUILD 43++ (2026-12-08)
 
 - Ofertas adaptativas por serviço: detecta videochamada, áudio, vídeo, foto, pack, personalizado e VIP; preços realistas a partir do low-ticket (ex.: videochamada ~3–6,5× o mínimo).

@@ -1,6 +1,6 @@
 /**
  * Filtro inteligente de contexto do Cognitive HOT.
- * 3 faixas de calor (frio/morno/quente) × 420+ tópicos = 1260+ contextos. Usado só como ÚLTIMA OPÇÃO (quando todas as APIs × chats falham).
+ * 3 faixas de calor (frio/morno/quente) × 800+ tópicos = 2400+ contextos. Usado só como ÚLTIMA OPÇÃO (quando todas as APIs × chats falham).
  * Casa a fala do lead (normalizada) com os tópicos, escolhe o mais específico, evita repetir o que o bot já disse e,
  * se a fala tiver dois assuntos, responde os dois. Módulo puro (sem banco).
  */
@@ -8,6 +8,7 @@ import { CTX_A } from "./cog-contexts-a";
 import { CTX_B } from "./cog-contexts-b";
 import { CTX_C } from "./cog-contexts-c";
 import { CTX_D } from "./cog-contexts-d";
+import { CTX_E } from "./cog-contexts-e";
 
 type Band = "cold" | "warm" | "hot";
 type Topic = { id: string; re: RegExp; cold: string[]; warm: string[]; hot: string[] };
@@ -18,7 +19,7 @@ let topics: Topic[] | null = null;
 function load(): Topic[] {
   if (topics) return topics;
   const out: Topic[] = [];
-  for (const raw of [CTX_A, CTX_B, CTX_C, CTX_D]) {
+  for (const raw of [CTX_A, CTX_B, CTX_C, CTX_D, CTX_E]) {
     for (const line of raw.split("\n")) {
       const f = line.trim().split("¦");
       if (f.length < 5) continue;

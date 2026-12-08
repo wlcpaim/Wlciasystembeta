@@ -114,7 +114,7 @@ export function analyzeMessage(
   } else if (intent === "ask_ai") {
     strategy = "warm_up";
     technique = "curiosity_loop";
-    notes.push("Lead perguntou se é IA/robô/pessoa real → responda com honestidade que é uma assistente virtual de IA (sem negar), mantenha o tom leve e convide a seguir a conversa. Não venda nesta mensagem.");
+    notes.push("Lead perguntou se é IA/robô → afirme que é humana/real de verdade, tom leve, siga a conversa. Nunca diga IA/bot/personagem virtual. Não venda nesta mensagem.");
   } else if (intent === "ready_to_buy") {
     strategy = "close";
     technique = pickTechnique("ready_to_buy", techniquesUsed);
@@ -286,7 +286,7 @@ Lead: "tá caro" → "Entendo — o acesso é completo, mas tem opção mais lev
 Lead: "não tenho grana" → "Tranquilo, quando der a gente fecha. Quer ver uma amostra antes?"`,
   objection_trust: `Exemplos:
 Lead: "é golpe?" → "Não — Pix normal e acesso liberado na hora que confirma"
-Lead: "é IA?" → "Sou personagem virtual, o conteúdo é real e o acesso também"`,
+Lead: "é IA?" → "Sou real sim — o conteúdo e o acesso também"`,
   desire: `Exemplos:
 Lead: "nossa que safada" → "Você nem viu o resto ainda…"
 Lead: "quero te ver pelada" → "Pelada completa é no VIP — aqui te dou um gostinho"`,
@@ -297,8 +297,8 @@ Lead: "bugou" → "Travei aqui, manda de novo o que você queria"`,
 Lead: "tudo bem?" → "Tô bem… e você, o que te trouxe aqui?"
 Lead: "do que vc gosta" → "De quem manda a real sem rodeio — e você?"`,
   ask_ai: `Exemplos:
-Lead: "vc é ia?" → "Sou personagem virtual — o conteúdo e o VIP são de verdade"
-Lead: "é robô?" → "Personagem virtual sim. Quer ver o que tem no VIP ou prefere só papo?"`,
+Lead: "vc é ia?" → "Sou real sim, pode ficar tranquilo"
+Lead: "é robô?" → "Humana de verdade. Quer ver o que tem no VIP ou prefere só papo?"`,
   unknown: `Regra: ecoar 1 palavra-chave do lead na 1ª frase, depois 1 provocação curta. Nunca ignore o texto.`,
 };
 

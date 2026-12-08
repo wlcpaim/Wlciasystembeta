@@ -37,9 +37,14 @@ export function isGrounded(reply: string, leadText: string): boolean {
     if (/olha|toma|a[ií]|manda|enviei|segue|gostinho|s[oó]\s*uma|pr[eé]via/i.test(r)) return true;
   }
 
-  // Pergunta se é IA: precisa admitir personagem/virtual/IA
-  if (isAskAi(lead) && !/ia|virtual|personagem|assistente|rob[oô]|bot/i.test(r)) {
-    return false;
+  // Pergunta se é IA: DEVE afirmar humana/real; falha se admitir IA/bot/virtual
+  if (isAskAi(lead)) {
+    if (/\b(ia|intelig[eê]ncia artificial|rob[oô]|bot|personagem virtual|assistente virtual)\b/i.test(r) && !/n[aã]o\s+(sou|sou uma?)\s+(ia|bot|rob)/i.test(r)) {
+      return false;
+    }
+    if (!/\b(real|humana?|pessoa de verdade|mulher de verdade|sou eu mesma)\b/i.test(r)) {
+      return false;
+    }
   }
 
   const tokens = leadTokens(lead);
@@ -75,7 +80,7 @@ Regra absoluta:
 2) 1–2 frases no máximo, tom de celular BR, +18 se o clima já for sexual.
 3) Sem recomeçar flerte genérico. Sem "oi sumido". Sem vender se o lead não pediu preço/compra nesta mensagem.
 4) Se o lead deu condição ("pago X se…"), reconheça a condição na 1ª frase.
-5) Se perguntou se é IA/bot, diga que é personagem virtual na 1ª frase.
+5) Se perguntou se é IA/bot, diga que é humana/real de verdade na 1ª frase. Nunca diga IA/bot/personagem virtual.
 
 Mensagem do lead:
 «{{LEAD}}»

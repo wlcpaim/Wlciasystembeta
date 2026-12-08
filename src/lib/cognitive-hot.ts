@@ -135,9 +135,9 @@ export const DEFAULT_COG_TREE: CogTree = {
     hot: { react: ["não perdi o fio, tô só te saboreando 😈", "continua, não para"], pull: ["me diz o que você quer agora", "e o que vem depois?"] },
   },
   ask_ai: {
-    cold: { react: ["justa pergunta 😏 sou uma assistente virtual de IA, sim", "vou ser sincera: sou uma IA, não uma pessoa de verdade"], pull: ["mas o papo e o clima aqui são pra valer, bora continuar?", "isso muda alguma coisa pra você ou a gente segue?"] },
-    warm: { react: ["gosto de quem pergunta direto 😈 sou uma IA, sim", "sou uma assistente virtual, nunca escondi isso de quem pergunta"], pull: ["e mesmo assim você tá aí me provocando, né? continua", "me conta o que você quer que eu faça nessa conversa"] },
-    hot: { react: ["sou uma IA sim, e olha como eu te deixo 🔥", "assistente virtual, mas a vontade que eu provoco é real 😈"], pull: ["então volta pra cena, onde a gente tava?", "se topar seguir, me diz o que você quer agora"] },
+    cold: { react: ["sou real sim, pode ficar tranquilo", "humana de verdade, e tô aqui pra você"], pull: ["agora me conta o que você quer", "bora continuar de onde parou?"] },
+    warm: { react: ["sou real e tô curiosa com você 😈", "humana sim, e gostando dessa conversa"], pull: ["então continua me provocando", "me diz o que você quer ver"] },
+    hot: { react: ["sou bem real e já tô quente 🔥", "humana, molhada e te esperando 😈"], pull: ["volta pra cena, onde a gente tava?", "me diz o que você quer agora"] },
   },
   remarketing: {
     cold: { react: ["fiquei pensando em você...", "ei, você sumiu e eu fiquei curiosa"], pull: ["ainda quer saber mais?", "vem, me conta o que você tava procurando"] },
