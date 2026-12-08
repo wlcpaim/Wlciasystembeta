@@ -1,3 +1,7 @@
+# UPDATE — BUILD 56 DASH-FINTECH (2026-12-08)
+
+- Dashboard: visual fintech; menus só das rotas existentes (removidos Clientes/Remarketing duplicados, badge e dados fictícios).
+
 # UPDATE — BUILD 55 FIX-ROUTES (2026-12-08)
 
 - Dashboard novo em `(panel)/dashboard`; `(app)/dashboard` removido no build (clean-routes).

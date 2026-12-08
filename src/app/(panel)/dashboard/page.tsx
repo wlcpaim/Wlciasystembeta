@@ -1,10 +1,17 @@
 import AppShell from "@/components/layout/AppShell";
+import Link from "next/link";
 
-const ACTIVITY = [
-  { title: "Novo Lead", detail: "Jean — Iniciou conversa", when: "2d", kind: "lead" },
-  { title: "Novo Lead", detail: "mailson — Iniciou conversa", when: "3d", kind: "lead" },
-  { title: "PIX Gerado", detail: "Jaison — Gerou PIX de R$ 10,92", when: "30/11", kind: "pix" },
-  { title: "Novo Lead", detail: "Leonardo David — Iniciou conversa", when: "6d", kind: "lead" },
+const METRICS = [
+  { label: "Total de Starts", value: "0", hint: "leads iniciaram conversa", icon: "◉" },
+  { label: "Ticket Médio", value: "R$ 0,00", hint: "por venda aprovada", icon: "◈" },
+  { label: "Taxa de Conversão", value: "0,00%", hint: "pagos sobre PIX gerados", icon: "↗" },
+];
+
+const SHORTCUTS = [
+  { href: "/bots", label: "Meus Robôs", desc: "Tokens, status e leads", icon: "🤖" },
+  { href: "/fluxos", label: "Meus Fluxos", desc: "Automações e conversão", icon: "⑂" },
+  { href: "/gateways", label: "Gateways", desc: "PIX, cartão e cripto", icon: "💳" },
+  { href: "/auditoria", label: "Auditoria", desc: "Diagnóstico do sistema", icon: "◎" },
 ];
 
 export default function DashboardPage() {
@@ -12,89 +19,37 @@ export default function DashboardPage() {
     <AppShell
       title="Dashboard"
       subtitle="Visão geral das vendas e atendimento"
-      actions={
-        <>
-          <button className="btn btn-ghost">Hoje</button>
-          <button className="btn btn-primary">Atualizar</button>
-        </>
-      }
+      actions={<Link href="/dashboard" className="btn btn-primary">Atualizar</Link>}
     >
-      <div className="grid-metrics" style={{ marginBottom: 16 }}>
-        <div className="card">
-          <div className="metric-label">Total Starts</div>
-          <div className="metric-value">0</div>
-          <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 6 }}>leads iniciaram conversa</div>
+      <section className="fin-hero">
+        <div>
+          <div className="fin-hero-label">Vendas aprovadas</div>
+          <div className="fin-hero-value">R$ 0,00</div>
+          <div className="fin-hero-sub">0 PIX pagos · 0 PIX gerados</div>
         </div>
-        <div className="card">
-          <div className="metric-label">Ticket Médio</div>
-          <div className="metric-value">R$ 0,00</div>
-          <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 6 }}>Vendas: R$ 0,00</div>
-        </div>
-        <div className="card">
-          <div className="metric-label">Vendas Aprovadas</div>
-          <div className="metric-value">R$ 0,00</div>
-          <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 6 }}>0% aprov.</div>
-        </div>
-        <div className="card">
-          <div className="metric-label">Taxa de Conversão</div>
-          <div className="metric-value">0.00%</div>
-          <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 6 }}>0 pagos de 0 PIX</div>
-        </div>
+        <span className="pill pill-online">● Sistema ativo</span>
+      </section>
+
+      <div className="grid-metrics" style={{ margin: "14px 0" }}>
+        {METRICS.map((m) => (
+          <div className="card fin-metric" key={m.label}>
+            <span className="fin-metric-icon" aria-hidden>{m.icon}</span>
+            <div className="metric-label">{m.label}</div>
+            <div className="metric-value">{m.value}</div>
+            <div className="fin-metric-hint">{m.hint}</div>
+          </div>
+        ))}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr)", gap: 14 }}>
-        <section className="card">
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
-            <div>
-              <div style={{ fontWeight: 700 }}>Log de Atividades</div>
-              <div style={{ fontSize: 12, color: "var(--text-dim)" }}>TEMPO REAL</div>
-            </div>
-            <span className="pill">AO VIVO</span>
-          </div>
-          {ACTIVITY.map((a, i) => (
-            <div className="activity-row" key={i}>
-              <div className="activity-icon">{a.kind === "pix" ? "◆" : "＋"}</div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 600, fontSize: 14 }}>{a.title}</div>
-                <div style={{ fontSize: 13, color: "var(--text-muted)" }}>{a.detail}</div>
-              </div>
-              <div style={{ fontSize: 12, color: "var(--text-dim)" }}>{a.when}</div>
-            </div>
-          ))}
-        </section>
-
-        <section className="card">
-          <div style={{ fontWeight: 700, marginBottom: 10 }}>Desempenho (7 dias)</div>
-          <div
-            style={{
-              height: 160,
-              borderRadius: 12,
-              background:
-                "linear-gradient(180deg, rgba(59,130,246,.15), transparent), repeating-linear-gradient(90deg, transparent, transparent 40px, rgba(255,255,255,.03) 40px, rgba(255,255,255,.03) 41px)",
-              border: "1px solid var(--border)",
-              display: "grid",
-              placeItems: "center",
-              color: "var(--text-dim)",
-              fontSize: 13,
-            }}
-          >
-            Receita · gráfico em tempo real
-          </div>
-          <div style={{ marginTop: 14, display: "grid", gap: 8 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
-              <span style={{ color: "var(--text-muted)" }}>PIX gerados</span>
-              <strong>0</strong>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
-              <span style={{ color: "var(--text-muted)" }}>PIX pagos</span>
-              <strong>0</strong>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
-              <span style={{ color: "var(--text-muted)" }}>Robôs online</span>
-              <strong>11 / 14</strong>
-            </div>
-          </div>
-        </section>
+      <div className="fin-section-title">Acesso rápido</div>
+      <div className="grid-metrics">
+        {SHORTCUTS.map((s) => (
+          <Link key={s.href} href={s.href} className="card card-hover fin-shortcut">
+            <span className="fin-metric-icon" aria-hidden>{s.icon}</span>
+            <div style={{ fontWeight: 700 }}>{s.label}</div>
+            <div className="fin-metric-hint">{s.desc}</div>
+          </Link>
+        ))}
       </div>
     </AppShell>
   );

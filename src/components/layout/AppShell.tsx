@@ -13,8 +13,7 @@ const PRIMARY = [
 
 const OPS = [
   { href: "/auditoria", label: "Auditoria", icon: "◎" },
-  { href: "/mais", label: "Clientes", icon: "👤", badge: "10" },
-  { href: "/mais", label: "Remarketing", icon: "↻" },
+  { href: "/mais", label: "Mais", icon: "⋮" },
 ];
 
 const BOTTOM = [
@@ -72,32 +71,14 @@ export default function AppShell({
             <Link
               key={item.label}
               href={item.href}
-              className={`sb-nav-item ${isActive(pathname, item.href) && item.label !== "Clientes" ? "active" : ""}`}
+              className={`sb-nav-item ${isActive(pathname, item.href) ? "active" : ""}`}
             >
               <span aria-hidden>{item.icon}</span>
               <span>{item.label}</span>
-              {item.badge ? <span className="badge">{item.badge}</span> : null}
             </Link>
           ))}
         </nav>
 
-        <div style={{ marginTop: "auto", padding: "10px" }}>
-          <div className="card" style={{ padding: 12 }}>
-            <div style={{ fontSize: 12, color: "var(--text-dim)" }}>Créditos / meta</div>
-            <div style={{ fontWeight: 700, marginTop: 4 }}>R$ 301,53 / 10k</div>
-            <div
-              style={{
-                marginTop: 8,
-                height: 6,
-                borderRadius: 99,
-                background: "#1a2230",
-                overflow: "hidden",
-              }}
-            >
-              <div style={{ width: "3%", height: "100%", background: "linear-gradient(90deg,#22c55e,#3b82f6)" }} />
-            </div>
-          </div>
-        </div>
       </aside>
 
       <div className="sb-main">
