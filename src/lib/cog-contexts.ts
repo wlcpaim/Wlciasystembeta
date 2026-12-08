@@ -66,34 +66,46 @@ export function matchContext(leadText: string, heat: number, recentBot: string[]
   const t = normalizeLead(leadText);
   if (!t) return null;
   const band = bandOf(heat);
+  const leadQ = /[?？]/.test(leadText) || /^(o que|oque|por que|porque|qual|quando|onde|como|quem|quanto|sera|será|topa|quer|pode)\b/i.test(t);
   const hits: { t: Topic; score: number }[] = [];
   for (const tp of load()) {
     const m = tp.re.exec(t);
     if (!m || !m[0]) continue;
-    hits.push({ t: tp, score: m[0].length + (m.index === 0 ? 1 : 0) });
+    // prioriza match mais específico e no início
+    let score = m[0].length * 2 + (m.index === 0 ? 3 : 0);
+    // penaliza tópicos genéricos de variação em massa (put_N / x_N / y_N)
+    if (/^(put_|x_|y_|z_|var_conv_)/.test(tp.id)) score -= 5;
+    hits.push({ t: tp, score });
   }
   if (!hits.length) return null;
   hits.sort((a, b) => b.score - a.score);
 
-  const fresh = (tp: Topic): string | null => {
-    const pool = tp[band].filter((r) => !recentBot.some((b) => similar(b, r)));
-    return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+  const pickFrom = (tp: Topic): string | null => {
+    let pool = tp[band].filter((r) => !recentBot.some((b) => similar(b, r)));
+    if (!pool.length) pool = tp[band];
+    if (!pool.length) return null;
+    // Lead perguntou → prefere afirmação
+    if (leadQ) {
+      const statements = pool.filter((r) => !/[?？]\s*$/.test(r.trim()));
+      if (statements.length) pool = statements;
+    }
+    return pool[Math.floor(Math.random() * pool.length)];
   };
 
   let first: string | null = null;
   let firstIdx = -1;
   for (let i = 0; i < hits.length; i++) {
-    const r = fresh(hits[i].t);
+    const r = pickFrom(hits[i].t);
     if (r) { first = r; firstIdx = i; break; }
   }
   if (!first) return null;
 
-  // duas coisas na mesma fala ("tá sozinha? gosta de fuder?"): responde as duas, em frase curta
-  if (!/\?\s*$/.test(first)) {
+  // duas coisas na mesma fala: só combina se nenhuma for pergunta solta
+  if (!/[?？]\s*$/.test(first) && !leadQ) {
     for (let i = firstIdx + 1; i < hits.length; i++) {
-      if (hits[i].t.id === hits[firstIdx].t.id || hits[i].score < 4) continue;
-      const r = fresh(hits[i].t);
-      if (r && !similar(first, r) && first.length + r.length <= 190) return `${first}. ${r}`;
+      if (hits[i].t.id === hits[firstIdx].t.id || hits[i].score < 6) continue;
+      const r = pickFrom(hits[i].t);
+      if (r && !/[?？]\s*$/.test(r) && !similar(first, r) && first.length + r.length <= 180) return `${first}. ${r}`;
     }
   }
   return first;

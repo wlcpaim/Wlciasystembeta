@@ -344,21 +344,30 @@ type PickCtx = { leadText?: string; heat?: number; intent?: string };
 const stems = (t: string) =>
   new Set((t.toLowerCase().match(/[a-zà-ú]{4,}/g) || []).map((w) => w.slice(0, 5)));
 
-/** Escolha por pontuação de contexto (sem sorteio): não repete, ancora no que o lead disse, ajusta ao calor e ao tamanho. */
+const isQuestion = (s: string) => /[?？]\s*$/.test(String(s || "").trim()) || /^(o que|oque|por que|porque|qual|quando|onde|como|quem|quanto|será|sera|topa|quer|pode)\b/i.test(String(s || "").trim());
+const leadIsQuestion = (s: string) => isQuestion(s) || /[?？]/.test(s);
+
+/** Escolha por pontuação: ancora no lead, evita pergunta em cima de pergunta, ajusta ao calor. */
 function pickBest(pool: string[], recent: string[], ctx: PickCtx = {}): string {
   if (!pool.length) return "";
   const lead = ctx.leadText || "";
   const leadStems = stems(lead);
   const heat = ctx.heat ?? 0;
+  const leadQ = leadIsQuestion(lead);
   let best = pool[0], bestScore = -Infinity;
   for (const l of pool) {
     let sc = 0;
     if (repeatsRecent(l, recent, 0.6)) sc -= 100;
-    for (const w of stems(l)) if (leadStems.has(w)) sc += 3;
+    for (const w of stems(l)) if (leadStems.has(w)) sc += 4;
     if (lead.length > 0 && lead.length < 25) sc -= l.length / 100;
-    if (heat > 6 && /agora|pix|vontade|quente|duro|molhad|fundo/i.test(l)) sc += 1;
-    if (heat <= 3 && /me conta|curios|quer saber|conhecer/i.test(l)) sc += 1;
-    sc += (hash32(`${lead}|${ctx.intent || ""}|${l}`) % 1000) / 10000; // desempate estável
+    if (heat > 6 && /agora|vontade|quente|duro|molhad|fundo|goz|foder|fud|pau|buceta/i.test(l)) sc += 2;
+    if (heat <= 3 && /me conta|curios|conhecer/i.test(l) && !leadQ) sc += 1;
+    // Lead perguntou → prioriza RESPOSTA (afirmação), penaliza contra-pergunta
+    if (leadQ && isQuestion(l)) sc -= 8;
+    if (leadQ && !isQuestion(l)) sc += 5;
+    // Lead não perguntou e já está quente → evita interrogação genérica
+    if (!leadQ && heat >= 6 && isQuestion(l) && /o que você|me (diz|conta)|quer que/i.test(l)) sc -= 4;
+    sc += (hash32(`${lead}|${ctx.intent || ""}|${l}`) % 1000) / 10000;
     if (sc > bestScore) { bestScore = sc; best = l; }
   }
   return best;
@@ -507,34 +516,44 @@ export function cognitiveHotCompose(input: CogInput, custom?: CogTree | null): s
 
   const ctx: PickCtx = { leadText: input.leadText || "", heat: input.heat, intent };
   const pickFresh = (pool: string[], rec: string[]) => pickBest(pool, rec, ctx);
-  // Filtro inteligente: 540+ contextos (tópico × calor). Resposta completa; no fechamento só acrescenta o fecho de venda.
-  const ctxHit = matchContext(input.leadText || "", input.heat, recent);
+  const leadText = input.leadText || "";
+  const leadQ = leadIsQuestion(leadText);
+  // Filtro inteligente de contextos: resposta alinhada; se lead perguntou, não empilha outra pergunta.
+  const ctxHit = matchContext(leadText, input.heat, recent);
   if (ctxHit) {
     let out = ctxHit;
-    if (input.mustSell) {
+    if (leadQ && isQuestion(out)) {
+      out = out.replace(/[?？]+\s*$/, "").replace(/\s+$/, "") || out;
+    }
+    if (input.mustSell && !leadQ) {
       const pool = [...(branch.close || []), ...(CLOSERS[input.technique || ""] || []), ...CLOSERS.default];
       const closer = pickFresh(pool, recent);
-      if (closer && (out + closer).length <= 220) { const base = out.replace(/[.!?…]*$/, ""); out = `${base}${/[\u{1F300}-\u{1FAFF}]$/u.test(base) ? " " : "... "}${closer}`; }
+      if (closer && !isQuestion(closer) && (out + closer).length <= 220) {
+        const base = out.replace(/[.!?…]*$/, "");
+        out = `${base}${/[\u{1F300}-\u{1FAFF}]$/u.test(base) ? " " : "... "}${closer}`;
+      }
     }
-    return casualize(humanizeText(out, { leadName: input.leadName, maxChars: 230 }), input.leadText || "");
+    return casualize(humanizeText(out, { leadName: input.leadName, maxChars: 230 }), leadText);
   }
-  const anchored = reactFromLead(input.leadText || "", recent, input.heat);
+  const anchored = reactFromLead(leadText, recent, input.heat);
   const react = anchored || pickFresh(branch.react, recent);
-  let tail: string;
+  let tail = "";
   if (input.mustSell) {
     const pool = [...(branch.close || []), ...(CLOSERS[input.technique || ""] || []), ...CLOSERS.default];
     tail = pickFresh(pool, recent);
-  } else {
-    tail = pickFresh(branch.pull, recent);
+  } else if (!leadQ && !isQuestion(react || "")) {
+    // Só puxa cena se o lead NÃO perguntou e a reação já não é pergunta
+    const pullPool = (branch.pull || []).filter((p) => !leadQ || !isQuestion(p));
+    tail = pickFresh(pullPool.length ? pullPool : branch.pull, recent);
+    if (isQuestion(react || "") && isQuestion(tail)) tail = "";
   }
-  // Se já ancorou no lead, evita pull genérico que ignora o que ele disse
-  if (anchored && tail && /lá dentro|me conta o que|o que você quer saber|hora certa de aparecer/i.test(tail)) {
-    tail = pickFresh([
-      "me diz com detalhe",
-      "continua, tô ouvindo",
-      "fala mais que eu gosto",
-    ], recent);
+  // Ancorado: evita pull genérico que foge do assunto
+  if (anchored && tail && /lá dentro|me conta o que|o que você quer saber|hora certa de aparecer|me diz com detalhe/i.test(tail)) {
+    tail = leadQ ? "" : pickFresh(["continua, tô ouvindo", "fala mais que eu gosto", "tô no mesmo clima que você"], recent);
   }
-  const text = [react, tail].filter(Boolean).join(react && /[.!?…😏😈🔥]$/.test(react) ? " " : "... ");
-  return casualize(humanizeText(text, { leadName: input.leadName, maxChars: 230 }), input.leadText || "");
+  // Nunca: resposta = pergunta + pergunta
+  if (isQuestion(react || "") && isQuestion(tail)) tail = "";
+  if (leadQ && isQuestion(tail)) tail = "";
+  const text = [react, tail].filter(Boolean).join(react && /[.!?…😏😈🔥]$/.test(react || "") ? " " : "... ");
+  return casualize(humanizeText(text, { leadName: input.leadName, maxChars: 230 }), leadText);
 }

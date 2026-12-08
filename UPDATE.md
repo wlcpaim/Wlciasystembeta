@@ -1,3 +1,9 @@
+# UPDATE — BUILD 44+++ ALIGN HOT (2026-12-08)
+
+- Cognitive HOT alinhado: se o lead pergunta, responde com afirmação (não devolve pergunta).
+- pickBest penaliza contra-pergunta; compose não empilha pull interrogativo em cima de pergunta.
+- matchContext prioriza tópicos específicos e respostas afirmativas; reduz genéricos put_/x_/y_.
+
 # UPDATE — BUILD 44++ MVP PLANOS (2026-12-08)
 
 - Catálogo MVP `plan-catalog.ts`: **103 planos** (packs, vídeos, ao vivo+zap, VIP 7/15/30/60, personalizados) com tags de contexto.
