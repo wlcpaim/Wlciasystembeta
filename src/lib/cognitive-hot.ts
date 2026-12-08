@@ -7,6 +7,7 @@
  * O conteúdo da árvore é editável no painel (Fluxo → Árvore Cognitive HOT); o padrão abaixo é só a base provocante.
  */
 import { humanizeText, repeatsRecent } from "./humanize";
+import { matchContext } from "./cog-contexts";
 import { isMediaAsk, isContentAsk, isAccessAsk, isGreeting, isComplaint } from "./intent";
 
 export type CogBand = "cold" | "warm" | "hot";
@@ -506,6 +507,17 @@ export function cognitiveHotCompose(input: CogInput, custom?: CogTree | null): s
 
   const ctx: PickCtx = { leadText: input.leadText || "", heat: input.heat, intent };
   const pickFresh = (pool: string[], rec: string[]) => pickBest(pool, rec, ctx);
+  // Filtro inteligente: 540+ contextos (tópico × calor). Resposta completa; no fechamento só acrescenta o fecho de venda.
+  const ctxHit = matchContext(input.leadText || "", input.heat, recent);
+  if (ctxHit) {
+    let out = ctxHit;
+    if (input.mustSell) {
+      const pool = [...(branch.close || []), ...(CLOSERS[input.technique || ""] || []), ...CLOSERS.default];
+      const closer = pickFresh(pool, recent);
+      if (closer && (out + closer).length <= 220) { const base = out.replace(/[.!?…]*$/, ""); out = `${base}${/[\u{1F300}-\u{1FAFF}]$/u.test(base) ? " " : "... "}${closer}`; }
+    }
+    return casualize(humanizeText(out, { leadName: input.leadName, maxChars: 230 }), input.leadText || "");
+  }
   const anchored = reactFromLead(input.leadText || "", recent, input.heat);
   const react = anchored || pickFresh(branch.react, recent);
   let tail: string;

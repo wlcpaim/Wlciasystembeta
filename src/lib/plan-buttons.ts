@@ -2,6 +2,7 @@
  * Botões de plano configuráveis (label, preço, cor) + montagem das mensagens PIX em bloco.
  */
 import { prisma } from "./db";
+import { traceOne } from "./trace";
 import { createPaymentForLead, getPendingPayment, normalizePixCode } from "./payment";
 import { makePixParts } from "./pix-copy";
 import { registryFunnel } from "./registry";
@@ -141,6 +142,7 @@ export async function processCallback(
 
   if (data.startsWith("paid:")) {
     const pay = await prisma.payment.findUnique({ where: { id: data.slice(5) } });
+    await traceOne({ leadId: pay?.conversationId ?? null, botId: opts.botId, engine: "pix", step: "conferiu_pagamento", detail: `status=${pay?.status ?? "não encontrado"}`, data: { pagamento: data.slice(5), status: pay?.status ?? null } });
     if (pay?.status === "paid") return answer("Pagamento confirmado ✅ Seu acesso foi liberado.", true);
     if (pay?.status === "expired") return answer("Esse Pix expirou. Peça um novo plano.", true);
     return answer("Ainda não identifiquei o pagamento. Assim que confirmar, libero seu acesso automaticamente.", true);
@@ -152,7 +154,13 @@ export async function processCallback(
       where: { telegramUserId: String(cb.from.id), chatId: String(chatId), botId: opts.botId },
     });
     if (!conv) return call("sendMessage", { chat_id: chatId, text: "Me manda um /start pra começar 🙂" });
+    const tClick = Date.now();
     const res = await createPixForPlanButton(conv.id, data.slice(5));
+    await traceOne({
+      leadId: conv.id, botId: opts.botId, engine: "plans", step: "clique", ok: res.ok, ms: Date.now() - tClick,
+      detail: res.ok ? "plano escolhido, Pix gerado" : `falhou: ${String((res as any).error || "").slice(0, 200)}`,
+      data: { botao: data.slice(5), erro: res.ok ? null : String((res as any).error || ""), pagamento: res.ok ? res.paymentId : null },
+    });
     if (!res.ok) {
       return call("sendMessage", { chat_id: chatId, text: "Não consegui gerar o Pix agora. Tenta escolher o plano de novo em instantes?" });
     }
@@ -161,6 +169,7 @@ export async function processCallback(
     await new Promise((r) => setTimeout(r, 1800 + Math.random() * 1700));
     await sendPixBlock(call, chatId, res.intro, res.pixCode, res.paymentId);
     await prisma.message.create({ data: { conversationId: conv.id, role: "assistant", content: `${res.intro}\n\n${res.pixCode}` } });
+    await traceOne({ leadId: conv.id, botId: opts.botId, engine: "send", step: "pix_bloco", detail: "bloco Pix enviado após clique no plano", data: { texto: res.intro, pagamento: res.paymentId } });
     return;
   }
   await answer();

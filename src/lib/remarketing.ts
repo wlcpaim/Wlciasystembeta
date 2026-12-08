@@ -7,6 +7,7 @@ import { prisma, getSetting, setSetting } from "./db";
 import { activeScope, scopeName } from "./scope";
 import { getBotById, getPrimaryBotToken, listActiveBots } from "./bots";
 import { systemLog } from "./system-log";
+import { traceOne } from "./trace";
 import { HOT_STYLE } from "./hot-style";
 import { ensureSchemaOnce, isSchemaError } from "./ensure-schema";
 import { setLeadBlocked } from "./conversation";
@@ -267,7 +268,7 @@ export async function runRemarketing(opts?: { maxSends?: number; budgetMs?: numb
       if (!token) { await giveBack(); note(`sem token do robô ${conv.botId || "principal"}`); continue; }
       const name = conv.displayName || conv.firstName || "";
       const text = await composeText(conv, cfg, n, name);
-      if (!text) { await giveBack(); run.failed++; note("IA não gerou mensagem nova; tenta no próximo ciclo"); continue; }
+      if (!text) { await giveBack(); run.failed++; note("IA não gerou mensagem nova; tenta no próximo ciclo"); await traceOne({ leadId: conv.id, botId: conv.botId ?? null, engine: "remarketing", step: "sem_texto", ok: false, detail: "IA não gerou mensagem nova", data: { envio_n: n + 1 } }); continue; }
       // ritmo humano: "digitando…" antes de enviar (curto, respeitando o orçamento do ciclo)
       const left = budgetMs - (Date.now() - t0);
       if (left > 12_000) {
@@ -286,11 +287,17 @@ export async function runRemarketing(opts?: { maxSends?: number; budgetMs?: numb
           await giveBack();
           run.failed++;
           note(`envio: ${msg}`);
+          await traceOne({ leadId: conv.id, botId: conv.botId ?? null, engine: "remarketing", step: "envio_falhou", ok: false, detail: msg.slice(0, 300), data: { envio_n: n + 1, texto: text } });
           if (/too many requests|retry after/i.test(msg)) break; // limite do Telegram: espera o próximo ciclo
         }
         continue;
       }
       run.sent++;
+      await traceOne({
+        leadId: conv.id, botId: conv.botId ?? null, engine: "remarketing", step: "enviado", ms: Date.now() - t0,
+        detail: `follow-up ${n + 1} "${text.slice(0, 50)}"`,
+        data: { envio_n: n + 1, texto: text, programado_para: new Date(scheduled).toISOString(), atraso_ms: Date.now() - scheduled, inativo_min: Math.round((now - lastActivity(conv)) / 60000) },
+      });
       await prisma.conversation.update({ where: { id: conv.id }, data: { lastRemarketingAt: new Date() } }).catch(() => {});
       await prisma.message.create({ data: { conversationId: conv.id, role: "assistant", content: text } }).catch(() => {});
       const mid = res?.result?.message_id;

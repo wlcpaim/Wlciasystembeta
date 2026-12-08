@@ -9,6 +9,7 @@ import { getBotToken } from "./telegram";
 import { withLeadLock } from "./lead-lock";
 import { systemLog } from "./system-log";
 import { sleep, rand } from "./delivery";
+import { traceOne, traceMany, type TraceEv } from "./trace";
 
 const PREFIX = "startdelay:";
 const MAX_AGE_MS = 15 * 60_000; // descarta se passar de 15 min
@@ -101,15 +102,31 @@ async function sendGreeting(job: StartDelayJob): Promise<void> {
   const parts = job.text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean);
   if (!parts.length) return;
 
-  // Só agora: typing curto e natural (pessoa que viu a notificação e digitou a saudação)
-  for (let i = 0; i < parts.length; i++) {
-    if (i > 0) await sleep(rand(500, 1400));
-    await typeFor(token, job.chatId, startTypingMs(parts[i].length));
-    await tgApi(token, "sendMessage", {
-      chat_id: job.chatId,
-      text: parts[i],
-      disable_web_page_preview: true,
-    });
+  const ev: TraceEv[] = [];
+  try {
+    // Só agora: typing curto e natural (pessoa que viu a notificação e digitou a saudação)
+    for (let i = 0; i < parts.length; i++) {
+      let pause = 0;
+      if (i > 0) { pause = rand(500, 1400); await sleep(pause); }
+      const tp = startTypingMs(parts[i].length);
+      await typeFor(token, job.chatId, tp);
+      const ts = Date.now();
+      await tgApi(token, "sendMessage", {
+        chat_id: job.chatId,
+        text: parts[i],
+        disable_web_page_preview: true,
+      });
+      ev.push({
+        at: Date.now(), leadId: job.conversationId, botId: job.botId, engine: "send", step: "balao", ms: Date.now() - ts,
+        detail: `saudação ${i + 1}/${parts.length} "${parts[i].slice(0, 50)}"`,
+        data: { origem: "start-delay", indice: i + 1, total: parts.length, chars: parts[i].length, texto: parts[i], digitando_ms: tp, pausa_antes_ms: Math.round(pause) },
+      });
+    }
+  } catch (e) {
+    ev.push({ at: Date.now(), leadId: job.conversationId, botId: job.botId, engine: "send", step: "erro_envio", ok: false, detail: (e instanceof Error ? e.message : String(e)).slice(0, 300), data: { origem: "start-delay", texto: job.text } });
+    throw e;
+  } finally {
+    await traceMany(ev);
   }
 }
 
@@ -150,7 +167,11 @@ export async function processStartDelays(budgetMs = 25_000): Promise<StartDelayR
     const later = await prisma.message.count({
       where: { conversationId: job.conversationId, role: "assistant", createdAt: { gt: new Date(job.createdAt + 1500) } },
     }).catch(() => 0);
-    if (later > 0) { out.dropped++; continue; }
+    if (later > 0) {
+      out.dropped++;
+      await traceOne({ leadId: job.conversationId, botId: job.botId, engine: "start", step: "saudacao_descartada", detail: "o bot já respondeu depois do /start; saudação atrasada não enviada", data: { texto: job.text } });
+      continue;
+    }
 
     out.processed++;
     try {
@@ -160,11 +181,17 @@ export async function processStartDelays(budgetMs = 25_000): Promise<StartDelayR
       });
       await prisma.setting.delete({ where: { key: row.key } }).catch(() => {});
       out.ok++;
+      await traceOne({
+        leadId: job.conversationId, botId: job.botId, engine: "start", step: "saudacao_enviada", ms: Date.now() - job.createdAt,
+        detail: `saudação entregue ${Math.round((Date.now() - job.createdAt) / 1000)}s após o /start (planejado ${Math.round((job.sendAt - job.createdAt) / 1000)}s)`,
+        data: { planejado_ms: job.sendAt - job.createdAt, real_ms: Date.now() - job.createdAt, atraso_do_cron_ms: now - job.sendAt, texto: job.text },
+      });
       await systemLog("info", "start-delay", `sent after ${Math.round((now - job.createdAt) / 1000)}s`, {
         lead: `${job.botId || "primary"}:${job.chatId}`,
       }).catch(() => {});
     } catch (e) {
       out.failed++;
+      await traceOne({ leadId: job.conversationId, botId: job.botId, engine: "start", step: "saudacao_erro", ok: false, detail: (e instanceof Error ? e.message : String(e)).slice(0, 300), data: { idade_ms: Date.now() - job.createdAt, texto: job.text } });
       await prisma.setting.upsert({ where: { key: row.key }, create: { key: row.key, value: row.value }, update: { value: row.value } }).catch(() => {});
       await systemLog("error", "start-delay.send", e instanceof Error ? e.message : String(e), {
         lead: job.chatId,

@@ -1,3 +1,19 @@
+# UPDATE — BUILD 41 LOG DE AUDITORIA COMPLETO (2026-12-07)
+
+- Cada passo depois do /start é gravado em `EngineTrace` (coluna nova `data` com texto/decisões completos, hora real de cada etapa). Motores: webhook, start, ia (API×chat), cognitive, funnel, media, precision, realctx, humanize, context, pix, plans, send (leitura, digitação, cada balão, mídia), remarketing, retry.
+- Baixar o JSON: painel `/auditoria` (botão **Baixar JSON**) ou `GET /api/trace?format=json&download=1[&hours=24][&lead=<id>][&bot=<id|main>][&since=<ISO>]`.
+- O JSON traz: `diagnostico` (problemas + sugestão), `sessoes_resumo` (1 linha por /start), `motores`, `apis_x_chats`, `leads → sessoes → turnos → eventos` passo a passo.
+- Diagnósticos automáticos: start_delay_fora, start_sem_saudacao, latencia_alta, turno_sem_resposta, humanize_repetida/sem_ancora, contexto_final_falhou, balao_longo, envio_falhou, pix_falhou, midia_pedida_nao_enviada, api_instavel, api_lenta, cog_muito_usado, muitas_reescritas.
+- Rodada de testes: `Zerar log` no painel (ou `DELETE /api/trace`) → rodar os 4 leads com 10+ /start → baixar o JSON → enviar para ajuste.
+- Lógica pura em `src/lib/audit-analysis.ts`; limites ajustáveis em `LIMITS`. Auditoria nunca derruba o atendimento (erros engolidos). Retenção 7 dias.
+
+# UPDATE — BUILD 40 COGNITIVE HOT 543 CONTEXTOS + ÚLTIMA OPÇÃO (2026-12-07)
+
+- Funil da resposta: TODAS as APIs × TODOS os 4 chats (7×4, `exhaustive`) → precisão → contexto real → só então Cognitive HOT. Orçamento 50s (limite do webhook do Telegram), 9s por tentativa; 429/quota passam na hora para a próxima.
+- Cognitive HOT nunca mais assume o turno antes da IA (`COG_ONLY_LAST_RESORT`); removido o pulo antecipado do BUILD 39.
+- Filtro inteligente `cog-contexts*.ts`: 181 tópicos × 3 faixas de calor = 543 contextos (conversa/pessoal, flerte +18, vendas/objeções/suporte). Normaliza o texto (acento, letras repetidas), escolhe o tópico mais específico, evita repetir o que o bot já disse, responde dois assuntos na mesma fala e no fechamento acrescenta o fecho de venda. Sem preço/link nas respostas.
+- Sem tópico casado, segue a árvore antiga do painel.
+
 # UPDATE — BUILD 39 OTIMIZAÇÃO (2026-12-07)
 
 - Resposta do lead não espera mais 40s com as APIs fora: se nenhuma API está disponível, o Cognitive HOT responde direto; com cog ligado o orçamento da IA caiu para 20s (antes 40s).

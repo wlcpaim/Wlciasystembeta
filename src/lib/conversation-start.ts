@@ -11,6 +11,8 @@ import { getFlowMode, DEFAULT_FLOW_MODE } from "./flow-mode";
 import { registryFunnel } from "./registry";
 import { systemLog } from "./system-log";
 import { appendMessage } from "./conversation-repo";
+import { newTracer } from "./trace";
+import { apiIdAt } from "./ai-models";
 import type { ReplyResult } from "./conversation-types";
 
 function pick<T>(arr: T[]): T {
@@ -90,9 +92,20 @@ export async function processStartMessage(opts: {
   const isNewLead = !conv.messages || conv.messages.length === 0;
   await appendMessage(conv.id, "user", "/start");
   // Identificador do /start + API menos recente (atômico); a conversa usa essa API primeiro
+  const tLease = Date.now();
   const lease = await assignStartKey(conv.id, conv.botId ?? null);
   if (lease) await systemLog("info", "start.api", `${lease.startId} → API ${lease.api}`, { lead: conv.id }).catch(() => {});
   if (isNewLead) await registryFunnel("lead", conv);
+  const T = newTracer({ leadId: conv.id, botId: conv.botId ?? null, startId: lease?.startId ?? null });
+  T.add("start", "conversa", {
+    detail: `${isNewLead ? "lead novo" : "lead que voltou"} especialista=${specialistKey} genero=${gender}`,
+    data: { lead_novo: isNewLead, especialista: specialistKey, genero: gender, persona: persona.name, nome: displayName || null, mensagens_anteriores: conv.messages?.length ?? 0 },
+  });
+  T.add("start", "api_reservada", {
+    ok: !!lease, ms: Date.now() - tLease, apiId: lease ? apiIdAt(lease.api - 1) : null,
+    detail: lease ? `${lease.startId} → ${apiIdAt(lease.api - 1)}` : "nenhuma API reservada (todas fora?)",
+    data: { startId: lease?.startId ?? null, api: lease?.api ?? null },
+  });
 
   const startFlow =
     specialistKey === "hot" || specialistKey === "linkhot"
@@ -100,11 +113,20 @@ export async function processStartMessage(opts: {
       : DEFAULT_FLOW_MODE;
   const baseStart = buildStartReply(specialistKey, displayName, gender, persona.name);
   let startText = baseStart;
+  let startOrigin = "estatica";
+  let aiTried = false;
+  const tText = Date.now();
   // AI no /start só em 8% (evita queimar cota free na recepção; estática é instantânea e humana)
   if (!startFlow.cogFirst && (specialistKey === "hot" || specialistKey === "linkhot") && Math.random() < 0.08) {
+    aiTried = true;
     const ai = await aiStartReply(specialistKey, persona, conv, displayName);
-    if (ai && ai.length >= 12 && !repeatsRecent(ai, [baseStart], 0.75)) startText = ai;
+    if (ai && ai.length >= 12 && !repeatsRecent(ai, [baseStart], 0.75)) { startText = ai; startOrigin = "ia"; }
   }
+  T.add("start", "texto", {
+    ms: Date.now() - tText,
+    detail: `origem=${startOrigin} "${startText.slice(0, 50)}"`,
+    data: { origem: startOrigin, ia_tentada: aiTried, texto: startText, texto_estatico_base: baseStart, flow_cog_primeiro: !!startFlow.cogFirst },
+  });
 
   await appendMessage(conv.id, "assistant", startText);
 
@@ -122,6 +144,7 @@ export async function processStartMessage(opts: {
     },
   });
 
+  await T.flush();
   return {
     text: startText,
     heatLevel: 1,

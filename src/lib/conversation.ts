@@ -3,7 +3,7 @@
  * Persistência: conversation-repo | Recepção: conversation-start | Contratos: conversation-types
  */
 import { prisma } from "./db";
-import { generateWithPersona, aiAvailable } from "./gemini";
+import { generateWithPersona } from "./gemini";
 import { getPersona, getActiveSpecialistKey, SpecialistKey } from "./agents";
 import { pickMedia, countMedia } from "./media";
 import { detectMediaAsk, isComplaint as detectComplaint, isPriceAsk, isVipMention, isAskAi, isBuySignal, isResendAsk, isPaidClaim, DIRECT_QUESTION_INTENTS } from "./intent";
@@ -29,7 +29,7 @@ import { createPaymentForLead, getPendingPayment, normalizePixCode } from "./pay
 import { makePixParts } from "./pix-copy";
 import { registryFunnel, warnRegistry } from "./registry";
 import { systemLog } from "./system-log";
-import { traceMany, type TraceEv } from "./trace";
+import { newTracer } from "./trace";
 import { getSalesCfg } from "./sales";
 import { listActivePlanButtons, buildPlansIntro, type PlanView } from "./plan-buttons";
 import { getSentMediaIds } from "./delivery";
@@ -398,7 +398,10 @@ Não repita estrutura nem frases.
   const isHotSpec = specialistKey === "hot" || specialistKey === "linkhot";
   const flowMode = isHotSpec ? await getFlowMode(conv.botId) : DEFAULT_FLOW_MODE;
   const sessionUserTurns = sessionMessages.filter((m) => m.role === "user").length + 1;
+  // Cognitive HOT = ÚLTIMA opção: só entra depois que TODAS as APIs × chats (7×4), precisão e contexto falharem.
+  const COG_ONLY_LAST_RESORT = true;
   const cogOwnsTurn =
+    !COG_ONLY_LAST_RESORT &&
     isHotSpec &&
     flowMode.cogFirst &&
     sessionUserTurns <= COG_FIRST_MAX_TURNS &&
@@ -421,27 +424,34 @@ Não repita estrutura nem frases.
     }
   };
 
-  const tr: TraceEv[] = [];
-  const trBase = { leadId: conv.id, botId: conv.botId ?? null };
+  const T = newTracer({ leadId: conv.id, botId: conv.botId ?? null });
   const snip = (t: string, n = 70) => String(t || "").replace(/\s+/g, " ").slice(0, n);
-  tr.push({ ...trBase, engine: "funnel", step: funnel.phase, detail: `turno=${sessionUserTurns} intent=${cog.intent} heat=${newHeat} stage=${newStage} amostra=${funnel.sendSample} oferta=${funnel.forceOffer} cogDono=${cogOwnsTurn} lead="${snip(params.text)}"` });
+  T.add("cognitive", "analise", {
+    detail: `intent=${cog.intent} estrategia=${cog.strategy} tecnica=${cog.technique} calor ${conv.heatLevel}→${newHeat}`,
+    data: {
+      lead_texto: params.text, intent: cog.intent, estrategia: cog.strategy, tecnica: cog.technique, heat_antes: conv.heatLevel, heat_depois: newHeat,
+      heat_delta: cog.heatDelta, stage_antes: conv.stage, stage_depois: newStage, intencao_compra: cog.purchaseIntent, deve_vender: cog.mustSell,
+      pediu_midia: !!cog.askedMedia, reclamacao: isComplaint, especialista: specialistKey, turno_sessao: sessionUserTurns, flow_cog_primeiro: !!flowMode.cogFirst, flow_cog_conectado: !!flowMode.cogConnected,
+    },
+  });
+  T.add("funnel", funnel.phase, { detail: `turno=${sessionUserTurns} intent=${cog.intent} heat=${newHeat} stage=${newStage} amostra=${funnel.sendSample} oferta=${funnel.forceOffer} cogDono=${cogOwnsTurn} lead="${snip(params.text)}"`, data: { amostra: funnel.sendSample, oferta: funnel.forceOffer, cog_dono: cogOwnsTurn } });
+  T.add("media", "decisao", {
+    detail: `pediu=${!!cog.askedMedia} escolhida=${!!mediaPick} limite=${freeLimitReached}`,
+    data: { pediu: !!cog.askedMedia, enviou: !!mediaPick, tipo: mediaPick?.type ?? null, limite: freeLimitReached, funil_amostra: funnel.sendSample, motivo: mediaPick ? "ok" : cog.askedMedia ? (freeLimitReached ? "limite_amostra" : "sem_midia_disponivel") : "nao_pedida" },
+  });
   let rawReply: string;
   let usedCog = false; // resposta pronta do Cognitive HOT: não passa por reescrita via IA (já é contextual e a IA pode estar fora)
+  const tIa = Date.now();
   if (cogOwnsTurn) {
     usedCog = true;
     rawReply = await cogReply();
-  } else if (isHotSpec && flowMode.cogConnected && !(await aiAvailable())) {
-    // Todas as APIs fora/esfriando: responde direto pelo Cognitive HOT (sem gastar o orçamento de IA)
-    usedCog = true;
-    rawReply = await cogReply();
-    tr.push({ ...trBase, engine: "reply", step: "ia_indisponivel", ok: false, detail: "pulou a IA: nenhuma API disponível" });
   } else {
     try {
       rawReply = await generateWithPersona(
         persona.systemPrompt + dynamicContext,
         history,
         params.text,
-        { botId: conv.botId ?? params.botId ?? null, leadKey: conv.id, budgetMs: isHotSpec && flowMode.cogConnected ? 20_000 : undefined }
+        { botId: conv.botId ?? params.botId ?? null, leadKey: conv.id, exhaustive: true, budgetMs: 50_000 }
       );
     } catch (e) {
       // Nunca deixa o lead esperando com "probleminha técnico": registra o erro e, no nicho HOT, o Cognitive HOT assume na hora
@@ -454,12 +464,13 @@ Não repita estrutura nem frases.
         rawReply = await cogReply();
         await systemLog("warn", "cognitive-hot", `assumiu (IA falhou; intent=${cog.intent}, heat=${newHeat}, tentativas=${params.failedAttempts ?? 0})`, { lead: conv.id }).catch(() => {});
       } else {
-        await traceMany([...tr, { ...trBase, engine: "reply", step: "erro", ok: false, detail: em.slice(0, 160) }]);
+        T.add("reply", "erro", { ok: false, ms: Date.now() - tIa, detail: em.slice(0, 160), data: { erro: em.slice(0, 500) } });
+        await T.flush();
         throw e;
       }
     }
   }
-  tr.push({ ...trBase, engine: "reply", step: usedCog ? "cog" : "ia", detail: `bruta="${snip(rawReply)}"` });
+  T.add("reply", usedCog ? "cog" : "ia", { ms: Date.now() - tIa, detail: `bruta="${snip(rawReply)}"`, data: { bruta: rawReply, origem: usedCog ? "cog" : "ia", ia_falhou_e_cog_assumiu: usedCog && !cogOwnsTurn } });
 
   const mustIncludeLink =
     specialistKey === "linkhot" &&
@@ -478,14 +489,17 @@ Não repita estrutura nem frases.
     offer?.link,
     lastAssistantMsg?.content
   );
+  if (finalReply !== rawReply) T.add("humanize", "posprocesso", { detail: `de="${snip(rawReply, 50)}" para="${snip(finalReply, 50)}"`, data: { antes: rawReply, depois: finalReply, link_obrigatorio: mustIncludeLink } });
   // Motor de humanização + guardrail de ancoragem/anti-repetição
   {
     const recentBot = [...conv.messages].filter((m) => m.role === "assistant").slice(-5).map((m) => String(m.content));
     const cleaned = humanizeText(finalReply, { leadName: displayName, maxChars: 220 });
+    if (cleaned && cleaned !== finalReply) T.add("humanize", "limpeza", { detail: `de="${snip(finalReply, 50)}" para="${snip(cleaned, 50)}"`, data: { antes: finalReply, depois: cleaned } });
     if (cleaned) finalReply = cleaned;
     // Precision Gate 10/10: ancora resposta no lead (1 reescrita se preciso)
     if ((isHotSpec || specialistKey === "mkt") && !usedCog) {
       const before = finalReply;
+      const tPrec = Date.now();
       finalReply = await enforcePrecision({
         reply: finalReply,
         leadText: params.text,
@@ -494,11 +508,12 @@ Não repita estrutura nem frases.
         leadKey: conv.id,
         leadName: displayName,
       });
-      tr.push({ ...trBase, engine: "precision", step: finalReply !== before ? "reescreveu" : "ok", detail: finalReply !== before ? `de="${snip(before, 50)}" para="${snip(finalReply, 50)}"` : null });
+      T.add("precision", finalReply !== before ? "reescreveu" : "ok", { ms: Date.now() - tPrec, detail: finalReply !== before ? `de="${snip(before, 50)}" para="${snip(finalReply, 50)}"` : null, data: { ancorada_no_lead: precisionGrounded(before, params.text), antes: before, depois: finalReply } });
     }
     // Contexto Real: pergunta → resposta; resposta → sem repetir a pergunta (1 reescrita)
     if ((isHotSpec || specialistKey === "mkt") && !usedCog) {
       const before = finalReply;
+      const tRc = Date.now();
       finalReply = await enforceRealContext({
         reply: finalReply,
         leadText: params.text,
@@ -508,7 +523,7 @@ Não repita estrutura nem frases.
         leadKey: conv.id,
         leadName: displayName,
       });
-      tr.push({ ...trBase, engine: "realctx", step: finalReply !== before ? "reescreveu" : "ok", detail: finalReply !== before ? `de="${snip(before, 50)}" para="${snip(finalReply, 50)}"` : null });
+      T.add("realctx", finalReply !== before ? "reescreveu" : "ok", { ms: Date.now() - tRc, detail: finalReply !== before ? `de="${snip(before, 50)}" para="${snip(finalReply, 50)}"` : null, data: { pergunta_do_bot: recentBot[recentBot.length - 1] ?? null, antes: before, depois: finalReply } });
     }
     const repeated = repeatsRecent(finalReply, recentBot, 0.72);
     // Pergunta direta (conteúdo/preço/IA/objeção): nunca troca a resposta da IA por fala pronta do plano B
@@ -516,25 +531,26 @@ Não repita estrutura nem frases.
     const ungrounded = isHotSpec && !isGrounded(finalReply, params.text) && !cog.mustSell && !cog.askedMedia && !directQuestion;
     if (repeated || ungrounded) {
       await systemLog("warn", "humanize", repeated ? "resposta repetida → cog" : "resposta sem âncora no lead → cog", { lead: conv.id }).catch(() => {});
-      tr.push({ ...trBase, engine: "humanize", step: repeated ? "repetida" : "sem_ancora", ok: false, detail: `resposta="${snip(finalReply, 60)}" lead="${snip(params.text, 50)}"` });
+      T.add("humanize", repeated ? "repetida" : "sem_ancora", { ok: false, detail: `resposta="${snip(finalReply, 60)}" lead="${snip(params.text, 50)}"`, data: { resposta: finalReply, lead_texto: params.text, recentes_do_bot: recentBot } });
       if (isHotSpec) {
         try {
           const alt = await cogReply();
-          if (alt && !repeatsRecent(alt, recentBot, 0.72)) finalReply = humanizeText(alt, { leadName: displayName, maxChars: 220 }) || alt;
+          if (alt && !repeatsRecent(alt, recentBot, 0.72)) {
+            finalReply = humanizeText(alt, { leadName: displayName, maxChars: 220 }) || alt;
+            T.add("cognitive", "substituiu_resposta", { detail: `motivo=${repeated ? "repetida" : "sem_ancora"} nova="${snip(finalReply, 60)}"`, data: { motivo: repeated ? "repetida" : "sem_ancora", nova: finalReply } });
+          }
         } catch {}
       }
     }
   }
 
   // Auditoria de contexto: a resposta final está ancorada no lead e não repete o bot?
-  tr.push({
-    ...trBase,
-    engine: "context",
-    step: "final",
+  T.add("context", "final", {
     ok: isGrounded(finalReply, params.text) && !repeatsRecent(finalReply, [...conv.messages].filter((m) => m.role === "assistant").slice(-5).map((m) => String(m.content)), 0.72),
     detail: `lead="${snip(params.text, 60)}" resposta="${snip(finalReply, 60)}" origem=${usedCog ? "cog" : "ia"}`,
+    data: { lead_texto: params.text, resposta: finalReply, origem: usedCog ? "cog" : "ia", chars: finalReply.length },
   });
-  await traceMany(tr);
+  await T.flush();
 
   // ===== GERAÇÃO DE PIX INTELIGENTE =====
   // LINK HOT prioriza o link do evento; PIX só se o lead pedir preço/pagamento
@@ -582,6 +598,14 @@ Não repita estrutura nem frases.
             newHeat >= 6 &&
             (cog.strategy === "close" || cog.purchaseIntent >= 8)))));
 
+  T.add("pix", "decisao", {
+    detail: `gerar=${shouldCreatePix} compra_explicita=${explicitBuy} oferta_forcada=${funnel.forceOffer} pedido_repetido=${repeatedAsk}`,
+    data: {
+      gerar: shouldCreatePix, compra_explicita: explicitBuy, oferta_forcada: funnel.forceOffer, pedido_repetido: repeatedAsk, implicito_permitido: implicitAllowed,
+      bloqueado_por_midia: mediaGate, reclamacao: isComplaint, modo_link: isLinkOnlyMode, msgs_lead: userMsgCount, msgs_desde_ultimo_pix: Number.isFinite(userMsgsSincePix) ? userMsgsSincePix : null,
+      deve_vender: cog.mustSell, estrategia: cog.strategy, heat: newHeat,
+    },
+  });
   const wantsResend = isResendAsk(params.text);
   // Lead digita "já paguei" (em vez de clicar no botão): confere status real, nunca inventa confirmação
   const claimsPaid = isPaidClaim(params.text);
@@ -615,6 +639,7 @@ Não repita estrutura nem frases.
       // Planos configurados: o lead escolhe no botão e o PIX sai em bloco no clique
       plansOut = planButtons;
       finalReply = buildPlansIntro(displayName, specialistKey);
+      T.add("plans", "menu", { detail: `${planButtons.length} botão(ões)`, data: { planos: planButtons.map((p) => ({ label: p.label, preco: p.price })), texto: finalReply } });
     } else if (!existing) {
       // Prioridade: URL salva no painel (set-webhook) > env > localhost
       const { getSetting } = await import("./db");
@@ -625,6 +650,7 @@ Não repita estrutura nem frases.
         process.env.APP_URL ||
         "http://localhost:3000";
 
+      const tPay = Date.now();
       const pay = await createPaymentForLead({
         conversationId: conv.id,
         telegramUserId: params.telegramUserId,
@@ -660,10 +686,12 @@ Não repita estrutura nem frases.
         finalReply = parts.intro;
         pixOut = parts.pixCode;
         paymentIdOut = pay.payment.id;
+        T.add("pix", "gerado", { ms: Date.now() - tPay, detail: `valor=${pay.amount} plano=${pay.planLabel}`, data: { valor: pay.amount, plano: pay.planLabel, expira_min: pay.timeoutMinutes, pagamento: pay.payment.id, intro: parts.intro } });
         await registryFunnel("pix", conv, { amount: pay.amount, planLabel: pay.planLabel });
       } else {
         // Antes a resposta da IA prometia o Pix e nada era enviado
         finalReply = "Não consegui gerar o Pix agora. Me manda de novo daqui a pouquinho?";
+        T.add("pix", "falhou", { ok: false, ms: Date.now() - tPay, detail: String(pay.error || "erro").slice(0, 300), data: { erro: String(pay.error || "") } });
         console.error("Falha ao gerar PIX:", pay.error);
       }
     } else if (existing.pixCode) {
@@ -691,6 +719,12 @@ Não repita estrutura nem frases.
 
   const assistantLog = pixOut ? `${finalReply}\n\n${pixOut}` : finalReply;
   await appendMessage(conv.id, "assistant", assistantLog);
+  T.add("reply", "pronta", {
+    ms: T.elapsed(),
+    detail: `turno gerado em ${T.elapsed()}ms texto="${snip(finalReply, 60)}"`,
+    data: { texto_final: finalReply, chars: finalReply.length, pix: !!pixOut, planos: !!plansOut, midia: !!(mediaPick && !pixOut && !plansOut), origem: usedCog ? "cog" : "ia", stage: newStage, heat: newHeat },
+  });
+  await T.flush();
 
   // Mídia: no máximo 1 por resposta, NUNCA junto de Pix/planos e nunca repetida para o mesmo lead
   const media = mediaPick && !pixOut && !plansOut ? mediaPick : null;
