@@ -1,3 +1,9 @@
+# UPDATE — BUILD 37 SÓ 4 MODELOS (2026-12-07)
+
+- Modelos permitidos, do mais avançado ao mais limitado: gemini-3.8-flash → gemini-3.6-flash → gemini-3.5-flash-lite → gemini-3.1-flash-lite.
+- Cada key começa pela melhor versão que responde; ao falhar desce para a seguinte (e o robô de saúde volta a testar as mais avançadas).
+- Estado de saúde reiniciado (`ai_health_v2`) porque os índices das versões mudaram.
+
 # UPDATE — BUILD 36 AUDITORIA DOS MOTORES (2026-12-07)
 
 Divergências achadas e corrigidas:

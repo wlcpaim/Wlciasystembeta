@@ -1,9 +1,10 @@
-/** Versões de chat (modelos) em ordem de prioridade. Fonte única para gemini.ts e ai-health. */
+/**
+ * Versões de chat (modelos) permitidas, do MAIS AVANÇADO ao MAIS LIMITADO.
+ * Fonte única para gemini.ts e ai-health. Só estes 4 são usados (atendimento, fallback e testes do robô de saúde).
+ */
 export const GEMINI_MODELS = [
-  "gemini-2.0-flash",
-  "gemini-1.5-flash",
-  "gemini-1.5-flash-8b",
-  "gemini-2.0-flash-lite",
-  "gemini-3.5-flash",
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
 ];

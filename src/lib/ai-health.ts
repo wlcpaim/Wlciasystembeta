@@ -32,7 +32,7 @@ export type Slot = {
 };
 
 export const STABLE_OKS = 3;
-const KEY = "ai_health_v1";
+const KEY = "ai_health_v2"; // v2: índices de versão mudaram (lista de 4 modelos) — recomeça limpo
 const TTL_MS = 8_000;
 
 export const slotId = (apiKey: string) => {
