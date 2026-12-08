@@ -54,11 +54,15 @@ export async function listContextualPlanButtons(
   const cfg = await getPlanConfig(specialistKey);
   const min = Math.min(cfg.minPrice, cfg.maxPrice);
   const max = Math.max(cfg.minPrice, cfg.maxPrice);
-  return pickPlansForContext(leadTexts, 6)
-    .map((p) => {
-      const price = Math.round(Math.min(max, Math.max(min, p.price)) * 100) / 100;
-      return { id: `cat:${p.id}`, label: p.label, price, color: p.color, layout };
-    })
+  // Preços já escalados para [min,max] dentro do catálogo (500+ planos distintos)
+  return pickPlansForContext(leadTexts, 6, min, max)
+    .map((p) => ({
+      id: `cat:${p.id}`,
+      label: p.label,
+      price: Math.round(Math.min(max, Math.max(min, p.price)) * 100) / 100,
+      color: p.color,
+      layout,
+    }))
     .filter((p, i, arr) => arr.findIndex((x) => x.label === p.label && x.price === p.price) === i);
 }
 
@@ -121,10 +125,18 @@ export async function createPixForPlanButton(conversationId: string, buttonId: s
   let price: number | null = null;
   let label: string | null = null;
   if (buttonId.startsWith("cat:")) {
-    const { PLAN_CATALOG } = await import("./plan-catalog");
+    const { PLAN_CATALOG, adaptPrice, catalogPriceBounds } = await import("./plan-catalog");
+    const { getPlanConfig } = await import("./payment");
     const cat = PLAN_CATALOG.find((p) => p.id === buttonId.slice(4));
     if (!cat) return { ok: false as const, error: "Plano indisponível" };
-    price = cat.price;
+    const { runtimeKey } = await import("./scope");
+    const rk = await runtimeKey(conv.specialistKey || "hot", conv.botId);
+    const cfg = await getPlanConfig(rk);
+    const bounds = catalogPriceBounds();
+    const min = Math.min(cfg.minPrice, cfg.maxPrice);
+    const max = Math.max(cfg.minPrice, cfg.maxPrice);
+    price = adaptPrice(cat.price, min, max, bounds.min, bounds.max);
+    price = Math.round(Math.min(max, Math.max(min, price)) * 100) / 100;
     label = cat.label;
   } else {
     const button = await prisma.planButton.findUnique({ where: { id: buttonId } });

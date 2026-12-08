@@ -1,3 +1,10 @@
+# UPDATE — BUILD 51 PLANOS-500 (2026-12-08)
+
+- Catálogo expandido para **520 planos** distintos (packs, VIP, ao vivo, áudio, custom).
+- Preços **escalam** para o min/max do painel (não colapsam em um valor só).
+- Menu contextual garante preços diferentes entre os botões.
+- PIX no clique usa o mesmo preço adaptado do botão.
+
 # UPDATE — BUILD 50 MOTORS-8 (2026-12-08)
 
 Meta ≥8/10 por motor (código):
@@ -195,3 +202,4 @@ Divergências achadas e corrigidas:
 ## Próximos
 - Ajustar prompts de persona após testes.
 - Validar Pix em produção.
+
