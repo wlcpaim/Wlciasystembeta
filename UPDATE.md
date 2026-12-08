@@ -1,3 +1,9 @@
+# UPDATE — BUILD 44++ MVP PLANOS (2026-12-08)
+
+- Catálogo MVP `plan-catalog.ts`: **103 planos** (packs, vídeos, ao vivo+zap, VIP 7/15/30/60, personalizados) com tags de contexto.
+- Menu de planos contextual: escolhe até 6 planos alinhados ao que o lead falou; callback `cat:` gera PIX.
+- Cognitive HOT mantém ~10k contextos; planos e HOT passam a trabalhar no mesmo vocabulário (cuzinho, buceta, ao vivo, VIP…).
+
 # UPDATE — BUILD 44+ (2026-12-08)
 
 - Cognitive HOT ampliado para **~10.000 contextos** (3304 tópicos × 3): partes A–G, putaria explícita e variações avançadas.

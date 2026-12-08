@@ -40,6 +40,26 @@ export async function listActivePlanButtons(specialistKey: string): Promise<Plan
   }
 }
 
+/** MVP: até 6 planos do catálogo alinhados ao texto do lead (ou fallback comercial). */
+export async function listContextualPlanButtons(
+  specialistKey: string,
+  leadTexts: string[] = []
+): Promise<PlanView[]> {
+  const { getSalesCfg } = await import("./sales");
+  const { pickPlansForContext } = await import("./plan-catalog");
+  const layout = (await getSalesCfg(specialistKey)).layout;
+  // Prefer botões cadastrados no painel; se vazio, usa catálogo inteligente
+  const fromDb = await listActivePlanButtons(specialistKey);
+  if (fromDb.length > 0) return fromDb;
+  return pickPlansForContext(leadTexts, 6).map((p) => ({
+    id: `cat:${p.id}`,
+    label: p.label,
+    price: p.price,
+    color: p.color,
+    layout,
+  }));
+}
+
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 export function plansKeyboard(plans: PlanView[]) {
@@ -92,18 +112,31 @@ export async function sendPixBlock(call: TgCall, chatId: string | number, intro:
 
 /** Gera (ou reaproveita) o PIX do plano escolhido no botão */
 export async function createPixForPlanButton(conversationId: string, buttonId: string) {
-  const [conv, button] = await Promise.all([
-    prisma.conversation.findUnique({ where: { id: conversationId } }),
-    prisma.planButton.findUnique({ where: { id: buttonId } }),
-  ]);
-  if (!conv || !button || !button.isActive) return { ok: false as const, error: "Plano indisponível" };
+  const conv = await prisma.conversation.findUnique({ where: { id: conversationId } });
+  if (!conv) return { ok: false as const, error: "Plano indisponível" };
+
+  // Catálogo MVP: id "cat:<catalogId>"
+  let price: number | null = null;
+  let label: string | null = null;
+  if (buttonId.startsWith("cat:")) {
+    const { PLAN_CATALOG } = await import("./plan-catalog");
+    const cat = PLAN_CATALOG.find((p) => p.id === buttonId.slice(4));
+    if (!cat) return { ok: false as const, error: "Plano indisponível" };
+    price = cat.price;
+    label = cat.label;
+  } else {
+    const button = await prisma.planButton.findUnique({ where: { id: buttonId } });
+    if (!button || !button.isActive) return { ok: false as const, error: "Plano indisponível" };
+    price = button.price;
+    label = button.label;
+  }
 
   const existing = await getPendingPayment(conv.id);
-  if (existing?.pixCode && Math.abs(existing.amount - button.price) < 0.01) {
+  if (existing?.pixCode && Math.abs(existing.amount - price) < 0.01) {
     const remaining = existing.expiresAt ? Math.max(1, Math.round((existing.expiresAt.getTime() - Date.now()) / 60000)) : 15;
     const parts = await makePixParts({
       conversationId: conv.id, botId: conv.botId, specialistKey: conv.specialistKey,
-      displayName: conv.displayName, amount: existing.amount, planLabel: existing.planLabel || button.label,
+      displayName: conv.displayName, amount: existing.amount, planLabel: existing.planLabel || label,
       pixCode: existing.pixCode, timeoutMinutes: remaining,
     }, { ai: false });
     return { ok: true as const, intro: parts.intro, pixCode: parts.pixCode, paymentId: existing.id };
@@ -115,11 +148,11 @@ export async function createPixForPlanButton(conversationId: string, buttonId: s
     specialistKey: conv.specialistKey, displayName: conv.displayName,
     heatLevel: conv.heatLevel, purchaseIntent: 8, stage: conv.stage,
     webhookBaseUrl: base,
-    fixedPlan: { amount: button.price, planType: "custom", label: button.label },
+    fixedPlan: { amount: price, planType: "custom", label },
   });
   if (!pay.ok) return { ok: false as const, error: pay.error };
 
-  await prisma.conversation.update({ where: { id: conv.id }, data: { lastPlanType: button.label } });
+  await prisma.conversation.update({ where: { id: conv.id }, data: { lastPlanType: label } });
   const parts = await makePixParts({
     conversationId: conv.id, botId: conv.botId, specialistKey: conv.specialistKey,
     displayName: conv.displayName, amount: pay.amount, planLabel: pay.planLabel,

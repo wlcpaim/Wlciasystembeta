@@ -31,7 +31,7 @@ import { registryFunnel, warnRegistry } from "./registry";
 import { systemLog } from "./system-log";
 import { newTracer } from "./trace";
 import { getSalesCfg } from "./sales";
-import { listActivePlanButtons, buildPlansIntro, type PlanView } from "./plan-buttons";
+import { listActivePlanButtons, listContextualPlanButtons, buildPlansIntro, type PlanView } from "./plan-buttons";
 import { getSentMediaIds } from "./delivery";
 import { getLeadProfile, saveLeadProfile, updateProfile, profileFacts } from "./lead-profile";
 import { inferGender, buildDisplayName, genderLabel } from "./identity";
@@ -601,8 +601,16 @@ Não repita estrutura nem frases.
   } else if (shouldCreatePix) {
     const existing = await getPendingPayment(conv.id);
     const salesMode = (await getSalesCfg(rk)).mode;
-    // Modo "IA": ignora botões e negocia entre mínimo e máximo; "manual": usa os botões criados
-    const planButtons = existing || salesMode === "ai" ? [] : await listActivePlanButtons(rk);
+    // Menu contextual: painel se houver botões; senão catálogo MVP (100+) alinhado ao texto do lead.
+    // Modo "ai" sem botões no painel ainda pode oferecer menu contextual no MVP de testes reais.
+    const leadTextsForPlans = allMsgs.filter((m) => m.role === "user").slice(-12).map((m) => String(m.content));
+    const planButtons = existing
+      ? []
+      : salesMode === "manual"
+        ? await listActivePlanButtons(rk).then(async (rows) =>
+            rows.length ? rows : listContextualPlanButtons(rk, leadTextsForPlans)
+          )
+        : await listContextualPlanButtons(rk, leadTextsForPlans);
     const lastWasPlans = /^(Escolhe o seu plano|Escolha o plano)/.test(lastAssistantMsg?.content || "");
     const pixHead = existing?.pixCode ? normalizePixCode(existing.pixCode).slice(0, 40) : "";
     const pixAlreadySent = !!pixHead && allMsgs.filter((m) => m.role === "assistant").slice(-6).some((m) => String(m.content).includes(pixHead));
