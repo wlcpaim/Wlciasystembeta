@@ -1,3 +1,8 @@
+# UPDATE — BUILD 55 FIX-ROUTES (2026-12-08)
+
+- Mantém o dashboard novo em `(panel)/dashboard`; remove o antigo `(app)/dashboard` (mesma rota /dashboard).
+- Páginas bots/fluxos/gateways/mais mantidas.
+
 # UPDATE — BUILD 53 PLAN-LADDER-1000 (2026-12-08)
 
 - Catálogo **1000 planos** em escada de valor (entrada → meio → premium/vitalício).
