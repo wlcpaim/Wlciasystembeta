@@ -77,6 +77,9 @@ const PAID_CLAIM = /\b(j[aá]\s*paguei|paguei|pagamento\s+feito|pix\s+enviado|j[
 const CONTENT_ASK =
   /\b(o\s*que\s+tem|oque\s+tem|quais?\s+conte[uú]dos?|que\s+conte[uú]dos?|tem\s+o\s+que|o\s+que\s+(inclui|vem))\b/i;
 const PRICE_ASK = /\b(quanto|pre[cç]o|valor|custa)\b/i;
+/** Pedido de lista de planos/pacotes/menu de preços. */
+const PLAN_ASK =
+  /\b(planos?|pacotes?|op[cç][oõ]es|menu|valores|pre[cç]os|tabela)\b|quais?\s+(os\s+)?(planos?|pacotes?|valores|op[cç][oõ]es)|me\s+mostra\s+(os\s+)?(planos?|pacotes?)|tem\s+(quais\s+)?(planos?|pacotes?)|lista\s+de\s+planos?/i;
 const BUY_SIGNAL =
   /\b(quanto\s+(custa|fica|sai|cobra|[ée]\s+(o\s+)?(valor|pre[cç]o|vip|acesso|pack|plano))|qual\s+(o\s+)?(pre[cç]o|valor)|me\s+passa\s+(o\s+)?(pre[cç]o|valor|pix)|manda\s+(o\s+)?pix|gera\s+(o\s+)?pix|quero\s+(o\s+)?pix|quero\s+(comprar|assinar|entrar)|vou\s+(comprar|assinar|pagar)|comprar|compro|assinar|assino|entro\s+(no\s+)?vip|fechar\s+(o\s+)?(plano|vip|pack))\b/i;
 const RESEND_ASK = /\b(reenvia|reenviar|manda de novo|de novo|outro|novo pix|c[oó]digo|copia)\b/i;
@@ -92,6 +95,7 @@ export function isAccessAsk(text: string): boolean { return ACCESS_ASK.test(Stri
 export function isPaidClaim(text: string): boolean { return PAID_CLAIM.test(String(text || "").toLowerCase()); }
 export function isContentAsk(text: string): boolean { return CONTENT_ASK.test(String(text || "").toLowerCase()); }
 export function isPriceAsk(text: string): boolean { return PRICE_ASK.test(String(text || "")); }
+export function isPlanAsk(text: string): boolean { return PLAN_ASK.test(String(text || "")); }
 export function isBuySignal(text: string): boolean { return BUY_SIGNAL.test(String(text || "")); }
 export function isResendAsk(text: string): boolean { return RESEND_ASK.test(String(text || "")); }
 export function isVipMention(text: string): boolean { return VIP_MENTION.test(String(text || "")); }
@@ -136,7 +140,7 @@ export function classifyIntent(rawText: string): IntentResult {
   if (containsAny(text, MONEY)) return r("objection_money");
   if (containsAny(text, LATER)) return r("objection_later");
   if (containsAny(text, TRUST)) return r("objection_trust");
-  if (containsAny(text, PRICE)) return r("ask_price");
+  if (PLAN_ASK.test(text) || containsAny(text, PRICE)) return r("ask_price");
   if (containsAny(text, DESIRE)) return r("desire");
   if (isGreeting(text) || text.length < 8) return r("greeting");
   if (len < 25) return r("curiosity");

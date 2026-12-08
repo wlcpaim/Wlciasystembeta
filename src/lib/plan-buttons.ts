@@ -55,7 +55,7 @@ export async function listContextualPlanButtons(
   const min = Math.min(cfg.minPrice, cfg.maxPrice);
   const max = Math.max(cfg.minPrice, cfg.maxPrice);
   // Preços já escalados para [min,max] dentro do catálogo (500+ planos distintos)
-  return pickPlansForContext(leadTexts, 6, min, max)
+  const picked = pickPlansForContext(leadTexts, 5, min, max)
     .map((p) => ({
       id: `cat:${p.id}`,
       label: p.label,
@@ -64,6 +64,8 @@ export async function listContextualPlanButtons(
       layout,
     }))
     .filter((p, i, arr) => arr.findIndex((x) => x.label === p.label && x.price === p.price) === i);
+  // garante entre 3 e 5 botões
+  return picked.slice(0, 5);
 }
 
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

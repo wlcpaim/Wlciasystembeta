@@ -6,7 +6,7 @@ import { prisma } from "./db";
 import { generateWithPersona } from "./gemini";
 import { getPersona, getActiveSpecialistKey, SpecialistKey } from "./agents";
 import { pickMedia, countMedia } from "./media";
-import { detectMediaAsk, isComplaint as detectComplaint, isPriceAsk, isAccessAsk, isVipMention, isAskAi, isBuySignal, isResendAsk, isPaidClaim, DIRECT_QUESTION_INTENTS } from "./intent";
+import { detectMediaAsk, isComplaint as detectComplaint, isPriceAsk, isPlanAsk, isAccessAsk, isVipMention, isAskAi, isBuySignal, isResendAsk, isPaidClaim, DIRECT_QUESTION_INTENTS } from "./intent";
 import { runtimeKey, activeScope, cfgKey } from "./scope";
 import {
   analyzeMessage,
@@ -579,12 +579,11 @@ Não repita estrutura nem frases.
   const userMsgCount = (conv.messages || []).filter((m) => m.role === "user").length + 1;
   // PIX/planos SÓ com pedido explícito (preço, pix, comprar, assinar, ready_to_buy, ask_price).
   // Nunca por heat, mustSell, funil forceOffer, pedido de mídia repetido ou turno automático.
+  const wantsPlans = isPlanAsk(params.text) || isPriceAsk(params.text) || isBuySignal(params.text) || isAccessAsk(params.text);
   const explicitBuy =
     cog.intent === "ready_to_buy" ||
     cog.intent === "ask_price" ||
-    isBuySignal(params.text) ||
-    isPriceAsk(params.text) ||
-    isAccessAsk(params.text);
+    wantsPlans;
   // Mídia primeiro só se NÃO for compra explícita
   const mediaGate = !!mediaPick && cog.askedMedia && !explicitBuy;
   const PIX_MSG = /br\.gov\.bcb\.pix|(^|\n)000201/;
@@ -628,18 +627,19 @@ Não repita estrutura nem frases.
     // Menu contextual: painel se houver botões; senão catálogo MVP (100+) alinhado ao texto do lead.
     // Modo "ai" sem botões no painel ainda pode oferecer menu contextual no MVP de testes reais.
     const leadTextsForPlans = allMsgs.filter((m) => m.role === "user").slice(-12).map((m) => String(m.content));
+    const fromDb = salesMode === "manual" ? await listActivePlanButtons(rk) : [];
+    // Modo IA (ou manual com <3 botões): catálogo contextual 3–5 planos
     const planButtons = existing
       ? []
-      : salesMode === "manual"
-        ? await listActivePlanButtons(rk).then(async (rows) =>
-            rows.length ? rows : listContextualPlanButtons(rk, leadTextsForPlans)
-          )
+      : fromDb.length >= 3
+        ? fromDb.slice(0, 5)
         : await listContextualPlanButtons(rk, leadTextsForPlans);
     const lastWasPlans = /^(Escolhe o seu plano|Escolha o plano)/.test(lastAssistantMsg?.content || "");
     const pixHead = existing?.pixCode ? normalizePixCode(existing.pixCode).slice(0, 40) : "";
     const pixAlreadySent = !!pixHead && allMsgs.filter((m) => m.role === "assistant").slice(-6).some((m) => String(m.content).includes(pixHead));
-    if (!existing && planButtons.length > 0 && lastWasPlans) {
-      // menu de planos já está na tela: não repete, só responde
+    // Se o lead pediu planos de novo, reenvia o menu (não fica só na conversa)
+    if (!existing && planButtons.length > 0 && lastWasPlans && !wantsPlans) {
+      // menu já na tela e lead não pediu de novo
     } else if (existing && pixAlreadySent && !wantsResend) {
       finalReply = pick([
         "Seu Pix tá aí em cima 👆 É só copiar e colar no banco que eu libero na hora",

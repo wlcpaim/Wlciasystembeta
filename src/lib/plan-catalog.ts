@@ -613,9 +613,17 @@ export function pickPlansForContext(leadTexts: string[], max = 6, priceMin?: num
     top.push(p);
     if (top.length >= max) break;
   }
-  // última passada: força preços diferentes
+  // última passada: força preços diferentes e pelo menos 3 opções
+  const need = Math.max(3, Math.min(5, max));
+  while (top.length < need) {
+    const filler = PLAN_CATALOG[top.length % PLAN_CATALOG.length];
+    top.push({
+      ...filler,
+      price: adaptPrice(filler.price, lo, hi, bounds.min, bounds.max),
+    });
+  }
   const used = new Set<number>();
-  return top.slice(0, max).map((p, i) => {
+  return top.slice(0, need).map((p, i) => {
     let price = p.price;
     let k = Math.round(price * 10);
     if (used.has(k)) {

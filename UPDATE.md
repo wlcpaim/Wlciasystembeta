@@ -1,3 +1,10 @@
+# UPDATE — BUILD 52 PLAN-MENU (2026-12-08)
+
+- Intent: `isPlanAsk` detecta "quais planos / pacotes / opções / menu".
+- Pedido de planos dispara menu de **3 a 5 botões** contextuais (não só texto).
+- Modo IA ignora PlanButton solitário no banco; usa catálogo adaptado ao min/max.
+- Reenvio do menu se o lead pedir planos de novo.
+
 # UPDATE — BUILD 51 PLANOS-500 (2026-12-08)
 
 - Catálogo expandido para **520 planos** distintos (packs, VIP, ao vivo, áudio, custom).
@@ -202,4 +209,5 @@ Divergências achadas e corrigidas:
 ## Próximos
 - Ajustar prompts de persona após testes.
 - Validar Pix em produção.
+
 
