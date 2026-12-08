@@ -61,7 +61,9 @@ export function isGrounded(reply: string, leadText: string): boolean {
     if (w.length >= 4 && rl.includes(w.slice(0, Math.min(5, w.length)))) return true;
   }
 
-  if (r.length <= 28 && /^(oi|eii?|kk+|uai|aham|sim|n[aã]o)\b/i.test(r)) return true;
+  if (r.length <= 40 && /^(oi|eii?|kk+|uai|aham|sim|n[aã]o|claro|pode|quero|vem|gostei)\b/i.test(r)) return true;
+  // respostas curtas provocantes (+18) sem eco literal ainda são válidas se o lead for curto
+  if (r.length <= 90 && lead.length <= 40 && /😏|😈|🔥|gostos|quero|molhad|tes[aã]o|goz|foder|fuder|chup/i.test(r)) return true;
   return false;
 }
 

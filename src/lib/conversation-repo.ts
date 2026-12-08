@@ -96,10 +96,10 @@ export async function getOrCreateConversation(
     try {
       conv = await prisma.conversation.create({ data, include: { messages: true } });
     } catch (e) {
-      // P2002 (/start simultâneo): a outra requisição já criou. Reencontra com pequenas esperas (réplica/cache pode atrasar a leitura).
+      // P2002 (/start simultâneo): a outra requisição já criou. Reencontra com esperas (réplica/cache).
       let again = null as Awaited<ReturnType<typeof refind>>;
-      for (let i = 0; i < 5 && !again; i++) {
-        if (i > 0) await new Promise((r) => setTimeout(r, 150 * i));
+      for (let i = 0; i < 8 && !again; i++) {
+        if (i > 0) await new Promise((r) => setTimeout(r, 120 + 180 * i));
         again = await refind().catch(() => null);
       }
       if (again) {
@@ -114,7 +114,10 @@ export async function getOrCreateConversation(
           conv = chronological(last);
         }
       } else {
-        throw e;
+        // última chance: qualquer erro de unique/concorrência → reencontrar
+        const last = await refind().catch(() => null);
+        if (last) conv = chronological(last);
+        else throw e;
       }
     }
   } else {

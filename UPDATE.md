@@ -1,3 +1,10 @@
+# UPDATE — BUILD 43++ (2026-12-08)
+
+- Ofertas adaptativas por serviço: detecta videochamada, áudio, vídeo, foto, pack, personalizado e VIP; preços realistas a partir do low-ticket (ex.: videochamada ~3–6,5× o mínimo).
+- Labels de plano contextualizadas ao serviço pedido; sem restrição de conteúdo (+18).
+- Unique constraint /start: 8 tentativas de reencontro + fallback final (corrige log de P2002).
+- Precision gate: âncora mais tolerante a respostas curtas provocantes (menos "sem âncora → cog").
+
 # UPDATE — BUILD 43+ (2026-12-08)
 
 - Cognitive HOT: +726 contextos (total 1269 = 423 tópicos × 3). Novo `cog-contexts-d.ts` (conversa fluida, desejo, fantasia, roleplay, objeções, mídia, closes).
