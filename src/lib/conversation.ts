@@ -558,51 +558,30 @@ Não repita estrutura nem frases.
   const isLinkOnlyMode = specialistKey === "linkhot";
   // Contagem de mensagens do lead — evita PIX no 2º turn
   const userMsgCount = (conv.messages || []).filter((m) => m.role === "user").length + 1;
+  // PIX/planos SÓ com pedido explícito (preço, pix, comprar, assinar, ready_to_buy, ask_price).
+  // Nunca por heat, mustSell, funil forceOffer, pedido de mídia repetido ou turno automático.
   const explicitBuy =
     cog.intent === "ready_to_buy" ||
     cog.intent === "ask_price" ||
     isBuySignal(params.text);
-  // Só gera PIX se: pediu preço/compra OU (já conversou o bastante + heat alto + mustSell)
-  // Lead condicionou ("sem foto sem pix", "manda foto antes") e há mídia para enviar: entrega a mídia primeiro,
-  // em vez de empurrar um Pix com desconto maior.
   const mediaGate = !!mediaPick && cog.askedMedia && cog.intent !== "ready_to_buy" && cog.intent !== "ask_price";
-  // Lead quente que já pediu para ver 3x (ou 2x sem ter mídia para mandar) deve ir para o Pix, não ficar sendo enrolado
-  // Anti-spam de Pix: depois de enviar um Pix, gatilhos IMPLÍCITOS (pedidos repetidos, estágio "closing", heat alto)
-  // só voltam a valer depois de um intervalo e de algumas mensagens do lead. Pedido EXPLÍCITO (preço/pix/comprar) sempre vale.
   const PIX_MSG = /br\.gov\.bcb\.pix|(^|\n)000201/;
   const allMsgs = conv.messages || [];
   let lastPixIdx = -1;
   for (let i = allMsgs.length - 1; i >= 0; i--) {
     if (allMsgs[i].role === "assistant" && PIX_MSG.test(String(allMsgs[i].content))) { lastPixIdx = i; break; }
   }
-  const lastPixAt = lastPixIdx >= 0 ? new Date(allMsgs[lastPixIdx].createdAt as any).getTime() : 0;
-  const userMsgsSincePix = lastPixIdx >= 0 ? allMsgs.slice(lastPixIdx + 1).filter((m) => m.role === "user").length + 1 : Infinity;
-  const PIX_COOLDOWN_MS = 10 * 60_000;
-  const MIN_USER_MSGS_AFTER_PIX = 4;
-  const implicitAllowed = lastPixIdx < 0 || (Date.now() - lastPixAt >= PIX_COOLDOWN_MS && userMsgsSincePix >= MIN_USER_MSGS_AFTER_PIX);
-
-  // Pedidos de mídia contam só os feitos DEPOIS do último Pix e só se a mensagem atual também pede (não dispara em "oi")
-  const sinceBase = lastPixIdx >= 0 ? allMsgs.slice(lastPixIdx + 1) : allMsgs;
-  const recentAsks = sinceBase.filter((m) => m.role === "user").slice(-8).filter((m) => detectMediaAsk(m.content).asked).length + (cog.askedMedia ? 1 : 0);
-  const repeatedAsk = cog.askedMedia && newHeat >= 5 && (recentAsks >= 3 || (recentAsks >= 2 && !mediaPick));
   const shouldCreatePix =
     !isLinkOnlyMode &&
     !mediaGate &&
     !isComplaint &&
-    (explicitBuy ||
-      funnel.forceOffer ||
-      (implicitAllowed &&
-        (repeatedAsk ||
-          (cog.mustSell &&
-            userMsgCount >= 5 &&
-            newHeat >= 6 &&
-            (cog.strategy === "close" || cog.purchaseIntent >= 8)))));
+    explicitBuy;
 
   T.add("pix", "decisao", {
-    detail: `gerar=${shouldCreatePix} compra_explicita=${explicitBuy} oferta_forcada=${funnel.forceOffer} pedido_repetido=${repeatedAsk}`,
+    detail: `gerar=${shouldCreatePix} compra_explicita=${explicitBuy}`,
     data: {
-      gerar: shouldCreatePix, compra_explicita: explicitBuy, oferta_forcada: funnel.forceOffer, pedido_repetido: repeatedAsk, implicito_permitido: implicitAllowed,
-      bloqueado_por_midia: mediaGate, reclamacao: isComplaint, modo_link: isLinkOnlyMode, msgs_lead: userMsgCount, msgs_desde_ultimo_pix: Number.isFinite(userMsgsSincePix) ? userMsgsSincePix : null,
+      gerar: shouldCreatePix, compra_explicita: explicitBuy, oferta_forcada: false, pedido_repetido: false, implicito_permitido: false,
+      bloqueado_por_midia: mediaGate, reclamacao: isComplaint, modo_link: isLinkOnlyMode, msgs_lead: userMsgCount,
       deve_vender: cog.mustSell, estrategia: cog.strategy, heat: newHeat,
     },
   });

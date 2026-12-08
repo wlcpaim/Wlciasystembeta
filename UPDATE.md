@@ -1,3 +1,9 @@
+# UPDATE — BUILD 43++++ (2026-12-08)
+
+- BUG MÁXIMO: plano/PIX sem pedido — removido. `shouldCreatePix` só com compra explícita (ask_price, ready_to_buy, isBuySignal).
+- Funil: `forceOffer` desligado (não força mais PIX no 4º–7º turno).
+- BUY_SIGNAL mais restrito (não dispara em "valor"/"pago" soltos).
+
 # UPDATE — BUILD 43+++ (2026-12-08)
 
 - URGENTE conversão: identidade SEMPRE humana. Removido "personagem virtual/IA" de cognitive-hot, hot-style, agents/hot, cognitive, precision-gate.

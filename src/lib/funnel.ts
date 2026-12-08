@@ -34,8 +34,8 @@ export function funnelStep(o: {
     return {
       phase: "offer",
       sendSample: false,
-      forceOffer: true,
-      hint: "[FUNIL] Hora da oferta. Reaja ao que ele disse em 1 frase e convide a ver o VIP com naturalidade, sem desespero e sem inventar preço/link (o Pix sai logo depois).",
+      forceOffer: false, // PIX/planos só com pedido explícito do lead
+      hint: "[FUNIL] Pode aquecer e mencionar o VIP com naturalidade. NÃO envie preço, Pix nem menu de planos a menos que o lead peça valor/pix/comprar.",
     };
   }
   if (t >= FUNNEL_SAMPLE_TURN && !o.sampleSent && o.sampleAvailable && t < offerTurn) {

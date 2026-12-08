@@ -76,7 +76,7 @@ const CONTENT_ASK =
   /\b(o\s*que\s+tem|oque\s+tem|quais?\s+conte[uú]dos?|que\s+conte[uú]dos?|tem\s+o\s+que|o\s+que\s+(inclui|vem))\b/i;
 const PRICE_ASK = /\b(quanto|pre[cç]o|valor|custa)\b/i;
 const BUY_SIGNAL =
-  /\b(quanto\s+(custa|fica|sai|cobra|[ée]\s+(o\s+)?(valor|pre[cç]o|vip|acesso|pack|plano))|pre[cç]o|valor|pix|pagar|pago|comprar|compro|assinar|assino|entro\s+(no\s+)?vip)\b/i;
+  /\b(quanto\s+(custa|fica|sai|cobra|[ée]\s+(o\s+)?(valor|pre[cç]o|vip|acesso|pack|plano))|qual\s+(o\s+)?(pre[cç]o|valor)|me\s+passa\s+(o\s+)?(pre[cç]o|valor|pix)|manda\s+(o\s+)?pix|gera\s+(o\s+)?pix|quero\s+(o\s+)?pix|quero\s+(comprar|assinar|entrar)|vou\s+(comprar|assinar|pagar)|comprar|compro|assinar|assino|entro\s+(no\s+)?vip|fechar\s+(o\s+)?(plano|vip|pack))\b/i;
 const RESEND_ASK = /\b(reenvia|reenviar|manda de novo|de novo|outro|novo pix|c[oó]digo|copia)\b/i;
 const VIP_MENTION = /\b(vip|assinar|entrar|pix|pagar)\b/i;
 const GREETING =
