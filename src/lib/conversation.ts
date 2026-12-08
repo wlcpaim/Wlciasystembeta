@@ -467,7 +467,7 @@ Não repita estrutura nem frases.
         persona.systemPrompt + dynamicContext,
         history,
         params.text,
-        { botId: conv.botId ?? params.botId ?? null, leadKey: conv.id, exhaustive: true, budgetMs: 50_000 }
+        { botId: conv.botId ?? params.botId ?? null, leadKey: conv.id, exhaustive: false, budgetMs: 28_000 }
       );
     } catch (e) {
       // Nunca deixa o lead esperando com "probleminha técnico": registra o erro e, no nicho HOT, o Cognitive HOT assume na hora

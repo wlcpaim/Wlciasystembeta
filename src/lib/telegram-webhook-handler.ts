@@ -251,7 +251,7 @@ export async function sendReply(
 
     // PIX: um único bloco (texto + código copiável + botões). Digita o texto de verdade e "gera o código" com uma pausa extra.
     if (pixCode) {
-      const tp = typingMs(Math.min(text.length, 160), true) + Math.round(rand(1800, 3200));
+      const tp = typingMs(Math.min(text.length, 160), true) + Math.round(rand(600, 1400));
       await typeFor(token, chatId, tp);
       const ts = Date.now();
       await sendPixBlock(call, chatId, text, pixCode, paymentId);

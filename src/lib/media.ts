@@ -25,10 +25,14 @@ export async function pickMedia(
   const usable = all.filter((m) => m.fileId || m.localPath || (m.channelId && m.channelMsgId));
   if (usable.length === 0) return null;
   const scored = usable
-    .map((m) => ({
-      m,
-      score: Math.abs(m.priority - heatLevel) + (kind !== "any" && m.type !== kind ? 2.5 : 0) + Math.random() * 0.9,
-    }))
+    .map((m) => {
+      let score = Math.abs((m.priority || 5) - heatLevel);
+      if (kind !== "any" && m.type !== kind) score += 2.5;
+      if (!m.fileId && !m.localPath) score += 1.2; // canal-only = mais frágil
+      if (m.fileId) score -= 0.4; // pronto pra envio Telegram
+      score += Math.random() * 0.5;
+      return { m, score };
+    })
     .sort((a, b) => a.score - b.score);
   return scored[0].m;
 }

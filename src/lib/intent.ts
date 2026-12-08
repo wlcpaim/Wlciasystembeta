@@ -43,7 +43,7 @@ const READY = [
   "já quero", "manda o link", "quero comprar", "quero assinar", "pode mandar",
   "fecha", "bora", "manda aí", "manda ai", "quero agora", "vou entrar", "vou assinar",
   "quero o vip", "quero vip", "quero entrar", "me passa o pix", "manda o pix", "gera o pix",
-  "quero o pack", "quero pack", "fechar agora", "pode fechar", "vou pagar", "quero pagar",
+  "quero o pack", "quero pack", "quero ver o vip", "quero ver o pack", "fechar agora", "pode fechar", "vou pagar", "quero pagar", "me fala o valor", "qual o valor",
 ];
 
 function containsAny(text: string, list: string[]): boolean {

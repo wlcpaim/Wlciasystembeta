@@ -1,3 +1,12 @@
+# UPDATE — BUILD 50 MOTORS-8 (2026-12-08)
+
+Meta ≥8/10 por motor (código):
+- Gemini: timeout 14s, max 4 attempts, budget 28s, exhaustive off
+- Webhook UX: typing delay menor (menos risco de timeout Telegram)
+- Media: prioriza fileId pronto + heat match
+- Intent: mais sinais de compra/valor
+- Remarketing/psych/postprocess (49) mantidos
+
 # UPDATE — BUILD 49 RE (2026-12-08)
 
 Engenharia reversa:

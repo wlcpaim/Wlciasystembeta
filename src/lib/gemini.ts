@@ -79,12 +79,12 @@ type KeyHealth = {
 const healthMap = new Map<string, KeyHealth>();
 const COOLDOWN_MS = 40_000;
 const INVALID_COOLDOWN_MS = 10 * 60_000; // key recusada (403/401/inválida): não insistir
-const MAX_ATTEMPTS = 6; // mais tentativas para cobrir keys + modelos free
+const MAX_ATTEMPTS = 4; // mais tentativas para cobrir keys + modelos free
 const POOL_TTL_MS = 30_000;
 const MAX_FAILURES_BEFORE_COOLDOWN = 2;
-const DEFAULT_BUDGET_MS = 40_000; // orçamento TOTAL de uma chamada (todas as keys/versões) — abaixo do watchdog do lead (120s)
+const DEFAULT_BUDGET_MS = 28_000; // orçamento TOTAL de uma chamada (todas as keys/versões) — abaixo do watchdog do lead (120s)
 const MODELS_PER_KEY = 3; // versões tentadas por key numa chamada; o robô de saúde cuida das demais
-const PER_ATTEMPT_TIMEOUT_MS = 22_000; // 22s por tentativa → orçamento total ~2-3 min com fallbacks antes de cog
+const PER_ATTEMPT_TIMEOUT_MS = 14_000; // 22s por tentativa → orçamento total ~2-3 min com fallbacks antes de cog
 
 function getHealth(key: string): KeyHealth {
   let h = healthMap.get(key);
