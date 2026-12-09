@@ -1,6 +1,6 @@
-# UPDATE — BUILD 56 DASH-FINTECH (2026-12-08)
+# UPDATE — BUILD 57 REAL-DATA (2026-12-08)
 
-- Dashboard: visual fintech; menus só das rotas existentes (removidos Clientes/Remarketing duplicados, badge e dados fictícios).
+- Dashboard, Robôs, Fluxos e Gateways agora leem dados reais do banco (sem dados fictícios).
 
 # UPDATE — BUILD 55 FIX-ROUTES (2026-12-08)
 

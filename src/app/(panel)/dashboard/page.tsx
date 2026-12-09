@@ -1,56 +1,96 @@
 import AppShell from "@/components/layout/AppShell";
 import Link from "next/link";
+import { brl, getDashboardData, timeAgo } from "@/lib/panel-data";
 
-const METRICS = [
-  { label: "Total de Starts", value: "0", hint: "leads iniciaram conversa", icon: "◉" },
-  { label: "Ticket Médio", value: "R$ 0,00", hint: "por venda aprovada", icon: "◈" },
-  { label: "Taxa de Conversão", value: "0,00%", hint: "pagos sobre PIX gerados", icon: "↗" },
-];
+export const dynamic = "force-dynamic";
 
-const SHORTCUTS = [
-  { href: "/bots", label: "Meus Robôs", desc: "Tokens, status e leads", icon: "🤖" },
-  { href: "/fluxos", label: "Meus Fluxos", desc: "Automações e conversão", icon: "⑂" },
-  { href: "/gateways", label: "Gateways", desc: "PIX, cartão e cripto", icon: "💳" },
-  { href: "/auditoria", label: "Auditoria", desc: "Diagnóstico do sistema", icon: "◎" },
-];
+export default async function DashboardPage() {
+  let d: Awaited<ReturnType<typeof getDashboardData>> | null = null;
+  let error = "";
+  try {
+    d = await getDashboardData();
+  } catch (e) {
+    console.error("dashboard:", e);
+    error = "Não foi possível ler o banco de dados. Verifique a conexão (DATABASE_URL / Hyperdrive).";
+  }
 
-export default function DashboardPage() {
+  const max = d ? Math.max(1, ...d.days.map((x) => x.revenue)) : 1;
+
   return (
     <AppShell
       title="Dashboard"
       subtitle="Visão geral das vendas e atendimento"
       actions={<Link href="/dashboard" className="btn btn-primary">Atualizar</Link>}
     >
-      <section className="fin-hero">
-        <div>
-          <div className="fin-hero-label">Vendas aprovadas</div>
-          <div className="fin-hero-value">R$ 0,00</div>
-          <div className="fin-hero-sub">0 PIX pagos · 0 PIX gerados</div>
-        </div>
-        <span className="pill pill-online">● Sistema ativo</span>
-      </section>
+      {error || !d ? (
+        <div className="card">{error}</div>
+      ) : (
+        <>
+          <section className="fin-hero">
+            <div>
+              <div className="fin-hero-label">Vendas aprovadas</div>
+              <div className="fin-hero-value">{brl(d.revenue)}</div>
+              <div className="fin-hero-sub">
+                {d.paidCount} pagos · {d.pixCount} PIX gerados · {d.pending.count} pendentes ({brl(d.pending.amount)})
+              </div>
+            </div>
+            <span className="pill pill-online">● {d.botsActive}/{d.botsTotal} robôs ativos</span>
+          </section>
 
-      <div className="grid-metrics" style={{ margin: "14px 0" }}>
-        {METRICS.map((m) => (
-          <div className="card fin-metric" key={m.label}>
-            <span className="fin-metric-icon" aria-hidden>{m.icon}</span>
-            <div className="metric-label">{m.label}</div>
-            <div className="metric-value">{m.value}</div>
-            <div className="fin-metric-hint">{m.hint}</div>
+          <div className="grid-metrics" style={{ margin: "14px 0" }}>
+            <div className="card fin-metric">
+              <span className="fin-metric-icon" aria-hidden>◉</span>
+              <div className="metric-label">Total de Starts</div>
+              <div className="metric-value">{d.starts}</div>
+              <div className="fin-metric-hint">leads que iniciaram conversa</div>
+            </div>
+            <div className="card fin-metric">
+              <span className="fin-metric-icon" aria-hidden>◈</span>
+              <div className="metric-label">Ticket Médio</div>
+              <div className="metric-value">{brl(d.ticket)}</div>
+              <div className="fin-metric-hint">por venda aprovada</div>
+            </div>
+            <div className="card fin-metric">
+              <span className="fin-metric-icon" aria-hidden>↗</span>
+              <div className="metric-label">Taxa de Conversão</div>
+              <div className="metric-value">{d.conversion.toFixed(2).replace(".", ",")}%</div>
+              <div className="fin-metric-hint">{d.paidCount} pagos de {d.pixCount} PIX</div>
+            </div>
           </div>
-        ))}
-      </div>
 
-      <div className="fin-section-title">Acesso rápido</div>
-      <div className="grid-metrics">
-        {SHORTCUTS.map((s) => (
-          <Link key={s.href} href={s.href} className="card card-hover fin-shortcut">
-            <span className="fin-metric-icon" aria-hidden>{s.icon}</span>
-            <div style={{ fontWeight: 700 }}>{s.label}</div>
-            <div className="fin-metric-hint">{s.desc}</div>
-          </Link>
-        ))}
-      </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14 }}>
+            <section className="card">
+              <div style={{ fontWeight: 700, marginBottom: 12 }}>Receita (7 dias)</div>
+              <div className="fin-bars">
+                {d.days.map((x) => (
+                  <div key={x.date} className="fin-bar-col" title={`${x.date}: ${brl(x.revenue)}`}>
+                    <div className="fin-bar" style={{ height: `${Math.max(3, (x.revenue / max) * 100)}%` }} />
+                    <span>{x.date.slice(8)}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="card">
+              <div style={{ fontWeight: 700, marginBottom: 6 }}>Atividade recente</div>
+              {d.activity.length === 0 ? (
+                <div className="fin-metric-hint" style={{ padding: "12px 0" }}>Nenhuma atividade registrada ainda.</div>
+              ) : (
+                d.activity.map((a) => (
+                  <div className="activity-row" key={a.id}>
+                    <div className="activity-icon">{a.kind === "lead" ? "＋" : "◆"}</div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{a.title}</div>
+                      <div style={{ fontSize: 13, color: "var(--text-muted)" }}>{a.detail}</div>
+                    </div>
+                    <div style={{ fontSize: 12, color: "var(--text-dim)" }}>{timeAgo(a.at)}</div>
+                  </div>
+                ))
+              )}
+            </section>
+          </div>
+        </>
+      )}
     </AppShell>
   );
 }

@@ -1,140 +1,60 @@
 import AppShell from "@/components/layout/AppShell";
+import Link from "next/link";
+import { getBotsData } from "@/lib/panel-data";
 
-const BOTS = [
-  {
-    name: "PORNFLIX",
-    user: "@Yasbabyesbot",
-    leads: 501,
-    vendas: 15,
-    online: true,
-    avatar: "🍌",
-  },
-  {
-    name: "Mineiro HOT",
-    user: "@Mineirohotbot",
-    leads: 2,
-    vendas: 0,
-    online: true,
-    avatar: "🧠",
-  },
-  {
-    name: "Mirela Alvez",
-    user: "@Eumyalvezbot",
-    leads: 128,
-    vendas: 0,
-    online: true,
-    avatar: "👩",
-  },
-  {
-    name: "Aline Bianca",
-    user: "@Alinebiancabot",
-    leads: 32,
-    vendas: 0,
-    online: false,
-    tokenInvalid: true,
-    avatar: "🤖",
-  },
-  {
-    name: "Aline Branquinha",
-    user: "@Alinecasadabot",
-    leads: 1,
-    vendas: 0,
-    online: false,
-    tokenInvalid: true,
-    avatar: "🤖",
-  },
-  {
-    name: "Plataformas Pagantes",
-    user: "@Fazoseuesacabot",
-    leads: 0,
-    vendas: 0,
-    online: true,
-    avatar: "📱",
-  },
-];
+export const dynamic = "force-dynamic";
 
-export default function BotsPage() {
+export default async function BotsPage() {
+  let bots: Awaited<ReturnType<typeof getBotsData>> = [];
+  let error = "";
+  try {
+    bots = await getBotsData();
+  } catch (e) {
+    console.error("bots:", e);
+    error = "Não foi possível ler os robôs no banco de dados.";
+  }
+  const active = bots.filter((b) => b.isActive).length;
+
   return (
     <AppShell
       title="Meus Robôs"
-      subtitle="Gerencie seus bots do Telegram"
-      actions={
-        <>
-          <button className="btn">Criar automaticamente</button>
-          <button className="btn btn-primary">Conectar Bot (14/50)</button>
-        </>
-      }
+      subtitle="Seus bots do Telegram cadastrados"
+      actions={<Link href="/configurar" className="btn btn-primary">Gerenciar robôs</Link>}
     >
+      {error ? <div className="card">{error}</div> : null}
       <div className="grid-metrics" style={{ marginBottom: 16 }}>
-        <div className="card">
-          <div className="metric-label">Total de bots</div>
-          <div className="metric-value">14</div>
-        </div>
-        <div className="card">
-          <div className="metric-label">Bots ativos</div>
-          <div className="metric-value" style={{ color: "#86efac" }}>
-            11
-          </div>
-        </div>
-        <div className="card">
-          <div className="metric-label">Bots inativos</div>
-          <div className="metric-value" style={{ color: "#fca5a5" }}>
-            3
-          </div>
-        </div>
+        <div className="card"><div className="metric-label">Total de bots</div><div className="metric-value">{bots.length}</div></div>
+        <div className="card"><div className="metric-label">Bots ativos</div><div className="metric-value" style={{ color: "#86efac" }}>{active}</div></div>
+        <div className="card"><div className="metric-label">Bots inativos</div><div className="metric-value" style={{ color: "#fca5a5" }}>{bots.length - active}</div></div>
       </div>
 
-      <div style={{ marginBottom: 14 }}>
-        <input
-          placeholder="Buscar bot por username..."
-          style={{
-            width: "100%",
-            maxWidth: 420,
-            background: "var(--bg-elevated)",
-            border: "1px solid var(--border)",
-            borderRadius: 12,
-            padding: "12px 14px",
-            color: "var(--text)",
-            outline: "none",
-          }}
-        />
-      </div>
-
-      <div className="grid-bots">
-        {BOTS.map((b) => (
-          <article key={b.user} className="bot-card">
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-              <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-                <div className="bot-avatar">{b.avatar}</div>
-                <div>
-                  <div style={{ fontWeight: 700 }}>{b.name}</div>
-                  <div style={{ fontSize: 13, color: "var(--text-muted)" }}>{b.user}</div>
+      {!error && bots.length === 0 ? (
+        <div className="card">Nenhum robô cadastrado. Conecte um em Gerenciar robôs.</div>
+      ) : (
+        <div className="grid-bots">
+          {bots.map((b) => (
+            <article key={b.id} className="bot-card">
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+                <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                  <div className="bot-avatar" style={{ display: "grid", placeItems: "center", fontWeight: 800 }}>
+                    {b.name.slice(0, 1).toUpperCase()}
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 700 }}>{b.name}</div>
+                    <div style={{ fontSize: 13, color: "var(--text-muted)" }}>{b.username ? `@${b.username.replace(/^@/, "")}` : "—"}</div>
+                  </div>
                 </div>
+                {b.isActive ? <span className="pill pill-online">ATIVO</span> : <span className="pill pill-offline">INATIVO</span>}
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-end" }}>
-                {b.online ? <span className="pill pill-online">ONLINE</span> : <span className="pill pill-offline">OFF</span>}
-                {b.tokenInvalid ? <span className="pill pill-warn">TOKEN INVÁLIDO</span> : null}
+              <div className="bot-stats">
+                <div><div className="bot-stat-label">Leads</div><div className="bot-stat-value">{b.leads}</div></div>
+                <div><div className="bot-stat-label">Vendas</div><div className="bot-stat-value">{b.sales}</div></div>
               </div>
-            </div>
-            <div className="bot-stats">
-              <div>
-                <div className="bot-stat-label">Leads</div>
-                <div className="bot-stat-value">{b.leads}</div>
-              </div>
-              <div>
-                <div className="bot-stat-label">Vendas</div>
-                <div className="bot-stat-value">{b.vendas}</div>
-              </div>
-            </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <button className="btn" style={{ flex: 1 }}>
-                Abrir
-              </button>
-              <button className="btn btn-ghost">Grupos</button>
-            </div>
-          </article>
-        ))}
-      </div>
+              <Link href="/leads" className="btn">Ver leads</Link>
+            </article>
+          ))}
+        </div>
+      )}
     </AppShell>
   );
 }
